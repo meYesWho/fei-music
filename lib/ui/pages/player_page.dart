@@ -1332,7 +1332,7 @@ class _TopBar extends StatelessWidget {
       animation: auth,
       builder: (context, _) {
         final liked = auth.isLiked(song);
-        final buttonSize = compact ? 32.0 : null;
+        final buttonSize = compact ? 32.0 : 44.0;
         return Padding(
           padding: compact
               ? const EdgeInsets.fromLTRB(2, 2, 6, 2)
@@ -1396,6 +1396,7 @@ class _TopBar extends StatelessWidget {
                 tooltip: liked ? '取消喜欢' : '喜欢',
                 iconColor: liked ? Colors.redAccent : Colors.white,
                 size: buttonSize,
+                visualSize: compact ? 30 : 34,
                 onPressed: song.source == SongSource.kugou
                     ? () => auth.toggleLike(song)
                     : null,
@@ -1407,6 +1408,7 @@ class _TopBar extends StatelessWidget {
               _GlassIconButton(
                 tooltip: '更多',
                 size: buttonSize,
+                visualSize: compact ? 30 : 34,
                 onPressed: () => _showMoreSheet(context),
                 icon: Icons.more_horiz_rounded,
               ),
@@ -1575,17 +1577,39 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
     super.build(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (widget.isWatch) {
+        if (widget.isWatch || constraints.maxHeight < 240) {
           return _buildWatchScrollable(constraints);
         }
 
         final compact = constraints.maxHeight < 620;
         // 极矮横屏（某些分辨率）下：唱片区弹性缩放，控制按钮永不被挤出屏幕
         final tiny = constraints.maxHeight < 460;
-        final artworkMaxWidth = compact ? 250.0 : 330.0;
+        final horizontalPadding = constraints.maxWidth < 340 ? 12.0 : 20.0;
+        final bottomPadding = compact ? 12.0 : 20.0;
+        final contentWidth = constraints.maxWidth - horizontalPadding * 2;
+        final lyricCompact = constraints.maxHeight < 540;
+        // 先为操作、进度与控制行预留空间，封面只使用剩余高度。
+        final controlsHeight =
+            164 + math.max(18.0, MediaQuery.textScalerOf(context).scale(12) * 1.4);
+        final artworkHeight =
+            constraints.maxHeight -
+            12 -
+            bottomPadding -
+            controlsHeight -
+            _posterLyricLayout(context, compact: lyricCompact).height -
+            24;
+        final artworkSize = math.min(
+          math.min(contentWidth, 360.0),
+          math.max(0.0, artworkHeight),
+        );
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(28, 12, 28, 18),
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            12,
+            horizontalPadding,
+            bottomPadding,
+          ),
           child: Column(
             children: [
               if (tiny) ...[
@@ -1595,7 +1619,7 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: SizedBox.square(
-                        dimension: artworkMaxWidth,
+                        dimension: math.min(contentWidth, 250.0),
                         child: Hero(
                           tag: 'player_cover',
                           child: SongArtwork(
@@ -1608,48 +1632,56 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
                     ),
                   ),
                 ),
-                // 矮屏没有歌词预览区，评论入口同样要保留，否则会找不到。
-                _PosterActions(
-                  player: widget.player,
-                  auth: widget.auth,
-                  song: widget.song,
-                ),
               ] else ...[
-                // 常规竖屏/横屏：保持原有固定尺寸布局
-                const Spacer(),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: artworkMaxWidth),
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: Hero(
-                      tag: 'player_cover',
-                      child: SongArtwork(
-                        song: widget.song,
-                        size: double.infinity,
-                        borderRadius: 8,
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      SizedBox.square(
+                        dimension: artworkSize,
+                        child: Hero(
+                          tag: 'player_cover',
+                          child: SongArtwork(
+                            song: widget.song,
+                            size: double.infinity,
+                            borderRadius: 8,
+                          ),
+                        ),
                       ),
-                    ),
+                      _PosterLyricPreview(
+                        player: widget.player,
+                        isPageVisible: widget.isPageVisible,
+                        compact: lyricCompact,
+                      ),
+                    ],
                   ),
                 ),
-                SizedBox(height: compact ? 14 : 26),
-                _PosterLyricPreview(
-                  player: widget.player,
-                  isPageVisible: widget.isPageVisible,
-                ),
-                if (!compact) const SizedBox(height: 4),
-                _PosterActions(
-                  player: widget.player,
-                  auth: widget.auth,
-                  song: widget.song,
-                ),
-                const Spacer(),
               ],
-              _Progress(player: widget.player, bright: true),
-              const SizedBox(height: 10),
-              _Controls(
+              _PosterActions(
+                player: widget.player,
+                auth: widget.auth,
+                song: widget.song,
+              ),
+              const SizedBox(height: 4),
+              _Progress(
                 player: widget.player,
                 bright: true,
-                onQueue: widget.onQueue,
+                compact: true,
+                trailing: _LyricPlaybackModeButton(player: widget.player),
+              ),
+              const SizedBox(height: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: math.max(280.0, contentWidth),
+                  child: _Controls(
+                    player: widget.player,
+                    bright: true,
+                    lyricStyle: true,
+                    onComments: () => openCommentPage(context, widget.song),
+                    onQueue: widget.onQueue,
+                  ),
+                ),
               ),
             ],
           ),
@@ -1696,17 +1728,27 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
             auth: widget.auth,
             song: widget.song,
           ),
-          _Progress(player: widget.player, bright: true, compact: true),
+          _Progress(
+            player: widget.player,
+            bright: true,
+            compact: true,
+            trailing: _LyricPlaybackModeButton(player: widget.player),
+          ),
           const SizedBox(height: 2),
-          // 控件行最宽约 220dp，小屏上等比缩小到可见区域内，避免横向溢出。
+          // 先给控件明确宽度，再在手表上等比缩小，避免无界 LayoutBuilder。
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: _Controls(
-              player: widget.player,
-              bright: true,
-              compactOverride: true,
-              denseOverride: true,
-              onQueue: widget.onQueue,
+            child: SizedBox(
+              width: 280,
+              child: _Controls(
+                player: widget.player,
+                bright: true,
+                compactOverride: true,
+                denseOverride: true,
+                lyricStyle: true,
+                onComments: () => openCommentPage(context, widget.song),
+                onQueue: widget.onQueue,
+              ),
             ),
           ),
         ],
@@ -1726,6 +1768,28 @@ int _activeLyricIndexFor(List<LyricLine> lyrics, Duration position) {
     }
   }
   return index;
+}
+
+({double current, double next, double height}) _posterLyricLayout(
+  BuildContext context, {
+  required bool compact,
+}) {
+  final scaler = MediaQuery.textScalerOf(context);
+  final current = math.max(
+    compact ? 22.0 : 36.0,
+    scaler.scale(compact ? 15 : 22) * 1.22 + 2,
+  );
+  final next = math.max(
+    compact ? 16.0 : 25.0,
+    scaler.scale(
+      compact ? 12 : (Theme.of(context).textTheme.titleMedium?.fontSize ?? 16),
+    ) * 1.18 + 2,
+  );
+  return (
+    current: current,
+    next: next,
+    height: math.max(compact ? 58.0 : 104.0, current + next + (compact ? 3 : 8) + 16),
+  );
 }
 
 class _PosterLyricPreview extends StatefulWidget {
@@ -1833,9 +1897,10 @@ class _PosterLyricPreviewState extends State<_PosterLyricPreview> {
   Widget build(BuildContext context) {
     final lyrics = widget.player.lyrics;
     final compact = widget.compact;
+    final layout = _posterLyricLayout(context, compact: compact);
     if (lyrics.isEmpty) {
       return SizedBox(
-        height: compact ? 56 : 104,
+        height: layout.height,
         child: Center(
           child: Text(
             widget.player.isPreparing ? '歌词加载中...' : '暂无歌词',
@@ -1871,7 +1936,7 @@ class _PosterLyricPreviewState extends State<_PosterLyricPreview> {
     // 歌词预览每帧更新位置，用 ExcludeSemantics 防止 Windows AXTree 竞态崩溃
     return ExcludeSemantics(
       child: SizedBox(
-        height: compact ? 58 : 96,
+        height: layout.height,
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 260),
           switchInCurve: Curves.easeOutCubic,
@@ -1881,7 +1946,7 @@ class _PosterLyricPreviewState extends State<_PosterLyricPreview> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               SizedBox(
-                height: compact ? 22 : 36,
+                height: layout.current,
                 child: _MarqueeSingleLine(
                   textKey: current.time.inMilliseconds,
                   child: _LyricText(
@@ -1896,7 +1961,7 @@ class _PosterLyricPreviewState extends State<_PosterLyricPreview> {
               ),
               SizedBox(height: compact ? 3 : 8),
               SizedBox(
-                height: compact ? 16 : 25,
+                height: layout.next,
                 child: _MarqueeSingleLine(
                   textKey: current.translation != null && current.translation!.isNotEmpty
                       ? current.time.inMilliseconds
@@ -3151,6 +3216,7 @@ class _GlassIconButton extends StatelessWidget {
     required this.onPressed,
     required this.icon,
     this.size,
+    this.visualSize,
     this.iconColor = Colors.white,
   });
 
@@ -3162,10 +3228,43 @@ class _GlassIconButton extends StatelessWidget {
   /// 传入后按钮按此边长渲染（手表等极小屏使用）；
   /// 为空时保持 IconButton 的默认尺寸与点击热区。
   final double? size;
+  final double? visualSize;
 
   @override
   Widget build(BuildContext context) {
     final buttonSize = size;
+    if (visualSize != null) {
+      return Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Colors.transparent,
+          child: InkResponse(
+            onTap: onPressed,
+            radius: (buttonSize ?? 44) / 2,
+            child: SizedBox.square(
+              dimension: buttonSize ?? 44,
+              child: Center(
+                child: Container(
+                  width: visualSize,
+                  height: visualSize,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    icon,
+                    size: visualSize! * .6,
+                    color: iconColor.withValues(
+                      alpha: onPressed == null ? .4 : 1,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     if (buttonSize != null) {
       // IconButton 会补足 48dp 的最小点击热区，极小屏上会撑破布局，
       // 这里改用固定边长的 InkWell 自行控制尺寸。
@@ -3183,9 +3282,7 @@ class _GlassIconButton extends StatelessWidget {
               child: Icon(
                 icon,
                 size: buttonSize * .62,
-                color: iconColor.withValues(
-                  alpha: onPressed == null ? .4 : 1,
-                ),
+                color: iconColor.withValues(alpha: onPressed == null ? .4 : 1),
               ),
             ),
           ),
@@ -3239,125 +3336,126 @@ class _PosterActions extends StatelessWidget {
           AudioQuality.high => 'HQ',
           AudioQuality.lossless => 'SQ',
         };
-        return Row(
-          children: [
-            Expanded(
-              child: _PosterActionButton(
-                label: '添加歌单',
-                tooltip: '添加到歌单',
-                icon: const Icon(Icons.playlist_add_rounded, size: 26),
-                onTap: () {
-                  if (!auth.isLoggedIn) {
-                    Toast.show('请先登录后添加到歌单');
-                    return;
-                  }
-                  if (song.source != SongSource.kugou) {
-                    Toast.show('当前音源暂不支持添加到歌单');
-                    return;
-                  }
-                  showAddToPlaylistSheet(
-                    context: context,
-                    auth: auth,
-                    song: song,
-                  );
-                },
-              ),
-            ),
-            Expanded(
-              child: _PosterActionButton(
-                label: qualityLabel,
-                tooltip: '当前音质：$qualityLabel，点击切换',
-                icon: Container(
-                  width: 34,
-                  height: 22,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.white70, width: 1.2),
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: Text(
-                    qualityBadge,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
+        final qualityColor = switch (player.audioQuality) {
+          AudioQuality.standard => const Color(0xFFD5DDE5),
+          AudioQuality.high => const Color(0xFF8DCAFF),
+          AudioQuality.lossless => const Color(0xFFF6D48B),
+        };
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _PosterActionButton(
+                    tooltip: '添加到歌单',
+                    icon: const Icon(Icons.playlist_add_rounded, size: 26),
+                    onTap: () {
+                      if (!auth.isLoggedIn) {
+                        Toast.show('请先登录后添加到歌单');
+                        return;
+                      }
+                      if (song.source != SongSource.kugou) {
+                        Toast.show('当前音源暂不支持添加到歌单');
+                        return;
+                      }
+                      showAddToPlaylistSheet(
+                        context: context,
+                        auth: auth,
+                        song: song,
+                      );
+                    },
                   ),
                 ),
-                onTap: () => _showAudioQualityPicker(context, player),
-              ),
-            ),
-            Expanded(
-              child: _PosterActionButton(
-                label: downloaded
-                    ? '已下载'
-                    : downloading
-                    ? '${((entry?.progress ?? 0) * 100).round()}%'
-                    : '下载',
-                tooltip: downloaded
-                    ? '已下载'
-                    : downloading
-                    ? '正在下载'
-                    : '下载歌曲',
-                icon: downloading
-                    ? SizedBox.square(
-                        dimension: 22,
-                        child: CircularProgressIndicator(
-                          value: (entry?.progress ?? 0) > 0
-                              ? entry!.progress
-                              : null,
-                          strokeWidth: 2,
-                          color: Colors.white70,
+                Expanded(
+                  child: _PosterActionButton(
+                    tooltip: '当前音质：$qualityLabel，点击切换',
+                    icon: Container(
+                      width: 40,
+                      height: 25,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: qualityColor.withValues(alpha: .12),
+                        border: Border.all(
+                          color: qualityColor.withValues(alpha: .85),
+                          width: 1.2,
                         ),
-                      )
-                    : Icon(
-                        downloaded
-                            ? Icons.download_done_rounded
-                            : Icons.file_download_outlined,
-                        size: 26,
+                        borderRadius: BorderRadius.circular(7),
                       ),
-                onTap: () async {
-                  if (downloaded || song.source == SongSource.local) {
-                    Toast.show('歌曲已保存在本地');
-                    return;
-                  }
-                  if (downloading) {
-                    Toast.show('歌曲正在下载中');
-                    return;
-                  }
-                  if (downloads == null) {
-                    Toast.show('下载服务正在准备，请稍后重试');
-                    return;
-                  }
-                  if (song.source != SongSource.kugou) {
-                    Toast.show('当前音源暂不支持下载');
-                    return;
-                  }
-                  Toast.show('已加入下载队列');
-                  await downloads.download(song, player.audioQuality);
-                  final result = downloads.entryFor(song);
-                  if (result?.status == DownloadStatus.failed) {
-                    Toast.error('下载失败，请重试');
-                  } else if (result?.status == DownloadStatus.downloaded) {
-                    Toast.success('下载完成');
-                  }
-                },
-              ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            qualityBadge,
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: qualityColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: .8,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    onTap: () => _showAudioQualityPicker(context, player),
+                  ),
+                ),
+                Expanded(
+                  child: _PosterActionButton(
+                    tooltip: downloaded
+                        ? '已下载'
+                        : downloading
+                        ? '正在下载'
+                        : '下载歌曲',
+                    icon: downloading
+                        ? SizedBox.square(
+                            dimension: 22,
+                            child: CircularProgressIndicator(
+                              value: (entry?.progress ?? 0) > 0
+                                  ? entry!.progress
+                                  : null,
+                              strokeWidth: 2,
+                              color: Colors.white70,
+                            ),
+                          )
+                        : Icon(
+                            downloaded
+                                ? Icons.download_done_rounded
+                                : Icons.file_download_outlined,
+                            size: 26,
+                          ),
+                    onTap: () async {
+                      if (downloaded || song.source == SongSource.local) {
+                        Toast.show('歌曲已保存在本地');
+                        return;
+                      }
+                      if (downloading) {
+                        Toast.show('歌曲正在下载中');
+                        return;
+                      }
+                      if (downloads == null) {
+                        Toast.show('下载服务正在准备，请稍后重试');
+                        return;
+                      }
+                      if (song.source != SongSource.kugou) {
+                        Toast.show('当前音源暂不支持下载');
+                        return;
+                      }
+                      Toast.show('已加入下载队列');
+                      await downloads.download(song, player.audioQuality);
+                      final result = downloads.entryFor(song);
+                      if (result?.status == DownloadStatus.failed) {
+                        Toast.error('下载失败，请重试');
+                      } else if (result?.status == DownloadStatus.downloaded) {
+                        Toast.success('下载完成');
+                      }
+                    },
+                  ),
+                ),
+              ],
             ),
-            Expanded(
-              child: _PosterActionButton(
-                label: '评论',
-                tooltip: '查看评论',
-                icon: const Icon(Icons.chat_outlined, size: 24),
-                onTap: () {
-                  if (supportsComments(song)) {
-                    openCommentPage(context, song);
-                  } else {
-                    Toast.show('这首歌暂不支持评论');
-                  }
-                },
-              ),
-            ),
-          ],
+          ),
         );
       },
     );
@@ -3366,13 +3464,11 @@ class _PosterActions extends StatelessWidget {
 
 class _PosterActionButton extends StatelessWidget {
   const _PosterActionButton({
-    required this.label,
     required this.tooltip,
     required this.icon,
     required this.onTap,
   });
 
-  final String label;
   final String tooltip;
   final Widget icon;
   final VoidCallback onTap;
@@ -3381,40 +3477,24 @@ class _PosterActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: 28,
-                  child: Center(
-                    child: IconTheme(
-                      data: const IconThemeData(color: Colors.white70),
-                      child: DefaultTextStyle(
-                        style: const TextStyle(color: Colors.white70),
-                        child: icon,
-                      ),
-                    ),
+      child: Semantics(
+        button: true,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: SizedBox(
+              height: 48,
+              child: Center(
+                child: IconTheme(
+                  data: const IconThemeData(color: Colors.white70),
+                  child: DefaultTextStyle(
+                    style: const TextStyle(color: Colors.white70),
+                    child: icon,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),

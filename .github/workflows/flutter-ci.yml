@@ -1,92 +1,67 @@
-name: Android Analyze & Build APK
+name: Analyze & Build Android, Windows, iOS
 
-# 不本地编译，全部交给 Actions 验证：
-#   1) flutter analyze   —— 最快暴露语法/类型错误，失败就直接停
-#   2) flutter test      —— 仓库自带的单元/组件测试
-#   3) build release APK —— 产出可安装包
-#
-# 缓存策略（这是提速关键）：
-#   - Flutter SDK：subosito/flutter-action 自带 cache
-#   - pub 依赖：~/.pub-cache
-#   - Gradle：~/.gradle/caches + ~/.gradle/wrapper（含 AGP、Kotlin、JitPack 依赖）
-#   - 构建产物增量：build/（analyze 与 build 同 job，天然共享）
-# 两个 job 合成一个，避免重复 checkout + 装 SDK（每次约省 40s）。
 on:
   push:
-    # 只在主干上打包；其它分支交给 pull_request 触发，避免同一分支跑两遍。
-    branches:
-      - main
-      - master
-    tags:
-      - 'v*'
+    branches: [main, master]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
-# 同一分支有新提交时取消上一次运行，省 Actions 额度。
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.47.7'
 
 jobs:
   verify:
-    name: analyze + release apk
+    name: Analyze and test (once)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter config --no-analytics
+      - run: flutter pub get --enforce-lockfile
+      - name: Analyze
+        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+      - name: Test
+        run: flutter test --no-pub
+
+  build-android:
+    name: Android release APK
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      # Reuses Gradle dependencies and task outputs; no whole build/ archive.
+      - uses: gradle/actions/setup-gradle@v4
+      - run: flutter config --no-analytics
+      - run: flutter pub get --enforce-lockfile
 
-      - name: Disable analytics
-        run: flutter config --no-analytics
-
-      # Pub 缓存：key 绑定 pubspec.lock，依赖不变就一直命中
-      - name: Cache pub packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
-          restore-keys: |
-            pub-${{ runner.os }}-
-
-      # Gradle 缓存：Android 构建最耗时的部分（AGP / Kotlin / 三方 AAR）
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
-
-      - name: Pub get
-        run: flutter pub get
-
-      - name: Analyze
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
-
-      - name: Test
-        run: flutter test
-
-      # release 签名：android/app/build.gradle.kts 从 android/key.properties 读取。
-      # 有 secrets 就写 key.properties 用正式证书签名；没有就留空，Gradle 会按
-      # build.gradle.kts 里的逻辑回退 debug 签名（仍然是 release 构建）。
-      #   ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD
-      #   ANDROID_KEYSTORE_BASE64（原签名文件的 Base64 内容，私密保存在仓库 Secrets）
+      # Preserve the existing signing secrets and debug-signing fallback.
       - name: Configure release signing
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -95,53 +70,126 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [[ -n "$KEYSTORE_B64" && -n "$STORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
-            echo "$KEYSTORE_B64" | base64 -d > android/release.keystore
-            STORE_FILE="../release.keystore"
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > android/release.keystore
+            # build.gradle.kts resolves this relative to rootProject (android/).
             cat > android/key.properties <<EOF
-          storeFile=$STORE_FILE
+          storeFile=release.keystore
           storePassword=$STORE_PASSWORD
           keyAlias=$KEY_ALIAS
           keyPassword=$KEY_PASSWORD
           EOF
-            echo "已写入 android/key.properties，release 使用正式证书签名"
           else
-            echo "::warning::未提供签名 secrets，release APK 将使用 debug 签名"
+            echo "::warning::未提供完整签名 secrets，release APK 将使用 debug 签名"
           fi
-
-      # 没有正式签名时 Gradle 会回退到 ~/.android/debug.keystore，而 runner 每次都是
-      # 全新环境、debug keystore 每次随机生成 → 每次产出的 APK 签名都不同，覆盖安装会
-      # 报 INSTALL_FAILED_UPDATE_INCOMPATIBLE。这里把 debug keystore 缓存住，
-      # 让多次构建的签名保持一致。
       - name: Cache stable debug keystore
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
           key: android-debug-keystore-v1
-
       - name: Build release APK
-        run: flutter build apk --release
-
-      - name: Show artifact info
+        run: flutter build apk --release --no-pub
+      - name: Verify APK signing
         run: |
-          ls -lh build/app/outputs/flutter-apk/
-          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
-          if [[ -n "$APKSIGNER" ]]; then
-            "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk || true
-          fi
-
-      - name: Upload release APK
-        uses: actions/upload-artifact@v4
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+      - uses: actions/upload-artifact@v4
         with:
           name: fei-music-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
+          compression-level: 0
 
-      - name: Publish APK to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  build-windows:
+    name: Windows x64 release ZIP
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Cache native package downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.nuget/packages
+            ~/AppData/Local/NuGet/v3-cache
+          key: windows-nuget-${{ runner.arch }}-${{ hashFiles('pubspec.lock', 'windows/**/CMakeLists.txt') }}
+          restore-keys: windows-nuget-${{ runner.arch }}-
+      - run: flutter config --no-analytics --enable-windows-desktop
+      - run: flutter pub get --enforce-lockfile
+      - name: Build Windows release
+        run: flutter build windows --release --no-pub
+      - name: Include Visual C++ runtime DLLs
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+          $vsPath = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsPath) { throw 'Visual C++ installation not found' }
+          $crt = Get-ChildItem "$vsPath/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" -Directory |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $crt) { throw 'Visual C++ redistributable DLLs not found' }
+          Copy-Item "$($crt.FullName)/*.dll" build/windows/x64/runner/Release -Force
+      - name: Package complete Windows runtime
+        shell: pwsh
+        run: |
+          $releaseDir = 'build/windows/x64/runner/Release'
+          foreach ($required in @('kgka_music_hl.exe', 'flutter_windows.dll', 'vcruntime140.dll', 'msvcp140.dll', 'data/icudtl.dat', 'data/app.so', 'data/flutter_assets')) {
+            if (-not (Test-Path "$releaseDir/$required")) {
+              throw "Missing Windows runtime file: $required"
+            }
+          }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          # Include every exe, plugin DLL and data file, preserving subdirectories.
+          Compress-Archive -Path "$releaseDir/*" -DestinationPath dist/fei-music-windows-x64.zip -CompressionLevel Fastest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fei-music-windows-x64
+          path: dist/fei-music-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+  build-ios:
+    name: iOS unsigned app and IPA
+    needs: verify
+    uses: ./.github/workflows/ios-build.yml
+    with:
+      flutter-version: '3.47.7'
+
+  publish:
+    name: Publish all platforms to one Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-android, build-windows, build-ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fei-music-*
+          merge-multiple: true
+          path: dist
+      - uses: softprops/action-gh-release@v2
         with:
           name: 酷飞云 ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
-          files: build/app/outputs/flutter-apk/app-release.apk
+          files: |
+            dist/app-release.apk
+            dist/fei-music-windows-x64.zip
+            dist/fei-music-ios-unsigned-app.zip
+            dist/fei-music-ios-unsigned.ipa
+          fail_on_unmatched_files: true
           generate_release_notes: true
+          body: |
+            Android: app-release.apk
+            Windows x64: 解压完整 ZIP 后运行 kgka_music_hl.exe，请保留 DLL 和 data 目录。
+            iOS: app ZIP 和 IPA 均未签名，仅供后续签名使用；没有有效证书及描述文件，无法直接通过普通方式安装到 iPhone。

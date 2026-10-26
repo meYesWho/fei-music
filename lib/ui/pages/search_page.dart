@@ -46,21 +46,57 @@ enum _SearchPlatform { kugou, netease }
 /// 搜索类型。
 enum _SearchType { song, album }
 
+class _SearchBucket {
+  final scrollController = ScrollController();
+  List<Song> songs = const [];
+  List<ArtistAlbum> albums = const [];
+  bool loading = false;
+  bool loaded = false;
+  bool hasMore = true;
+  String? error;
+  int page = 0;
+  int revision = 0;
+
+  void reset() {
+    revision++;
+    songs = const [];
+    albums = const [];
+    loading = false;
+    loaded = false;
+    hasMore = true;
+    error = null;
+    page = 0;
+    if (scrollController.hasClients) scrollController.jumpTo(0);
+  }
+}
+
 class _SearchPageState extends State<SearchPage> {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
-  final _resultsScrollController = ScrollController();
+  static const _pageSize = 30;
+  final _buckets = {
+    for (final platform in _SearchPlatform.values)
+      platform: {for (final type in _SearchType.values) type: _SearchBucket()},
+  };
+  final _selectedTypes = {
+    for (final platform in _SearchPlatform.values) platform: _SearchType.song,
+  };
+  final _pageControllers = {
+    for (final platform in _SearchPlatform.values)
+      platform: PageController(keepPage: false),
+  };
+  String _query = '';
+  _SearchType get _type => _selectedTypes[_platform]!;
+  _SearchBucket get _currentBucket => _buckets[_platform]![_type]!;
+  ScrollController get _resultsScrollController =>
+      _currentBucket.scrollController;
   Timer? _debounce;
 
   List<SearchHotCategory> _hotCategories = const [];
   var _hotLoading = true;
   List<String> _suggestions = const [];
-  List<Song> _results = const [];
-  List<ArtistAlbum> _albums = const [];
-  bool _loading = false;
   bool _searched = false;
   _SearchPlatform _platform = _SearchPlatform.kugou;
-  _SearchType _type = _SearchType.song;
 
   // 搜索历史
   final _historyService = SearchHistoryService();
@@ -74,6 +110,23 @@ class _SearchPageState extends State<SearchPage> {
     _loadHotKeywords();
     _loadSearchHistory();
     _controller.addListener(_onTextChanged);
+    for (final platform in _SearchPlatform.values) {
+      for (final type in _SearchType.values) {
+        _buckets[platform]![type]!.scrollController.addListener(() {
+          final bucket = _buckets[platform]![type]!;
+          if (_platform != platform ||
+              _type != type ||
+              !_searched ||
+              bucket.error != null ||
+              !bucket.scrollController.hasClients) {
+            return;
+          }
+          if (bucket.scrollController.position.extentAfter < 240) {
+            _loadResults(platform, type, loadMore: true);
+          }
+        });
+      }
+    }
   }
 
   void _onFocusChanged() {
@@ -86,7 +139,14 @@ class _SearchPageState extends State<SearchPage> {
     _focusNode.removeListener(_onFocusChanged);
     _controller.dispose();
     _focusNode.dispose();
-    _resultsScrollController.dispose();
+    for (final controller in _pageControllers.values) {
+      controller.dispose();
+    }
+    for (final buckets in _buckets.values) {
+      for (final bucket in buckets.values) {
+        bucket.scrollController.dispose();
+      }
+    }
     super.dispose();
   }
 
@@ -113,18 +173,13 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void _onTextChanged() {
-    setState(() {});
     _debounce?.cancel();
     final text = _controller.text.trim();
-    if (text.isEmpty) {
-      setState(() {
-        _suggestions = const [];
-        _results = const [];
-        _albums = const [];
-        _searched = false;
-      });
-      return;
-    }
+    setState(() {
+      if (text != _query || text.isEmpty) _searched = false;
+      _suggestions = const [];
+    });
+    if (text.isEmpty || _searched) return;
     _debounce = Timer(const Duration(milliseconds: 300), () {
       _fetchSuggestions(text);
     });
@@ -133,53 +188,104 @@ class _SearchPageState extends State<SearchPage> {
   Future<void> _fetchSuggestions(String keywords) async {
     try {
       final suggestions = await widget.api.searchSuggest(keywords);
-      if (mounted && _controller.text.trim() == keywords) {
+      if (mounted && !_searched && _controller.text.trim() == keywords) {
         setState(() => _suggestions = suggestions);
       }
     } catch (_) {}
   }
 
   Future<void> _search(String keywords) async {
+    keywords = keywords.trim();
     if (keywords.isEmpty) return;
     _focusNode.unfocus();
     _debounce?.cancel();
-    if (_resultsScrollController.hasClients) {
-      _resultsScrollController.jumpTo(0.0);
-    }
     setState(() {
-      _loading = true;
+      if (_query != keywords) {
+        _query = keywords;
+        for (final buckets in _buckets.values) {
+          for (final bucket in buckets.values) {
+            bucket.reset();
+          }
+        }
+      }
       _suggestions = const [];
       _searched = true;
     });
+    unawaited(_loadResults(_platform, _type));
+    await _historyService.add(keywords);
+    if (mounted) await _loadSearchHistory();
+  }
+
+  Future<void> _loadResults(
+    _SearchPlatform platform,
+    _SearchType type, {
+    bool loadMore = false,
+  }) async {
+    final bucket = _buckets[platform]![type]!;
+    if (!_searched ||
+        _query.isEmpty ||
+        bucket.loading ||
+        (!loadMore && bucket.loaded) ||
+        (loadMore && (!bucket.loaded || !bucket.hasMore))) {
+      return;
+    }
+    final keywords = _query;
+    final revision = bucket.revision;
+    final page = bucket.page + 1;
+    setState(() {
+      bucket.loading = true;
+      bucket.error = null;
+    });
     try {
-      if (_type == _SearchType.album) {
-        final albums = await widget.api.searchAlbums(keywords);
-        if (mounted) {
-          setState(() {
-            _albums = albums;
-            _results = const [];
-          });
-        }
+      if (type == _SearchType.album) {
+        final albums = platform == _SearchPlatform.netease
+            ? await widget.api.searchNetEaseAlbums(
+                keywords,
+                limit: _pageSize,
+                offset: (page - 1) * _pageSize,
+              )
+            : await widget.api.searchAlbums(
+                keywords,
+                page: page,
+                pageSize: _pageSize,
+              );
+        if (!mounted || revision != bucket.revision) return;
+        final knownIds = bucket.albums.map((album) => album.id).toSet();
+        bucket.albums = [
+          ...bucket.albums,
+          ...albums.where((album) => knownIds.add(album.id)),
+        ];
+        bucket.hasMore = albums.length >= _pageSize;
       } else {
-        final songs = _platform == _SearchPlatform.netease
-            ? await widget.api.searchNetEaseSongs(keywords)
-            : await widget.api.searchSongs(keywords);
-        if (mounted) {
-          setState(() {
-            _results = songs;
-            _albums = const [];
-          });
-        }
+        final songs = platform == _SearchPlatform.netease
+            ? await widget.api.searchNetEaseSongs(
+                keywords,
+                limit: _pageSize,
+                offset: (page - 1) * _pageSize,
+              )
+            : await widget.api.searchSongs(
+                keywords,
+                page: page,
+                pageSize: _pageSize,
+              );
+        if (!mounted || revision != bucket.revision) return;
+        final knownIds = bucket.songs.map((song) => song.hash).toSet();
+        bucket.songs = [
+          ...bucket.songs,
+          ...songs.where((song) => knownIds.add(song.hash)),
+        ];
+        bucket.hasMore = songs.length >= _pageSize;
       }
-      // 搜索成功后记录历史
-      await _historyService.add(keywords);
-      await _loadSearchHistory();
-    } catch (error) {
-      if (mounted) {
-        setState(() => _results = const []);
+      bucket.page = page;
+      bucket.loaded = true;
+    } catch (_) {
+      if (mounted && revision == bucket.revision) {
+        bucket.error = loadMore ? '加载失败，点击重试' : '搜索暂时失败，请重试';
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && revision == bucket.revision) {
+        setState(() => bucket.loading = false);
+      }
     }
   }
 
@@ -199,25 +305,54 @@ class _SearchPageState extends State<SearchPage> {
   void _switchPlatform(_SearchPlatform platform) {
     if (_platform == platform) return;
     setState(() => _platform = platform);
-    // 如果已有搜索关键词，切换平台后自动重新搜索
-    final text = _controller.text.trim();
-    if (text.isNotEmpty && _searched) {
-      _search(text);
-    }
+    if (_searched) _loadResults(platform, _type);
   }
 
   void _switchType(_SearchType type) {
     if (_type == type) return;
-    setState(() => _type = type);
-    // 已有搜索关键词时切换类型后自动重新搜索
-    final text = _controller.text.trim();
-    if (text.isNotEmpty && _searched) {
-      _search(text);
+    final controller = _pageControllers[_platform]!;
+    _selectType(_platform, type);
+    if (controller.hasClients) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        controller.jumpToPage(type.index);
+      } else {
+        controller.animateToPage(
+          type.index,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    } else {
+      controller.dispose();
+      _pageControllers[_platform] = PageController(
+        initialPage: type.index,
+        keepPage: false,
+      );
     }
   }
 
+  void _selectType(_SearchPlatform platform, _SearchType type) {
+    if (_selectedTypes[platform] != type) {
+      setState(() => _selectedTypes[platform] = type);
+    }
+    if (_searched) _loadResults(platform, type);
+  }
+
   /// 打开专辑：复用歌单详情页展示专辑曲目。
-  void _openAlbum(ArtistAlbum album) {
+  void _openAlbum(ArtistAlbum album, _SearchPlatform platform) {
+    if (platform == _SearchPlatform.netease) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => _NetEaseAlbumPage(
+            api: widget.api,
+            auth: widget.auth,
+            player: widget.player,
+            album: album,
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PlaylistDetailPage(
@@ -233,10 +368,6 @@ class _SearchPageState extends State<SearchPage> {
         ),
       ),
     );
-  }
-
-  void _playSong(Song song) {
-    widget.player.playSong(song, queue: _results);
   }
 
   void _openArtist(Song song) {
@@ -534,7 +665,10 @@ class _SearchPageState extends State<SearchPage> {
             Positioned(
               right: 20,
               bottom: MediaQuery.paddingOf(context).bottom + 18,
-              child: ScrollToTopButton(controller: _resultsScrollController),
+              child: ScrollToTopButton(
+                key: ValueKey((_platform, _type)),
+                controller: _resultsScrollController,
+              ),
             ),
           ],
         ),
@@ -550,10 +684,8 @@ class _SearchPageState extends State<SearchPage> {
       children: [
         // 类型/平台切换栏（仅搜索状态下显示）
         if (text.isNotEmpty || _searched) ...[
+          _PlatformSelector(platform: _platform, onChanged: _switchPlatform),
           _TypeSelector(type: _type, onChanged: _switchType),
-          // 专辑搜索目前仅酷狗源支持，歌曲搜索才显示平台切换
-          if (_type == _SearchType.song)
-            _PlatformSelector(platform: _platform, onChanged: _switchPlatform),
         ],
         Expanded(child: _buildContent(context, text)),
       ],
@@ -561,32 +693,29 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _buildContent(BuildContext context, String text) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
     if (_searched && text.isNotEmpty) {
-      if (_type == _SearchType.album) {
-        return _albums.isEmpty
-            ? _EmptyResults(keyword: text)
-            : _AlbumResults(
-                albums: _albums,
-                onTap: _openAlbum,
-                controller: _resultsScrollController,
-              );
+      final platform = _platform;
+      final controller = _pageControllers[platform]!;
+      if (!controller.hasClients && controller.initialPage != _type.index) {
+        controller.dispose();
+        _pageControllers[platform] = PageController(
+          initialPage: _type.index,
+          keepPage: false,
+        );
       }
-      return _results.isEmpty
-          ? _EmptyResults(keyword: text)
-          : _SearchResults(
-              songs: _results,
-              onPlay: _playSong,
-              isLiked: (song) => widget.auth.isLiked(song),
-              onLikeTap: (song) => widget.auth.toggleLike(song),
-              auth: widget.auth,
-              player: widget.player,
-              onViewArtist: _openArtist,
-              controller: _resultsScrollController,
-            );
+      return PageView(
+        key: PageStorageKey('search-types-${platform.name}'),
+        controller: _pageControllers[platform],
+        onPageChanged: (index) =>
+            _selectType(platform, _SearchType.values[index]),
+        children: [
+          for (final type in _SearchType.values)
+            _KeepAliveSearchPane(
+              key: PageStorageKey('${platform.name}-${type.name}-$_query'),
+              child: _buildResults(platform, type),
+            ),
+        ],
+      );
     }
 
     if (text.isEmpty) {
@@ -743,51 +872,71 @@ class _SearchPageState extends State<SearchPage> {
 
     return const SizedBox.shrink();
   }
-}
 
-/// 类型切换选择器（单曲/专辑）。
-class _TypeSelector extends StatelessWidget {
-  const _TypeSelector({required this.type, required this.onChanged});
-
-  final _SearchType type;
-  final ValueChanged<_SearchType> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
-      child: Row(
-        children: [
-          for (final t in _SearchType.values) ...[
-            LiquidGlassCapsule(
-              isActive: type == t,
-              onTap: () => onChanged(t),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 7,
-              ),
-              child: Text(
-                t == _SearchType.song ? '单曲' : '专辑',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: type == t
-                      ? (isDark ? Colors.white : colorScheme.primary)
-                      : colorScheme.onSurfaceVariant,
-                  fontWeight: type == t ? FontWeight.w800 : FontWeight.w600,
+  Widget _buildResults(_SearchPlatform platform, _SearchType type) {
+    final bucket = _buckets[platform]![type]!;
+    final isEmpty = type == _SearchType.song
+        ? bucket.songs.isEmpty
+        : bucket.albums.isEmpty;
+    if (isEmpty) {
+      if (bucket.loading || (!bucket.loaded && bucket.error == null)) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (bucket.error != null) {
+        return _SearchMessage(
+          icon: Icons.wifi_off_rounded,
+          title: bucket.error!,
+          message: '检查网络后再试一次',
+          onRetry: () => _loadResults(platform, type),
+        );
+      }
+      return _EmptyResults(keyword: _query, isAlbum: type == _SearchType.album);
+    }
+    final footer = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: bucket.loading
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : bucket.hasMore
+            ? TextButton(
+                onPressed: () => _loadResults(platform, type, loadMore: true),
+                child: Text(bucket.error ?? '加载更多'),
+              )
+            : Text(
+                '已经到底了',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-          ],
-        ],
       ),
+    );
+    if (type == _SearchType.album) {
+      return _AlbumResults(
+        albums: bucket.albums,
+        onTap: (album) => _openAlbum(album, platform),
+        controller: bucket.scrollController,
+        footer: footer,
+      );
+    }
+    return _SearchResults(
+      songs: bucket.songs,
+      onPlay: (song) => widget.player.playSong(song, queue: bucket.songs),
+      isLiked: (song) => widget.auth.isLiked(song),
+      onLikeTap: (song) => widget.auth.toggleLike(song),
+      auth: widget.auth,
+      player: widget.player,
+      onViewArtist: _openArtist,
+      controller: bucket.scrollController,
+      footer: footer,
     );
   }
 }
 
-/// 平台切换选择器。
+/// 平台为主分类，单曲/专辑是支持横滑的次分类。
 class _PlatformSelector extends StatelessWidget {
   const _PlatformSelector({required this.platform, required this.onChanged});
 
@@ -795,41 +944,279 @@ class _PlatformSelector extends StatelessWidget {
   final ValueChanged<_SearchPlatform> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+  Widget build(BuildContext context) => _SearchSegments(
+    labels: const ['酷狗', '网易云'],
+    selectedIndex: platform.index,
+    primary: true,
+    onChanged: (index) => onChanged(_SearchPlatform.values[index]),
+  );
+}
 
+class _TypeSelector extends StatelessWidget {
+  const _TypeSelector({required this.type, required this.onChanged});
+
+  final _SearchType type;
+  final ValueChanged<_SearchType> onChanged;
+
+  @override
+  Widget build(BuildContext context) => _SearchSegments(
+    labels: const ['单曲', '专辑'],
+    selectedIndex: type.index,
+    onChanged: (index) => onChanged(_SearchType.values[index]),
+  );
+}
+
+class _SearchSegments extends StatelessWidget {
+  const _SearchSegments({
+    required this.labels,
+    required this.selectedIndex,
+    required this.onChanged,
+    this.primary = false,
+  });
+
+  final List<String> labels;
+  final int selectedIndex;
+  final ValueChanged<int> onChanged;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
-      child: Row(
-        children: [
-          for (final p in _SearchPlatform.values) ...[
-            LiquidGlassCapsule(
-              isActive: platform == p,
-              onTap: () => onChanged(p),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 7,
-              ),
-              child: Text(
-                p == _SearchPlatform.kugou ? '酷狗' : '网易云',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: platform == p
-                      ? (Theme.of(context).brightness == Brightness.dark
-                          ? Colors.white
-                          : colorScheme.primary)
-                      : colorScheme.onSurfaceVariant,
-                  fontWeight: platform == p
-                      ? FontWeight.w800
-                      : FontWeight.w600,
+      padding: EdgeInsets.fromLTRB(18, primary ? 10 : 4, 18, 4),
+      child: SizedBox(
+        width: primary ? double.infinity : 184,
+        height: 46,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest.withValues(alpha: .45),
+            borderRadius: BorderRadius.circular(primary ? 18 : 14),
+          ),
+          child: Stack(
+            children: [
+              AnimatedAlign(
+                alignment: Alignment(selectedIndex == 0 ? -1 : 1, 0),
+                duration: duration,
+                curve: Curves.easeOutCubic,
+                child: FractionallySizedBox(
+                  widthFactor: .5,
+                  heightFactor: 1,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: primary
+                            ? colors.primaryContainer
+                            : colors.surface,
+                        borderRadius: BorderRadius.circular(primary ? 14 : 10),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-          ],
-        ],
+              Row(
+                children: [
+                  for (var index = 0; index < labels.length; index++)
+                    Expanded(
+                      child: Semantics(
+                        selected: selectedIndex == index,
+                        button: true,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => onChanged(index),
+                          child: Center(
+                            child: AnimatedDefaultTextStyle(
+                              duration: duration,
+                              style:
+                                  (Theme.of(context).textTheme.titleSmall ??
+                                          const TextStyle())
+                                      .copyWith(
+                                        fontWeight: selectedIndex == index
+                                            ? FontWeight.w800
+                                            : FontWeight.w500,
+                                        color: selectedIndex == index
+                                            ? (primary
+                                                  ? colors.onPrimaryContainer
+                                                  : colors.primary)
+                                            : colors.onSurfaceVariant,
+                                      ),
+                              child: Text(labels[index]),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
+}
+
+class _KeepAliveSearchPane extends StatefulWidget {
+  const _KeepAliveSearchPane({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<_KeepAliveSearchPane> createState() => _KeepAliveSearchPaneState();
+}
+
+class _KeepAliveSearchPaneState extends State<_KeepAliveSearchPane>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
+class _SearchMessage extends StatelessWidget {
+  const _SearchMessage({
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.onRetry,
+  });
+  final IconData icon;
+  final String title;
+  final String message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 160),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 44, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(height: 14),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          if (onRetry != null) ...[
+            const SizedBox(height: 12),
+            TextButton(onPressed: onRetry, child: const Text('重试')),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+/// 网易云专辑使用独立详情加载，避免将网易云 ID 传入酷狗接口。
+class _NetEaseAlbumPage extends StatefulWidget {
+  const _NetEaseAlbumPage({
+    required this.api,
+    required this.auth,
+    required this.player,
+    required this.album,
+  });
+  final MusicApi api;
+  final AuthController auth;
+  final PlayerController player;
+  final ArtistAlbum album;
+
+  @override
+  State<_NetEaseAlbumPage> createState() => _NetEaseAlbumPageState();
+}
+
+class _NetEaseAlbumPageState extends State<_NetEaseAlbumPage> {
+  late Future<List<Song>> _songs;
+
+  @override
+  void initState() {
+    super.initState();
+    _songs = widget.api.netEaseAlbumSongs(widget.album.id);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.album.name)),
+    body: AdaptiveContentPadding(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: FutureBuilder<List<Song>>(
+              future: _songs,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return _SearchMessage(
+                    icon: Icons.wifi_off_rounded,
+                    title: '专辑暂时无法加载',
+                    message: '请检查网络后重试',
+                    onRetry: () => setState(() {
+                      _songs = widget.api.netEaseAlbumSongs(widget.album.id);
+                    }),
+                  );
+                }
+                final songs = snapshot.data ?? const <Song>[];
+                if (songs.isEmpty) {
+                  return const _SearchMessage(
+                    icon: Icons.album_outlined,
+                    title: '专辑暂无可用歌曲',
+                    message: '可以返回搜索其他专辑',
+                  );
+                }
+                return Column(
+                  children: [
+                    ListTile(
+                      leading: Artwork(
+                        url: widget.album.coverUrl,
+                        size: 48,
+                        borderRadius: 10,
+                      ),
+                      title: Text(widget.album.authorName ?? '网易云专辑'),
+                      subtitle: Text('${songs.length} 首歌曲 · 网易云'),
+                    ),
+                    Expanded(
+                      child: _SearchResults(
+                        songs: songs,
+                        onPlay: (song) =>
+                            widget.player.playSong(song, queue: songs),
+                        isLiked: (song) => false,
+                        onLikeTap: (_) {},
+                        auth: widget.auth,
+                        player: widget.player,
+                        onViewArtist: (_) {},
+                        footer: const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: MediaQuery.paddingOf(context).bottom + 10,
+            child: MiniPlayer(player: widget.player, auth: widget.auth),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _HotSearchSkeleton extends StatelessWidget {
@@ -1206,8 +1593,10 @@ class _AlbumResults extends StatelessWidget {
     required this.albums,
     required this.onTap,
     this.controller,
+    required this.footer,
   });
 
+  final Widget footer;
   final List<ArtistAlbum> albums;
   final ValueChanged<ArtistAlbum> onTap;
   final ScrollController? controller;
@@ -1218,9 +1607,10 @@ class _AlbumResults extends StatelessWidget {
     return ListView.separated(
       controller: controller,
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 160),
-      itemCount: albums.length,
+      itemCount: albums.length + 1,
       separatorBuilder: (_, _) => const SizedBox(height: 2),
       itemBuilder: (context, index) {
+        if (index == albums.length) return footer;
         final album = albums[index];
         final subtitle = [
           if (album.authorName != null && album.authorName!.isNotEmpty)
@@ -1290,8 +1680,10 @@ class _SearchResults extends StatelessWidget {
     required this.player,
     required this.onViewArtist,
     this.controller,
+    required this.footer,
   });
 
+  final Widget footer;
   final List<Song> songs;
   final void Function(Song song) onPlay;
   final bool Function(Song song) isLiked;
@@ -1310,9 +1702,10 @@ class _SearchResults extends StatelessWidget {
         return ListView.separated(
           controller: controller,
           padding: const EdgeInsets.fromLTRB(18, 4, 18, 160),
-          itemCount: songs.length,
+          itemCount: songs.length + 1,
           separatorBuilder: (_, _) => const SizedBox(height: 2),
           itemBuilder: (context, index) {
+            if (index == songs.length) return footer;
             final song = songs[index];
             final liked = isLiked(song);
             // 其他平台歌曲（如网易云）仅支持播放，不支持收藏等操作
@@ -1514,41 +1907,16 @@ class _SearchResults extends StatelessWidget {
 }
 
 class _EmptyResults extends StatelessWidget {
-  const _EmptyResults({required this.keyword});
-
+  const _EmptyResults({required this.keyword, this.isAlbum = false});
   final String keyword;
+  final bool isAlbum;
 
   @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 60, 28, 160),
-      child: Column(
-        children: [
-          Icon(
-            Icons.search_off_rounded,
-            size: 48,
-            color: colorScheme.primary.withValues(alpha: .64),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            '没有找到「$keyword」相关歌曲',
-            textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '换个关键词试试',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _SearchMessage(
+    icon: Icons.search_off_rounded,
+    title: '没有找到「$keyword」相关${isAlbum ? '专辑' : '歌曲'}',
+    message: '换个关键词试试',
+  );
 }
 
 /// 搜索历史标签 Chip。

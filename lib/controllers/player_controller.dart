@@ -66,7 +66,6 @@ class PlayerController extends ChangeNotifier {
   static const _lyricBlurSettingKey = 'settings.lyric_blur_enabled';
   static const _lyricPlaybackControlsSettingKey =
       'settings.lyric_playback_controls_enabled';
-  static const _playerGameEnabledSettingKey = 'settings.player_game_enabled';
   static const _queueKey = 'playback.queue';
   static const _currentSongKey = 'playback.current_song';
   static const _currentPositionKey = 'playback.current_position';
@@ -262,7 +261,6 @@ class PlayerController extends ChangeNotifier {
   bool keepScreenOnEnabled = false;
   bool lyricBlurEnabled = false;
   bool lyricPlaybackControlsEnabled = true;
-  bool playerGameEnabled = true;
   AudioQuality audioQuality = AudioQuality.high;
 
   bool get isPersonalFmActive => _isPersonalFmActive;
@@ -436,16 +434,6 @@ class PlayerController extends ChangeNotifier {
     lyricBlurEnabled = enabled;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_lyricBlurSettingKey, enabled);
-    notifyListeners();
-  }
-
-  Future<void> setPlayerGameEnabled(bool enabled) async {
-    if (playerGameEnabled == enabled) {
-      return;
-    }
-    playerGameEnabled = enabled;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_playerGameEnabledSettingKey, enabled);
     notifyListeners();
   }
 
@@ -1944,8 +1932,6 @@ class PlayerController extends ChangeNotifier {
     lyricPlaybackControlsEnabled =
         prefs.getBool(_lyricPlaybackControlsSettingKey) ??
         lyricPlaybackControlsEnabled;
-    playerGameEnabled =
-        prefs.getBool(_playerGameEnabledSettingKey) ?? playerGameEnabled;
     audioQuality = AudioQuality.fromApiValue(
       prefs.getString(_audioQualitySettingKey) ?? audioQuality.apiValue,
     );

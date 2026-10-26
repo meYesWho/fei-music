@@ -936,6 +936,64 @@ class MusicApi {
         .toList();
   }
 
+  /// 网易云专辑搜索，与单曲搜索共用标准搜索接口（type=10）。
+  Future<List<ArtistAlbum>> searchNetEaseAlbums(
+    String keywords, {
+    int limit = 30,
+    int offset = 0,
+  }) async {
+    final uri = Uri.https('wyy.music.api.hoilai.cn', '/search', {
+      'keywords': keywords,
+      'type': '10',
+      'limit': '$limit',
+      'offset': '$offset',
+    });
+    final json = asMap(await _client.getRaw(uri));
+    if (asInt(json['code']) != 200) {
+      throw StateError('网易云专辑搜索暂时不可用');
+    }
+    final result = asMap(json['result']);
+    return asList(result['albums'])
+        .whereType<Map>()
+        .map((raw) {
+          final album = asMap(raw);
+          final artists = asList(album['artists'])
+              .whereType<Map>()
+              .map((artist) => asString(asMap(artist)['name']) ?? '')
+              .where((name) => name.isNotEmpty)
+              .join(' / ');
+          return ArtistAlbum(
+            id: asString(album['id']) ?? '',
+            name: asString(album['name']) ?? '未知专辑',
+            coverUrl: normalizeImageUrl(asString(album['picUrl'])),
+            authorName: artists.isNotEmpty
+                ? artists
+                : asString(asMap(album['artist'])['name']),
+            publishDate: releaseDateFromMillis(asInt(album['publishTime']))
+                ?.toIso8601String()
+                .split('T')
+                .first,
+          );
+        })
+        .where((album) => album.id.isNotEmpty)
+        .toList();
+  }
+
+  /// 网易云专辑完整曲目，显式使用网易云接口与歌曲模型。
+  Future<List<Song>> netEaseAlbumSongs(String albumId) async {
+    final uri = Uri.https('wyy.music.api.hoilai.cn', '/album', {'id': albumId});
+    final json = asMap(await _client.getRaw(uri));
+    if (asInt(json['code']) != 200) {
+      throw StateError('网易云专辑暂时无法加载');
+    }
+    return asList(json['songs'])
+        .whereType<Map>()
+        .map((raw) => NetEaseSong.fromJson(asMap(raw)))
+        .where((song) => song.id > 0)
+        .map((song) => song.toSong())
+        .toList();
+  }
+
   /// 搜索网易云歌曲。
   ///
   /// 使用独立的网易云 API（`wyy.music.api.hoilai.cn`）：

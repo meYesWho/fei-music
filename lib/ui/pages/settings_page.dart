@@ -17,9 +17,8 @@ import 'about_page.dart';
 import 'audio_interruption_settings_page.dart';
 import 'desktop_lyrics_settings_page.dart';
 import 'personalization_settings_page.dart';
-import 'vip_info_page.dart';
-import 'playback_history_page.dart';
-import 'playback_stats_page.dart';
+import 'account_settings_page.dart';
+import '../widgets/settings_widgets.dart';
 import '../adaptive_layout.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -158,14 +157,6 @@ class SettingsPage extends StatelessWidget {
     }
   }
 
-  void _openVipInfo(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => VipInfoPage(api: api, auth: auth),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -183,7 +174,6 @@ class SettingsPage extends StatelessWidget {
           body: AnimatedBuilder(
             animation: Listenable.merge([
               auth,
-              auth.vipClaim,
               player,
               ?localMusic,
               theme,
@@ -194,68 +184,42 @@ class SettingsPage extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
                 // Account section
-                _SectionHeader(title: '账号'),
+                SettingsSectionHeader(title: '账号'),
                 const SizedBox(height: 8),
-                _SettingsCard(
+                SettingsCard(
                   children: [
-                    _SettingsTile(
-                      icon: Icons.sync_rounded,
+                    SettingsTile(
+                      icon: Icons.manage_accounts_rounded,
                       iconColor: colorScheme.primary,
-                      title: '同步个人信息',
-                      subtitle: '刷新头像、昵称和歌单数据',
-                      loading: auth.isLoading,
-                      onTap:
-                          auth.isLoading ? null : () => auth.refreshProfile(),
-                    ),
-                    _SettingsDivider(),
-                    _SettingsTile(
-                      icon: Icons.workspace_premium_rounded,
-                      iconColor: const Color(0xFFE8A33D),
-                      title: '我的 VIP',
-                      subtitle: auth.vipInfo?.hasActiveVip == true
-                          ? '${auth.vipInfo!.displayLabel}${auth.vipInfo!.primaryEndTime != null ? ' · ${auth.vipInfo!.primaryEndTime} 到期' : ''}'
-                          : 'VIP 状态与每日福利',
-                      onTap: () => _openVipInfo(context),
-                    ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
-                      icon: Icons.card_giftcard_rounded,
-                      iconColor: const Color(0xFFE8A33D),
-                      title: '自动签到领取 VIP',
-                      subtitle: auth.vipClaim.lastMessage ?? '每日打开应用自动签到并升级概念版 VIP',
-                      value: auth.vipClaim.autoEnabled,
-                      onChanged: (enabled) => auth.vipClaim.setAutoEnabled(
-                        enabled,
-                        session: auth.session,
+                      title: '我的信息',
+                      subtitle: '个人信息、VIP 与听歌时长',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => AccountSettingsPage(
+                            api: api,
+                            auth: auth,
+                            player: player,
+                          ),
+                        ),
                       ),
-                    ),
-                    _SettingsDivider(),
-                    _SettingsTile(
-                      icon: Icons.logout_rounded,
-                      iconColor: colorScheme.error,
-                      title: '退出登录',
-                      titleColor: colorScheme.error,
-                      onTap: auth.isLoading
-                          ? null
-                          : () => _confirmLogout(context),
                     ),
                   ],
                 ),
                 const SizedBox(height: 24),
                 // Playback section
-                _SectionHeader(title: '播放'),
+                SettingsSectionHeader(title: '播放'),
                 const SizedBox(height: 8),
-                _SettingsCard(
+                SettingsCard(
                   children: [
-                    _SettingsTile(
+                    SettingsTile(
                       icon: Icons.high_quality_rounded,
                       iconColor: colorScheme.primary,
                       title: '默认音质',
                       subtitle: player.audioQuality.label,
                       onTap: () => _selectDefaultAudioQuality(context),
                     ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
+                    SettingsDivider(),
+                    SettingsSwitchTile(
                       icon: Icons.auto_awesome_rounded,
                       iconColor: colorScheme.primary,
                       title: '智能音质',
@@ -263,8 +227,8 @@ class SettingsPage extends StatelessWidget {
                       value: player.smartQualityEnabled,
                       onChanged: player.setSmartQualityEnabled,
                     ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
+                    SettingsDivider(),
+                    SettingsSwitchTile(
                       icon: Icons.power_settings_new_rounded,
                       iconColor: colorScheme.primary,
                       title: '开机自启播放',
@@ -272,8 +236,8 @@ class SettingsPage extends StatelessWidget {
                       value: player.autoPlayOnStartupEnabled,
                       onChanged: player.setAutoPlayOnStartupEnabled,
                     ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
+                    SettingsDivider(),
+                    SettingsSwitchTile(
                       icon: Icons.history_rounded,
                       iconColor: colorScheme.primary,
                       title: '恢复上次播放列表',
@@ -281,8 +245,8 @@ class SettingsPage extends StatelessWidget {
                       value: player.resumeLastPlaylistOnStartupEnabled,
                       onChanged: player.setResumeLastPlaylistOnStartupEnabled,
                     ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
+                    SettingsDivider(),
+                    SettingsSwitchTile(
                       icon: Icons.bluetooth_audio_rounded,
                       iconColor: colorScheme.primary,
                       title: '连接新音频设备自动播放',
@@ -291,8 +255,8 @@ class SettingsPage extends StatelessWidget {
                       onChanged: player.setAutoPlayOnDeviceConnected,
                     ),
                     if (player.isBluetoothLyricsSupported) ...[
-                      _SettingsDivider(),
-                      _SettingsSwitchTile(
+                      SettingsDivider(),
+                      SettingsSwitchTile(
                         icon: Icons.directions_car_rounded,
                         iconColor: colorScheme.primary,
                         title: '车载蓝牙歌词',
@@ -301,8 +265,8 @@ class SettingsPage extends StatelessWidget {
                         onChanged: player.setBluetoothLyricsEnabled,
                       ),
                     ],
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
+                    SettingsDivider(),
+                    SettingsSwitchTile(
                       icon: Icons.volume_up_rounded,
                       iconColor: colorScheme.primary,
                       title: '音量均衡',
@@ -310,8 +274,8 @@ class SettingsPage extends StatelessWidget {
                       value: player.volumeNormalizationEnabled,
                       onChanged: player.setVolumeNormalizationEnabled,
                     ),
-                    _SettingsDivider(),
-                    _SettingsTile(
+                    SettingsDivider(),
+                    SettingsTile(
                       icon: Icons.graphic_eq_rounded,
                       iconColor: colorScheme.primary,
                       title: '音效',
@@ -321,36 +285,8 @@ class SettingsPage extends StatelessWidget {
                         player: player,
                       ),
                     ),
-                    _SettingsDivider(),
-                    _SettingsTile(
-                      icon: Icons.bar_chart_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '播放统计',
-                      subtitle: '听歌时长、最常听歌手等',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => PlaybackStatsPage(player: player),
-                        ),
-                      ),
-                    ),
-                    _SettingsDivider(),
-                    _SettingsTile(
-                      icon: Icons.history_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '播放历史',
-                      subtitle: '最近播放的歌曲',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => PlaybackHistoryPage(
-                            api: api,
-                            auth: auth,
-                            player: player,
-                          ),
-                        ),
-                      ),
-                    ),
-                    _SettingsDivider(),
-                    _SettingsTile(
+                    SettingsDivider(),
+                    SettingsTile(
                       icon: Icons.block_rounded,
                       title: '后台打断机制',
                       subtitle: _audioInterruptionSummary(player),
@@ -362,17 +298,8 @@ class SettingsPage extends StatelessWidget {
                         ),
                       ),
                     ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
-                      icon: Icons.bar_chart_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '增加听歌时长',
-                      subtitle: '每播放 30 分钟自动同步一次',
-                      value: player.addListeningTimeEnabled,
-                      onChanged: player.setAddListeningTimeEnabled,
-                    ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
+                    SettingsDivider(),
+                    SettingsSwitchTile(
                       icon: Icons.stay_current_portrait_rounded,
                       iconColor: colorScheme.primary,
                       title: '播放页面保持屏幕常亮',
@@ -380,8 +307,8 @@ class SettingsPage extends StatelessWidget {
                       value: player.keepScreenOnEnabled,
                       onChanged: player.setKeepScreenOnEnabled,
                     ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
+                    SettingsDivider(),
+                    SettingsSwitchTile(
                       icon: Icons.blur_on_rounded,
                       iconColor: colorScheme.primary,
                       title: '歌词非高亮行高斯模糊',
@@ -389,8 +316,8 @@ class SettingsPage extends StatelessWidget {
                       value: player.lyricBlurEnabled,
                       onChanged: player.setLyricBlurEnabled,
                     ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
+                    SettingsDivider(),
+                    SettingsSwitchTile(
                       icon: Icons.play_circle_outline_rounded,
                       iconColor: colorScheme.primary,
                       title: '歌词页播放控制',
@@ -398,18 +325,9 @@ class SettingsPage extends StatelessWidget {
                       value: player.lyricPlaybackControlsEnabled,
                       onChanged: player.setLyricPlaybackControlsEnabled,
                     ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
-                      icon: Icons.sports_esports_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '播放页音乐游戏',
-                      subtitle: '在播放页右下角显示节奏小游戏入口（关闭后可防误触）',
-                      value: player.playerGameEnabled,
-                      onChanged: player.setPlayerGameEnabled,
-                    ),
                     if (player.isDesktopLyricsSupported) ...[
-                      _SettingsDivider(),
-                      _SettingsSwitchTile(
+                      SettingsDivider(),
+                      SettingsSwitchTile(
                         icon: Icons.lyrics_rounded,
                         iconColor: colorScheme.primary,
                         title: '桌面歌词',
@@ -423,8 +341,8 @@ class SettingsPage extends StatelessWidget {
                         },
                       ),
                       if (player.desktopLyricsEnabled) ...[
-                        _SettingsDivider(),
-                        _SettingsTile(
+                        SettingsDivider(),
+                        SettingsTile(
                           icon: Icons.tune_rounded,
                           iconColor: colorScheme.primary,
                           title: '歌词设置',
@@ -441,11 +359,11 @@ class SettingsPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
                 // Cache section
-                _SectionHeader(title: '缓存'),
+                SettingsSectionHeader(title: '缓存'),
                 const SizedBox(height: 8),
-                _SettingsCard(
+                SettingsCard(
                   children: [
-                    _SettingsTile(
+                    SettingsTile(
                       icon: Icons.storage_rounded,
                       iconColor: colorScheme.primary,
                       title: '缓存管理',
@@ -456,11 +374,11 @@ class SettingsPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
                 // Personalization section
-                _SectionHeader(title: '个性化'),
+                SettingsSectionHeader(title: '个性化'),
                 const SizedBox(height: 8),
-                _SettingsCard(
+                SettingsCard(
                   children: [
-                    _SettingsTile(
+                    SettingsTile(
                       icon: Icons.palette_rounded,
                       iconColor: colorScheme.primary,
                       title: '皮肤与背景',
@@ -473,24 +391,24 @@ class SettingsPage extends StatelessWidget {
                         ),
                       ),
                     ),
-                    _SettingsDivider(),
-                    _SettingsTile(
+                    SettingsDivider(),
+                    SettingsTile(
                       icon: Icons.dark_mode_rounded,
                       iconColor: colorScheme.primary,
                       title: '外观模式',
                       subtitle: theme.themeModeLabel,
                       onTap: () => _selectThemeMode(context, theme),
                     ),
-                    _SettingsDivider(),
-                    _SettingsTile(
+                    SettingsDivider(),
+                    SettingsTile(
                       icon: Icons.text_fields_rounded,
                       iconColor: colorScheme.primary,
                       title: '字体大小',
                       subtitle: _fontScaleLabel(theme.fontScale),
                       onTap: () => _selectFontScale(context, theme),
                     ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
+                    SettingsDivider(),
+                    SettingsSwitchTile(
                       icon: Icons.screen_rotation_rounded,
                       iconColor: colorScheme.primary,
                       title: '横屏模式',
@@ -500,8 +418,8 @@ class SettingsPage extends StatelessWidget {
                         theme.setLandscapeEnabled(value, AdaptiveLayout.isTablet(context));
                       },
                     ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
+                    SettingsDivider(),
+                    SettingsSwitchTile(
                       icon: Icons.directions_car_rounded,
                       iconColor: colorScheme.primary,
                       title: '车机模式',
@@ -509,8 +427,8 @@ class SettingsPage extends StatelessWidget {
                       value: theme.carModeEnabled,
                       onChanged: (value) => theme.setCarModeEnabled(value),
                     ),
-                    _SettingsDivider(),
-                    _SettingsSwitchTile(
+                    SettingsDivider(),
+                    SettingsSwitchTile(
                       icon: Icons.blur_linear_rounded,
                       iconColor: colorScheme.primary,
                       title: '液态玻璃动效',
@@ -522,11 +440,11 @@ class SettingsPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
                 // App section
-                _SectionHeader(title: '应用'),
+                SettingsSectionHeader(title: '应用'),
                 const SizedBox(height: 8),
-                _SettingsCard(
+                SettingsCard(
                   children: [
-                    _SettingsTile(
+                    SettingsTile(
                       icon: Icons.info_outline_rounded,
                       iconColor: colorScheme.primary,
                       title: '关于',
@@ -583,218 +501,6 @@ class SettingsPage extends StatelessWidget {
           downloads: downloads,
         );
       },
-    );
-  }
-
-  Future<void> _confirmLogout(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('退出登录'),
-          content: const Text('确定要退出当前账号吗？'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('退出登录'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed != true || !context.mounted) return;
-    await auth.logout();
-    if (!context.mounted) return;
-    Navigator.of(context).popUntil((route) => route.isFirst);
-  }
-}
-
-// --- Shared widgets ---
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-          color: Theme.of(context).colorScheme.primary,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.8,
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingsCard extends StatelessWidget {
-  const _SettingsCard({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return LiquidGlassCard(
-      borderRadius: AppRadius.lg,
-      padding: EdgeInsets.zero,
-      enableTouchFlex: false,
-      child: Column(children: children),
-    );
-  }
-}
-
-class _SettingsTile extends StatelessWidget {
-  const _SettingsTile({
-    required this.icon,
-    required this.title,
-    this.iconColor,
-    this.titleColor,
-    this.subtitle,
-    this.loading = false,
-    this.onTap,
-  });
-
-  final IconData icon;
-  final Color? iconColor;
-  final String title;
-  final Color? titleColor;
-  final String? subtitle;
-  final bool loading;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 32,
-              child: loading
-                  ? SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        color: colorScheme.primary,
-                      ),
-                    )
-                  : Icon(icon, size: 22, color: iconColor ?? colorScheme.primary),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: titleColor,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (onTap != null)
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: colorScheme.outline,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingsSwitchTile extends StatelessWidget {
-  const _SettingsSwitchTile({
-    required this.icon,
-    required this.title,
-    required this.value,
-    required this.onChanged,
-    this.iconColor,
-    this.subtitle,
-  });
-
-  final IconData icon;
-  final Color? iconColor;
-  final String title;
-  final String? subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 32,
-            child: Icon(icon, size: 22, color: iconColor ?? colorScheme.primary),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          Switch(value: value, onChanged: onChanged),
-        ],
-      ),
-    );
-  }
-}
-
-class _SettingsDivider extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Divider(
-      height: 1,
-      indent: 62,
-      color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .4),
     );
   }
 }
