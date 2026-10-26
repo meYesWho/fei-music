@@ -70,6 +70,45 @@ class AboutPage extends StatelessWidget {
                   ),
                 ),
               ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+                  child: LiquidGlassCard(
+                    borderRadius: AppRadius.lg,
+                    padding: const EdgeInsets.all(18),
+                    enableTouchFlex: false,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '更新日志',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'v${AppConfig.appVersion} · 首次发布',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          '• 整合酷狗与网易云两个音乐平台，支持手机号验证码登录。\n'
+                          '• 优化播放页和歌词页排版，突出歌词，提供评论、收藏、播放列表与循环模式入口。\n'
+                          '• 调整播放控制，改善播放、暂停及切歌体验。\n'
+                          '• 支持多种音效切换，默认开启蓝牙歌词、智能音质、音量均衡和横屏模式。\n'
+                          '• 默认使用高品质音质（320K），播放失败时可自动降低音质重试。',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                height: 1.7,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
               const SliverToBoxAdapter(child: SizedBox(height: 32)),
             ],
           ),

@@ -530,7 +530,7 @@ class SettingsPage extends StatelessWidget {
                       icon: Icons.info_outline_rounded,
                       iconColor: colorScheme.primary,
                       title: '关于',
-                      subtitle: '版本与作者信息',
+                      subtitle: '版本、作者与更新日志',
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => AboutPage(api: api),
