@@ -57,7 +57,7 @@ class ThemeController extends ChangeNotifier {
   bool _backgroundEnabled = false;
   String? _backgroundImagePath;
   double _backgroundOpacity = 0.15;
-  bool _landscapeEnabled = false;
+  bool _landscapeEnabled = true;
   bool _carModeEnabled = false;
   double _fontScale = 1.0;
   bool _liquidGlassEnabled = true;
@@ -104,7 +104,7 @@ class ThemeController extends ChangeNotifier {
     }
     _backgroundEnabled = prefs.getBool(_bgEnabledKey) ?? false;
     _backgroundImagePath = prefs.getString(_bgImagePathKey);
-    _landscapeEnabled = prefs.getBool(_landscapeEnabledKey) ?? false;
+    _landscapeEnabled = prefs.getBool(_landscapeEnabledKey) ?? true;
     // 首次安装（键不存在）：检测到车机则默认开启车机模式；
     // 否则默认关闭。用户手动开关过后键一定存在，永不覆盖用户选择。
     if (prefs.containsKey(_carModeEnabledKey)) {

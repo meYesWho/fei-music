@@ -263,14 +263,14 @@ class PlayerController extends ChangeNotifier {
   bool lyricBlurEnabled = false;
   bool lyricPlaybackControlsEnabled = true;
   bool playerGameEnabled = true;
-  AudioQuality audioQuality = AudioQuality.standard;
+  AudioQuality audioQuality = AudioQuality.high;
 
   bool get isPersonalFmActive => _isPersonalFmActive;
 
   bool get isLoadingPersonalFm => _isLoadingPersonalFm;
 
   /// 是否开启音质智能切换（播放失败时自动降级重试）。
-  bool smartQualityEnabled = false;
+  bool smartQualityEnabled = true;
   bool autoPlayOnStartupEnabled = false;
   bool resumeLastPlaylistOnStartupEnabled = false;
   double playbackSpeed = 1.0;
@@ -285,8 +285,8 @@ class PlayerController extends ChangeNotifier {
   bool audioInterruptionEnabled = true;
   bool autoResumeAfterInterruption = false;
   bool autoPlayOnDeviceConnected = false;
-  bool volumeNormalizationEnabled = false;
-  bool bluetoothLyricsEnabled = false;
+  bool volumeNormalizationEnabled = true;
+  bool bluetoothLyricsEnabled = true;
   bool desktopLyricsEnabled = false;
   DesktopLyricsSettings desktopLyricsSettings = const DesktopLyricsSettings();
   Timer? _autoResumeTimer;
@@ -1947,7 +1947,7 @@ class PlayerController extends ChangeNotifier {
     playerGameEnabled =
         prefs.getBool(_playerGameEnabledSettingKey) ?? playerGameEnabled;
     audioQuality = AudioQuality.fromApiValue(
-      prefs.getString(_audioQualitySettingKey),
+      prefs.getString(_audioQualitySettingKey) ?? audioQuality.apiValue,
     );
     smartQualityEnabled =
         prefs.getBool(_smartQualitySettingKey) ?? smartQualityEnabled;
