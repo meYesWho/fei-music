@@ -667,7 +667,10 @@ class _LandscapeHeader extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: const Color(0xFF90CAF9),
+                              color: Colors.white.withValues(alpha: .82),
+                              decoration: TextDecoration.underline,
+                              decorationColor: Colors.white.withValues(alpha: .38),
+                              decorationThickness: .8,
                               fontWeight: FontWeight.w700,
                             ),
                       ),
@@ -1377,7 +1380,10 @@ class _TopBar extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: const Color(0xFF90CAF9),
+                        color: Colors.white.withValues(alpha: .82),
+                        decoration: TextDecoration.underline,
+                        decorationColor: Colors.white.withValues(alpha: .38),
+                        decorationThickness: .8,
                         fontWeight: FontWeight.w600,
                         fontSize: compact ? 11 : null,
                       ),
