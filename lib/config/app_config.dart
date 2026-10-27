@@ -5,8 +5,8 @@ class AppConfig {
 
   static const appName = '酷飞云';
   // 展示版本依次为 9.0、9.01、9.02；对应构建版本为 9.0.0、9.0.1、9.0.2。
-  static const appVersion = '9.0';
-  static const appVersionCode = '900';
+  static const appVersion = '9.02';
+  static const appVersionCode = '902';
   static const updatesEnabled = false;
 
   static const _defaultApiBaseUrl = 'https://music.api.hoilai.cn';

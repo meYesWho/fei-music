@@ -1,0 +1,138 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter_lyric/flutter_lyric.dart';
+
+import '../../controllers/player_controller.dart';
+import '../../models/music_models.dart' as models;
+import '../../services/lyric_converter.dart';
+
+/// Uses the same timed lyric renderer as the full player, sized for a sidebar.
+class CarPanelLyrics extends StatefulWidget {
+  const CarPanelLyrics({super.key, required this.player});
+
+  final PlayerController player;
+
+  @override
+  State<CarPanelLyrics> createState() => _CarPanelLyricsState();
+}
+
+class _CarPanelLyricsState extends State<CarPanelLyrics>
+    with SingleTickerProviderStateMixin {
+  final _controller = LyricController();
+  late final Ticker _ticker;
+  List<models.LyricLine> _lyrics = const [];
+  bool _preparing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker((_) => _updateProgress());
+    _listen(widget.player);
+    _syncPlayer();
+  }
+
+  void _listen(PlayerController player) {
+    player.addListener(_syncPlayer);
+    player.positionNotifier.addListener(_updateProgress);
+  }
+
+  void _unlisten(PlayerController player) {
+    player.removeListener(_syncPlayer);
+    player.positionNotifier.removeListener(_updateProgress);
+  }
+
+  @override
+  void didUpdateWidget(covariant CarPanelLyrics oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.player != widget.player) {
+      _unlisten(oldWidget.player);
+      _listen(widget.player);
+      _syncPlayer();
+    }
+  }
+
+  void _syncPlayer() {
+    final player = widget.player;
+    final changed =
+        !listEquals(_lyrics, player.lyrics) || _preparing != player.isPreparing;
+    if (changed) {
+      _lyrics = List.of(player.lyrics);
+      _preparing = player.isPreparing;
+      _controller.loadLyricModel(convertToFlutterLyricModel(_lyrics));
+      setState(() {});
+    }
+    final shouldTick =
+        player.isPlaying && _lyrics.isNotEmpty && !player.isScrubbing;
+    if (shouldTick && !_ticker.isActive) {
+      _ticker.start();
+    } else if (!shouldTick && _ticker.isActive) {
+      _ticker.stop();
+    }
+    _updateProgress();
+  }
+
+  void _updateProgress() {
+    if (_lyrics.isNotEmpty) {
+      _controller.setProgress(widget.player.smoothPosition);
+    }
+  }
+
+  @override
+  void dispose() {
+    _unlisten(widget.player);
+    _ticker.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    if (_lyrics.isEmpty) {
+      return Center(
+        child: Text(
+          _preparing ? '歌词加载中…' : '暂无歌词',
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    final scale = MediaQuery.textScalerOf(context);
+    return ExcludeSemantics(
+      child: LyricView(
+        controller: _controller,
+        style: LyricStyles.default1.copyWith(
+          textStyle: theme.textTheme.titleMedium!.copyWith(
+            fontSize: scale.scale(17),
+            height: 1.3,
+            color: colors.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+          activeStyle: theme.textTheme.titleLarge!.copyWith(
+            fontSize: scale.scale(21),
+            height: 1.3,
+            color: colors.onSurface,
+            fontWeight: FontWeight.w800,
+          ),
+          translationStyle: theme.textTheme.bodyMedium!.copyWith(
+            fontSize: scale.scale(13),
+            height: 1.3,
+            color: colors.onSurfaceVariant,
+          ),
+          activeHighlightColor: colors.primary,
+          lineGap: 12,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 12,
+          ),
+          fadeRange: FadeRange(top: 16, bottom: 16),
+          textAlign: TextAlign.left,
+          contentAlignment: CrossAxisAlignment.start,
+        ),
+      ),
+    );
+  }
+}

@@ -16,7 +16,8 @@ import '../widgets/toast.dart';
 import 'about_page.dart';
 import 'audio_interruption_settings_page.dart';
 import 'desktop_lyrics_settings_page.dart';
-import 'personalization_settings_page.dart';
+import 'appearance_settings_page.dart';
+import 'playback_settings_page.dart';
 import 'account_settings_page.dart';
 import '../widgets/settings_widgets.dart';
 import '../adaptive_layout.dart';
@@ -41,122 +42,6 @@ class SettingsPage extends StatelessWidget {
   final CacheService? cache;
   final DownloadController? downloads;
 
-  String _fontScaleLabel(double scale) {
-    if (scale >= 1.2) return '特大';
-    if (scale >= 1.1) return '大';
-    return '标准';
-  }
-
-  Future<void> _selectFontScale(BuildContext context, ThemeController theme) async {
-    final selected = await showModalBottomSheet<double>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      builder: (sheetContext) {
-        final colorScheme = Theme.of(sheetContext).colorScheme;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '字体大小',
-                  style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                for (final scale in ThemeController.fontScaleOptions) ...[
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      scale == theme.fontScale
-                          ? Icons.radio_button_checked_rounded
-                          : Icons.radio_button_off_rounded,
-                      color: scale == theme.fontScale
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant,
-                    ),
-                    title: Text(_fontScaleLabel(scale)),
-                    subtitle: Text(
-                      scale == 1.0
-                          ? '默认大小'
-                          : scale == 1.1
-                              ? '整体放大 10%'
-                              : '整体放大 20%',
-                    ),
-                    onTap: () => Navigator.of(sheetContext).pop(scale),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-    if (selected != null) {
-      await theme.setFontScale(selected);
-    }
-  }
-
-  Future<void> _selectThemeMode(
-    BuildContext context,
-    ThemeController theme,
-  ) async {
-    final colorScheme = Theme.of(context).colorScheme;
-    final options = [
-      (ThemeMode.system, '跟随系统', '自动匹配系统深浅色设置'),
-      (ThemeMode.light, '浅色模式', '强制保持浅色外观'),
-      (ThemeMode.dark, '深色模式', '强制保持夜间深色外观'),
-    ];
-    final selected = await showModalBottomSheet<ThemeMode>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: colorScheme.surface,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '外观模式',
-                  style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w900,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                for (final item in options) ...[
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      item.$1 == theme.themeMode
-                          ? Icons.radio_button_checked_rounded
-                          : Icons.radio_button_off_rounded,
-                      color: item.$1 == theme.themeMode
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant,
-                    ),
-                    title: Text(item.$2),
-                    subtitle: Text(item.$3),
-                    onTap: () => Navigator.of(sheetContext).pop(item.$1),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-    if (selected != null) {
-      await theme.setThemeMode(selected);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -172,297 +57,196 @@ class SettingsPage extends StatelessWidget {
             title: const Text('设置'),
           ),
           body: AnimatedBuilder(
-            animation: Listenable.merge([
-              auth,
-              player,
-              ?localMusic,
-              theme,
-            ]),
+            animation: Listenable.merge([auth, player, ?localMusic, theme]),
             builder: (context, _) {
               return AdaptiveContentPadding(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                // Account section
-                SettingsSectionHeader(title: '账号'),
-                const SizedBox(height: 8),
-                SettingsCard(
                   children: [
-                    SettingsTile(
-                      icon: Icons.manage_accounts_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '我的信息',
-                      subtitle: '个人信息、VIP 与听歌时长',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => AccountSettingsPage(
-                            api: api,
-                            auth: auth,
-                            player: player,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                // Playback section
-                SettingsSectionHeader(title: '播放'),
-                const SizedBox(height: 8),
-                SettingsCard(
-                  children: [
-                    SettingsTile(
-                      icon: Icons.high_quality_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '默认音质',
-                      subtitle: player.audioQuality.label,
-                      onTap: () => _selectDefaultAudioQuality(context),
-                    ),
-                    SettingsDivider(),
-                    SettingsSwitchTile(
-                      icon: Icons.auto_awesome_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '智能音质',
-                      subtitle: '播放失败时自动降级音质重试',
-                      value: player.smartQualityEnabled,
-                      onChanged: player.setSmartQualityEnabled,
-                    ),
-                    SettingsDivider(),
-                    SettingsSwitchTile(
-                      icon: Icons.power_settings_new_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '开机自启播放',
-                      subtitle: '打开应用时自动加载并播放推荐歌单',
-                      value: player.autoPlayOnStartupEnabled,
-                      onChanged: player.setAutoPlayOnStartupEnabled,
-                    ),
-                    SettingsDivider(),
-                    SettingsSwitchTile(
-                      icon: Icons.history_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '恢复上次播放列表',
-                      subtitle: '打开应用时自动加载并播放上一次播放的列表（与开机自启播放互斥）',
-                      value: player.resumeLastPlaylistOnStartupEnabled,
-                      onChanged: player.setResumeLastPlaylistOnStartupEnabled,
-                    ),
-                    SettingsDivider(),
-                    SettingsSwitchTile(
-                      icon: Icons.bluetooth_audio_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '连接新音频设备自动播放',
-                      subtitle: '连接蓝牙或耳机时自动恢复播放',
-                      value: player.autoPlayOnDeviceConnected,
-                      onChanged: player.setAutoPlayOnDeviceConnected,
-                    ),
-                    if (player.isBluetoothLyricsSupported) ...[
-                      SettingsDivider(),
-                      SettingsSwitchTile(
-                        icon: Icons.directions_car_rounded,
-                        iconColor: colorScheme.primary,
-                        title: '车载蓝牙歌词',
-                        subtitle: '将实时歌词推送到车机或第三方车载歌词 App 显示',
-                        value: player.bluetoothLyricsEnabled,
-                        onChanged: player.setBluetoothLyricsEnabled,
-                      ),
-                    ],
-                    SettingsDivider(),
-                    SettingsSwitchTile(
-                      icon: Icons.volume_up_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '音量均衡',
-                      subtitle: '降低各首歌曲音量差异，自动控制音量',
-                      value: player.volumeNormalizationEnabled,
-                      onChanged: player.setVolumeNormalizationEnabled,
-                    ),
-                    SettingsDivider(),
-                    SettingsTile(
-                      icon: Icons.graphic_eq_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '音效',
-                      subtitle: player.audioEffectsLabel,
-                      onTap: () => showAudioEffectsSheet(
-                        context: context,
-                        player: player,
-                      ),
-                    ),
-                    SettingsDivider(),
-                    SettingsTile(
-                      icon: Icons.block_rounded,
-                      title: '后台打断机制',
-                      subtitle: _audioInterruptionSummary(player),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => AudioInterruptionSettingsPage(
-                            player: player,
-                          ),
-                        ),
-                      ),
-                    ),
-                    SettingsDivider(),
-                    SettingsSwitchTile(
-                      icon: Icons.stay_current_portrait_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '播放页面保持屏幕常亮',
-                      subtitle: '开启后全屏播放页保持常亮，关闭后跟随系统自动休眠',
-                      value: player.keepScreenOnEnabled,
-                      onChanged: player.setKeepScreenOnEnabled,
-                    ),
-                    SettingsDivider(),
-                    SettingsSwitchTile(
-                      icon: Icons.blur_on_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '歌词非高亮行高斯模糊',
-                      subtitle: '全屏歌词非当前行呈现景深模糊效果（默认关闭，若卡顿建议关闭）',
-                      value: player.lyricBlurEnabled,
-                      onChanged: player.setLyricBlurEnabled,
-                    ),
-                    SettingsDivider(),
-                    SettingsSwitchTile(
-                      icon: Icons.play_circle_outline_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '歌词页播放控制',
-                      subtitle: '在歌词页显示进度条和播放按钮，关闭后专注看歌词',
-                      value: player.lyricPlaybackControlsEnabled,
-                      onChanged: player.setLyricPlaybackControlsEnabled,
-                    ),
-                    if (player.isDesktopLyricsSupported) ...[
-                      SettingsDivider(),
-                      SettingsSwitchTile(
-                        icon: Icons.lyrics_rounded,
-                        iconColor: colorScheme.primary,
-                        title: '桌面歌词',
-                        subtitle: '在其他应用上方显示歌词悬浮窗',
-                        value: player.desktopLyricsEnabled,
-                        onChanged: (value) async {
-                          await player.setDesktopLyricsEnabled(value);
-                          if (!player.desktopLyricsEnabled && value) {
-                            Toast.error('需要悬浮窗权限才能使用桌面歌词');
-                          }
-                        },
-                      ),
-                      if (player.desktopLyricsEnabled) ...[
-                        SettingsDivider(),
+                    // Account section
+                    SettingsSectionHeader(title: '账号'),
+                    const SizedBox(height: 8),
+                    SettingsCard(
+                      children: [
                         SettingsTile(
-                          icon: Icons.tune_rounded,
+                          icon: Icons.manage_accounts_rounded,
                           iconColor: colorScheme.primary,
-                          title: '歌词设置',
-                          subtitle: '透明度、颜色、锁定位置等',
+                          title: '我的信息',
+                          subtitle: '个人信息、VIP 与听歌时长',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) => DesktopLyricsSettingsPage(player: player),
+                              builder: (_) => AccountSettingsPage(
+                                api: api,
+                                auth: auth,
+                                player: player,
+                              ),
                             ),
                           ),
                         ),
                       ],
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 24),
-                // Cache section
-                SettingsSectionHeader(title: '缓存'),
-                const SizedBox(height: 8),
-                SettingsCard(
-                  children: [
-                    SettingsTile(
-                      icon: Icons.storage_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '缓存管理',
-                      subtitle: '查看和清理缓存',
-                      onTap: () => _showCacheManagement(context),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                // Personalization section
-                SettingsSectionHeader(title: '个性化'),
-                const SizedBox(height: 8),
-                SettingsCard(
-                  children: [
-                    SettingsTile(
-                      icon: Icons.palette_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '皮肤与背景',
-                      subtitle: '配色方案与自定义全局背景图',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => PersonalizationSettingsPage(
-                            themeController: theme,
+                    const SizedBox(height: 24),
+                    // Playback section
+                    SettingsSectionHeader(title: '播放'),
+                    const SizedBox(height: 8),
+                    SettingsCard(
+                      children: [
+                        SettingsTile(
+                          icon: Icons.high_quality_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '默认音质',
+                          subtitle: player.audioQuality.label,
+                          onTap: () => _selectDefaultAudioQuality(context),
+                        ),
+                        SettingsDivider(),
+                        SettingsTile(
+                          icon: Icons.play_circle_outline_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '播放页',
+                          subtitle: '智能音质、自动播放、屏幕常亮与歌词显示',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  PlaybackSettingsPage(player: player),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    SettingsDivider(),
-                    SettingsTile(
-                      icon: Icons.dark_mode_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '外观模式',
-                      subtitle: theme.themeModeLabel,
-                      onTap: () => _selectThemeMode(context, theme),
-                    ),
-                    SettingsDivider(),
-                    SettingsTile(
-                      icon: Icons.text_fields_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '字体大小',
-                      subtitle: _fontScaleLabel(theme.fontScale),
-                      onTap: () => _selectFontScale(context, theme),
-                    ),
-                    SettingsDivider(),
-                    SettingsSwitchTile(
-                      icon: Icons.screen_rotation_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '横屏模式',
-                      subtitle: '允许手机横屏时自动旋转（平板默认开启）',
-                      value: theme.landscapeEnabled,
-                      onChanged: (value) {
-                        theme.setLandscapeEnabled(value, AdaptiveLayout.isTablet(context));
-                      },
-                    ),
-                    SettingsDivider(),
-                    SettingsSwitchTile(
-                      icon: Icons.directions_car_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '车机模式',
-                      subtitle: '横屏时使用左侧播放面板布局并放大文字',
-                      value: theme.carModeEnabled,
-                      onChanged: (value) => theme.setCarModeEnabled(value),
-                    ),
-                    SettingsDivider(),
-                    SettingsSwitchTile(
-                      icon: Icons.blur_linear_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '液态玻璃动效',
-                      subtitle: '全屏流体极光与悬浮磨砂质感（若翻动歌词或界面掉帧建议关闭）',
-                      value: theme.liquidGlassEnabled,
-                      onChanged: (value) => theme.setLiquidGlassEnabled(value),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                // App section
-                SettingsSectionHeader(title: '应用'),
-                const SizedBox(height: 8),
-                SettingsCard(
-                  children: [
-                    SettingsTile(
-                      icon: Icons.info_outline_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '关于',
-                      subtitle: '版本、作者与更新日志',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => AboutPage(api: api),
+                        if (player.isBluetoothLyricsSupported) ...[
+                          SettingsDivider(),
+                          SettingsSwitchTile(
+                            icon: Icons.directions_car_rounded,
+                            iconColor: colorScheme.primary,
+                            title: '车载蓝牙歌词',
+                            subtitle: '将实时歌词推送到车机或第三方车载歌词 App 显示',
+                            value: player.bluetoothLyricsEnabled,
+                            onChanged: player.setBluetoothLyricsEnabled,
+                          ),
+                        ],
+                        SettingsDivider(),
+                        SettingsSwitchTile(
+                          icon: Icons.volume_up_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '音量均衡',
+                          subtitle: '降低各首歌曲音量差异，自动控制音量',
+                          value: player.volumeNormalizationEnabled,
+                          onChanged: player.setVolumeNormalizationEnabled,
                         ),
-                      ),
+                        SettingsDivider(),
+                        SettingsTile(
+                          icon: Icons.graphic_eq_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '音效',
+                          subtitle: player.audioEffectsLabel,
+                          onTap: () => showAudioEffectsSheet(
+                            context: context,
+                            player: player,
+                          ),
+                        ),
+                        SettingsDivider(),
+                        SettingsTile(
+                          icon: Icons.block_rounded,
+                          title: '后台打断机制',
+                          subtitle: _audioInterruptionSummary(player),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  AudioInterruptionSettingsPage(player: player),
+                            ),
+                          ),
+                        ),
+                        if (player.isDesktopLyricsSupported) ...[
+                          SettingsDivider(),
+                          SettingsSwitchTile(
+                            icon: Icons.lyrics_rounded,
+                            iconColor: colorScheme.primary,
+                            title: '桌面歌词',
+                            subtitle: '在其他应用上方显示歌词悬浮窗',
+                            value: player.desktopLyricsEnabled,
+                            onChanged: (value) async {
+                              await player.setDesktopLyricsEnabled(value);
+                              if (!player.desktopLyricsEnabled && value) {
+                                Toast.error('需要悬浮窗权限才能使用桌面歌词');
+                              }
+                            },
+                          ),
+                          if (player.desktopLyricsEnabled) ...[
+                            SettingsDivider(),
+                            SettingsTile(
+                              icon: Icons.tune_rounded,
+                              iconColor: colorScheme.primary,
+                              title: '歌词设置',
+                              subtitle: '透明度、颜色、锁定位置等',
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      DesktopLyricsSettingsPage(player: player),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    // Cache section
+                    SettingsSectionHeader(title: '缓存'),
+                    const SizedBox(height: 8),
+                    SettingsCard(
+                      children: [
+                        SettingsTile(
+                          icon: Icons.storage_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '缓存管理',
+                          subtitle: '查看和清理缓存',
+                          onTap: () => _showCacheManagement(context),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    // Appearance settings
+                    const SettingsSectionHeader(title: '界面'),
+                    const SizedBox(height: 8),
+                    SettingsCard(
+                      children: [
+                        SettingsTile(
+                          icon: Icons.palette_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '个性化',
+                          subtitle: '皮肤、字体、玻璃动效与面板布局',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  AppearanceSettingsPage(theme: theme),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    // App section
+                    SettingsSectionHeader(title: '应用'),
+                    const SizedBox(height: 8),
+                    SettingsCard(
+                      children: [
+                        SettingsTile(
+                          icon: Icons.info_outline_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '关于',
+                          subtitle: '版本、作者与更新日志',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => AboutPage(api: api),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-            );
-          },
+              );
+            },
+          ),
         ),
-      ),
       ),
     );
   }

@@ -24,7 +24,7 @@ class _PersonalizationSettingsPageState
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('个性化')),
+      appBar: AppBar(title: const Text('皮肤与背景')),
       body: AnimatedBuilder(
         animation: widget.themeController,
         builder: (context, _) {

@@ -201,7 +201,7 @@ class _AppShellState extends State<AppShell>
     final size = MediaQuery.sizeOf(context);
     final isLandscape = size.width > size.height;
 
-    // 车机布局：仅在横屏且开启车机模式时启用（左侧播放面板 + 顶栏）。
+    // 车机布局：横屏时显示可配置位置和宽度的歌词播放面板。
     // 关闭时回到普通布局（宽屏用 NavigationRail），与原项目行为一致；
     // 平板横屏适配留给上游后续开发。
     if (isLandscape && widget.theme.carModeEnabled) {
@@ -234,11 +234,16 @@ class _AppShellState extends State<AppShell>
           },
           child: Scaffold(
             body: Row(
+              // Change paint order without recreating the browsing Navigator.
+              textDirection: widget.theme.carPanelOnRight
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
               children: [
                 // ExcludeSemantics 规避 CarLeftPlayerPanel 频繁响应 player 更新
                 // 导致的 Windows AXTree 竞态崩溃（Flutter Windows 引擎 bug）
                 ExcludeSemantics(
                   child: CarLeftPlayerPanel(
+                    width: widget.theme.carPanelWidthFor(size.width),
                     player: widget.player,
                     auth: widget.auth,
                     onOpenPlayer: _openPlayer,
@@ -435,123 +440,158 @@ class _AppShellState extends State<AppShell>
     return Container(
       // 顶部加上状态栏高度，避免导航栏内容被状态栏遮挡
       padding: EdgeInsets.fromLTRB(16, topInset, 16, 0),
-      height: 72 + topInset, // Increased from 64
-      child: Row(
-        children: [
-          // Search Pill Button
-          GestureDetector(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => SearchPage(
-                  api: widget.api,
-                  auth: widget.auth,
-                  player: widget.player,
-                ),
-              ),
-            ),
-            child: Container(
-              height: 46, // Increased from 38
-              padding: const EdgeInsets.symmetric(horizontal: 20), // Increased from 16
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(
-                  alpha: .54,
-                ),
-                borderRadius: BorderRadius.circular(AppRadius.xxl), // Increased from 19 (height/2)
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.search_rounded,
-                    color: colorScheme.onSurfaceVariant,
-                    size: 22, // Increased from 20
+      height: 72 + topInset,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compactSearch = constraints.maxWidth < 520;
+          final iconOnlySearch = constraints.maxWidth < 340;
+          return Row(
+            children: [
+              // Keep the search target prominent without crowding short nav bars.
+              Tooltip(
+                message: '搜索',
+                child: Material(
+                  color: colorScheme.surfaceContainerHighest.withValues(
+                    alpha: .72,
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '搜索',
-                    style: TextStyle(
-                      color: colorScheme.onSurfaceVariant,
-                      fontSize: 16, // Increased from default
-                      fontWeight: FontWeight.w600,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.xxl),
+                    side: BorderSide(
+                      color: colorScheme.primary.withValues(alpha: .16),
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 32), // Increased from 24
-          // Choice Chip Tabs
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final entry in tabs.indexed)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10), // Increased from 6
-                      child: ChoiceChip(
-                        showCheckmark: false,
-                        label: Text(
-                          entry.$2,
-                          style: TextStyle(
-                            fontSize: 17, // Increased from default
-                            fontWeight: _index == entry.$1
-                                ? FontWeight.w900
-                                : FontWeight.w600,
-                          ),
-                        ),
-                        selected: _index == entry.$1,
-                        onSelected: (selected) {
-                          if (selected) {
-                            setState(() {
-                              _index = entry.$1;
-                              if (entry.$1 == 1 || entry.$1 == 2) {
-                                _lastHomeTab = entry.$1;
-                              }
-                            });
-                          }
-                        },
-                        selectedColor: colorScheme.primary.withValues(
-                          alpha: 0.18,
-                        ),
-                        labelStyle: TextStyle(
-                          color: _index == entry.$1
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
-                        ),
-                        backgroundColor: Colors.transparent,
-                        side: BorderSide.none,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), // Added explicit padding
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md), // Added explicit shape for larger tap area
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    key: const ValueKey('car-search'),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => SearchPage(
+                          api: widget.api,
+                          auth: widget.auth,
+                          player: widget.player,
                         ),
                       ),
                     ),
-                ],
-              ),
-            ),
-          ),
-          // Settings Icon
-          IconButton(
-            tooltip: '设置',
-            iconSize: 28, // Increased iconSize from default (24)
-            icon: const Icon(Icons.settings_rounded),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => SettingsPage(
-                    api: widget.api,
-                    auth: widget.auth,
-                    player: widget.player,
-                    theme: widget.theme,
-                    downloads: widget.downloads,
-                    cache: widget.cache,
-                    localMusic: widget.localMusic,
+                    child: SizedBox(
+                      height: 56,
+                      width: iconOnlySearch ? 64 : (compactSearch ? 128 : 156),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: iconOnlySearch ? 8 : 16,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.search_rounded,
+                              color: colorScheme.onSurface,
+                              size: 30,
+                            ),
+                            if (!iconOnlySearch) ...[
+                              const SizedBox(width: 10),
+                              Flexible(
+                                child: Text(
+                                  '搜索',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: colorScheme.onSurface,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              );
-            },
-          ),
-        ],
+              ),
+              SizedBox(width: compactSearch ? 12 : 24),
+              // Choice Chip Tabs
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final entry in tabs.indexed)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                          ), // Increased from 6
+                          child: ChoiceChip(
+                            showCheckmark: false,
+                            label: Text(
+                              entry.$2,
+                              style: TextStyle(
+                                fontSize: 17, // Increased from default
+                                fontWeight: _index == entry.$1
+                                    ? FontWeight.w900
+                                    : FontWeight.w600,
+                              ),
+                            ),
+                            selected: _index == entry.$1,
+                            onSelected: (selected) {
+                              if (selected) {
+                                setState(() {
+                                  _index = entry.$1;
+                                  if (entry.$1 == 1 || entry.$1 == 2) {
+                                    _lastHomeTab = entry.$1;
+                                  }
+                                });
+                              }
+                            },
+                            selectedColor: colorScheme.primary.withValues(
+                              alpha: 0.18,
+                            ),
+                            labelStyle: TextStyle(
+                              color: _index == entry.$1
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                            backgroundColor: Colors.transparent,
+                            side: BorderSide.none,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ), // Added explicit padding
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.md,
+                              ), // Added explicit shape for larger tap area
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              // Settings Icon
+              IconButton(
+                tooltip: '设置',
+                iconSize: 28, // Increased iconSize from default (24)
+                icon: const Icon(Icons.settings_rounded),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => SettingsPage(
+                        api: widget.api,
+                        auth: widget.auth,
+                        player: widget.player,
+                        theme: widget.theme,
+                        downloads: widget.downloads,
+                        cache: widget.cache,
+                        localMusic: widget.localMusic,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -30,6 +30,8 @@ class ThemeController extends ChangeNotifier {
   static const _bgOpacityKey = 'theme.bg_opacity';
   static const _landscapeEnabledKey = 'theme.landscape_enabled';
   static const _carModeEnabledKey = 'theme.car_mode_enabled';
+  static const _carPanelOnRightKey = 'theme.car_panel_on_right';
+  static const _carPanelWidthFractionKey = 'theme.car_panel_width_fraction';
   static const _fontScaleKey = 'theme.font_scale';
   static const _themeModeKey = 'theme.mode';
   static const _liquidGlassEnabledKey = 'theme.liquid_glass_enabled';
@@ -59,6 +61,8 @@ class ThemeController extends ChangeNotifier {
   double _backgroundOpacity = 0.15;
   bool _landscapeEnabled = true;
   bool _carModeEnabled = false;
+  bool _carPanelOnRight = false;
+  double _carPanelWidthFraction = .34;
   double _fontScale = 1.0;
   bool _liquidGlassEnabled = true;
   // 车机检测结果缓存（设备不变，启动时检测一次）。
@@ -71,15 +75,25 @@ class ThemeController extends ChangeNotifier {
   Color get seedColor => _seedColor;
   ThemeMode get themeMode => _themeMode;
   String get themeModeLabel => switch (_themeMode) {
-        ThemeMode.system => '跟随系统',
-        ThemeMode.light => '浅色模式',
-        ThemeMode.dark => '深色模式',
-      };
+    ThemeMode.system => '跟随系统',
+    ThemeMode.light => '浅色模式',
+    ThemeMode.dark => '深色模式',
+  };
   bool get backgroundEnabled => _backgroundEnabled;
   String? get backgroundImagePath => _backgroundImagePath;
   double get backgroundOpacity => _backgroundOpacity;
   bool get landscapeEnabled => _landscapeEnabled;
   bool get carModeEnabled => _carModeEnabled;
+  bool get carPanelOnRight => _carPanelOnRight;
+  double get carPanelWidthFraction => _carPanelWidthFraction;
+
+  /// Keep transport controls usable and leave room for the browsing pane.
+  double carPanelWidthFor(double availableWidth) {
+    final maximum = availableWidth * .66;
+    final minimum = (availableWidth >= 600 ? 300.0 : availableWidth / 2)
+        .clamp(0.0, maximum);
+    return (availableWidth * _carPanelWidthFraction).clamp(minimum, maximum);
+  }
 
   double get fontScale => _fontScale;
   bool get isAutomotiveDevice => _isAutomotiveDevice;
@@ -105,6 +119,11 @@ class ThemeController extends ChangeNotifier {
     _backgroundEnabled = prefs.getBool(_bgEnabledKey) ?? false;
     _backgroundImagePath = prefs.getString(_bgImagePathKey);
     _landscapeEnabled = prefs.getBool(_landscapeEnabledKey) ?? true;
+    _carPanelOnRight = prefs.getBool(_carPanelOnRightKey) ?? false;
+    final panelWidth = prefs.getDouble(_carPanelWidthFractionKey) ?? .34;
+    _carPanelWidthFraction = panelWidth.isFinite
+        ? panelWidth.clamp(.26, .66)
+        : .34;
     // 首次安装（键不存在）：检测到车机则默认开启车机模式；
     // 否则默认关闭。用户手动开关过后键一定存在，永不覆盖用户选择。
     if (prefs.containsKey(_carModeEnabledKey)) {
@@ -200,6 +219,23 @@ class ThemeController extends ChangeNotifier {
     await prefs.setBool(_carModeEnabledKey, enabled);
     applyOrientations(AdaptiveLayout.isTabletByPlatform());
     notifyListeners();
+  }
+
+  Future<void> setCarPanelOnRight(bool onRight) async {
+    if (_carPanelOnRight == onRight) return;
+    _carPanelOnRight = onRight;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_carPanelOnRightKey, onRight);
+  }
+
+  Future<void> setCarPanelWidthFraction(double fraction) async {
+    final value = fraction.isFinite ? fraction.clamp(.26, .66) : .34;
+    if (_carPanelWidthFraction == value) return;
+    _carPanelWidthFraction = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_carPanelWidthFractionKey, value);
   }
 
   /// 动态应用屏幕方向锁定/解锁。

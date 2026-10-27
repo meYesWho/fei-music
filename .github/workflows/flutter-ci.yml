@@ -5,11 +5,18 @@ on:
     branches: [main, master]
     tags: ['v*']
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '补发安装包的现有标签（如 v9.0.1）；留空按所选分支或标签运行'
+        required: false
+        type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' && github.ref_type != 'tag' && inputs.release_tag == '' }}
 
 permissions:
   contents: read
@@ -18,13 +25,55 @@ env:
   FLUTTER_VERSION: '3.47.7'
 
 jobs:
+  source:
+    name: Resolve source commit and release tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+      release-tag: ${{ steps.ref.outputs.release-tag }}
+    steps:
+      - name: Select source ref
+        id: ref
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          tag=''
+          if [[ "$EVENT_NAME" == release ]]; then
+            tag="$EVENT_TAG"
+          elif [[ "$EVENT_NAME" == workflow_dispatch && -n "$INPUT_TAG" ]]; then
+            tag="$INPUT_TAG"
+          elif [[ "$EVENT_REF" == refs/tags/* ]]; then
+            tag="${EVENT_REF#refs/tags/}"
+          fi
+          if [[ -n "$tag" ]]; then
+            git check-ref-format "refs/tags/$tag"
+            printf 'ref=refs/tags/%s\nrelease-tag=%s\n' "$tag" "$tag" >> "$GITHUB_OUTPUT"
+          else
+            printf 'ref=%s\n' "$EVENT_SHA" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.ref.outputs.ref }}
+      - name: Pin every build to the same commit
+        id: commit
+        run: |
+          printf 'sha=%s\n' "$(git rev-parse 'HEAD^{commit}')" >> "$GITHUB_OUTPUT"
+          printf 'Source commit: `%s`\n' "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
   verify:
     name: Analyze and test (once)
+    needs: source
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.source.outputs.sha }}
           lfs: true
       - uses: subosito/flutter-action@v2
         with:
@@ -40,12 +89,13 @@ jobs:
 
   build-android:
     name: Android release APK
-    needs: verify
+    needs: [source, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.source.outputs.sha }}
           lfs: true
       - uses: actions/setup-java@v4
         with:
@@ -103,12 +153,13 @@ jobs:
 
   build-windows:
     name: Windows x64 release ZIP
-    needs: verify
+    needs: [source, verify]
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.source.outputs.sha }}
           lfs: true
       - uses: subosito/flutter-action@v2
         with:
@@ -159,37 +210,128 @@ jobs:
 
   build-ios:
     name: iOS unsigned app and IPA
-    needs: verify
+    needs: [source, verify]
     uses: ./.github/workflows/ios-build.yml
     with:
       flutter-version: '3.47.7'
+      source-ref: ${{ needs.source.outputs.sha }}
 
   publish:
-    name: Publish all platforms to one Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-android, build-windows, build-ios]
+    name: Publish successful packages to the tagged Release
+    if: ${{ always() && !cancelled() && needs.source.result == 'success' && needs.source.outputs.release-tag != '' }}
+    needs: [source, build-android, build-windows, build-ios]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ needs.source.outputs.release-tag }}
+      SOURCE_SHA: ${{ needs.source.outputs.sha }}
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Download successful Android build
+        id: download-android
+        if: needs.build-android.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
         with:
-          pattern: fei-music-*
-          merge-multiple: true
-          path: dist
-      - uses: softprops/action-gh-release@v2
+          name: fei-music-release-apk
+          path: packages/android
+      - name: Download successful Windows build
+        id: download-windows
+        if: needs.build-windows.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
         with:
-          name: 酷飞云 ${{ github.ref_name }}
-          tag_name: ${{ github.ref_name }}
-          files: |
-            dist/app-release.apk
-            dist/fei-music-windows-x64.zip
-            dist/fei-music-ios-unsigned-app.zip
-            dist/fei-music-ios-unsigned.ipa
-          fail_on_unmatched_files: true
-          generate_release_notes: true
-          body: |
-            Android: app-release.apk
-            Windows x64: 解压完整 ZIP 后运行 kgka_music_hl.exe，请保留 DLL 和 data 目录。
-            iOS: app ZIP 和 IPA 均未签名，仅供后续签名使用；没有有效证书及描述文件，无法直接通过普通方式安装到 iPhone。
+          name: fei-music-windows-x64
+          path: packages/windows
+      - name: Download successful iOS build
+        id: download-ios
+        if: needs.build-ios.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: fei-music-unsigned-ios
+          path: packages/ios
+      - name: Require at least one completed package
+        env:
+          ANDROID_DOWNLOAD: ${{ steps.download-android.outcome }}
+          WINDOWS_DOWNLOAD: ${{ steps.download-windows.outcome }}
+          IOS_DOWNLOAD: ${{ steps.download-ios.outcome }}
+        run: |
+          mkdir -p dist
+          count=0
+          for file in android/app-release.apk windows/fei-music-windows-x64.zip ios/fei-music-ios-unsigned-app.zip ios/fei-music-ios-unsigned.ipa; do
+            case "$file" in
+              android/*) outcome="$ANDROID_DOWNLOAD" ;;
+              windows/*) outcome="$WINDOWS_DOWNLOAD" ;;
+              ios/*) outcome="$IOS_DOWNLOAD" ;;
+            esac
+            # A failed download may leave partial files; only stage completed downloads.
+            if [[ "$outcome" == success && -s "packages/$file" ]]; then
+              cp "packages/$file" "dist/${file##*/}"
+              count=$((count + 1))
+            fi
+          done
+          if [[ "$count" == 0 ]]; then
+            echo '::error::没有可上传的成功安装包，请查看各平台构建日志。Release 未作修改。'
+            echo '没有可上传的成功安装包，发布失败，Release 未作修改。请查看各平台构建日志。' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Find or create the corresponding Release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const tag = process.env.RELEASE_TAG;
+            // Resolve the exact tag, including annotated tags; never a same-name branch.
+            let { data: ref } = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` });
+            let object = ref.object;
+            while (object.type === 'tag') {
+              const { data } = await github.rest.git.getTag({ owner, repo, tag_sha: object.sha });
+              object = data.object;
+            }
+            if (object.type !== 'commit' || object.sha !== process.env.SOURCE_SHA) {
+              throw new Error('Release tag changed after checkout; refusing to upload packages from another commit.');
+            }
+            try {
+              await github.rest.repos.getReleaseByTag({ owner, repo, tag });
+              core.info('Existing Release found; preserving its title, body and release settings.');
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.repos.createRelease({
+                owner, repo, tag_name: tag, name: `酷飞云 ${tag}`, generate_release_notes: true,
+              });
+            }
+      - name: Upload available packages and replace same-name assets
+        id: upload
+        run: |
+          files=()
+          for file in dist/app-release.apk dist/fei-music-windows-x64.zip dist/fei-music-ios-unsigned-app.zip dist/fei-music-ios-unsigned.ipa; do
+            [[ ! -s "$file" ]] || files+=("$file")
+          done
+          gh release upload --clobber -- "$RELEASE_TAG" "${files[@]}"
+          printf '已上传到 Release `%s`：\n' "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- `%s`\n' "${files[@]#dist/}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Report actual platform and publication results
+        if: always()
+        env:
+          ANDROID_RESULT: ${{ needs.build-android.result }}
+          WINDOWS_RESULT: ${{ needs.build-windows.result }}
+          IOS_RESULT: ${{ needs.build-ios.result }}
+          ANDROID_DOWNLOAD: ${{ steps.download-android.outcome }}
+          WINDOWS_DOWNLOAD: ${{ steps.download-windows.outcome }}
+          IOS_DOWNLOAD: ${{ steps.download-ios.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+        run: |
+          {
+            printf '\n| 平台 | 构建结果 | 附件下载结果 |\n| --- | --- | --- |\n'
+            printf '| Android | %s | %s |\n| Windows | %s | %s |\n| iOS | %s | %s |\n' "$ANDROID_RESULT" "$ANDROID_DOWNLOAD" "$WINDOWS_RESULT" "$WINDOWS_DOWNLOAD" "$IOS_RESULT" "$IOS_DOWNLOAD"
+            printf '\nRelease 上传结果：`%s`\n' "$UPLOAD_OUTCOME"
+            printf '\n失败或跳过的平台不会生成附件；详细错误保留在各平台 job 日志中。iOS 产物未签名，需要后续签名。\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$ANDROID_DOWNLOAD" == failure || "$WINDOWS_DOWNLOAD" == failure || "$IOS_DOWNLOAD" == failure ]]; then
+            echo '::error::部分成功构建的附件下载失败；其余可用安装包已尝试上传，请查看上述实际上传结果及下载步骤日志。'
+            exit 1
+          fi
