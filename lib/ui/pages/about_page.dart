@@ -101,7 +101,7 @@ class AboutPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'v9.0.3 · 慧声飞扬全新界面',
+                          'v9.0.4 · 慧声飞扬全新界面',
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),

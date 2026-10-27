@@ -1,4 +1,4 @@
-name: Analyze & Build Android, Windows, iOS
+name: Analyze & Build Android
 
 on:
   push:
@@ -151,78 +151,13 @@ jobs:
           retention-days: 30
           compression-level: 0
 
-  build-windows:
-    name: Windows x64 release ZIP
-    needs: [source, verify]
-    runs-on: windows-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.source.outputs.sha }}
-          lfs: true
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - name: Cache native package downloads
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.nuget/packages
-            ~/AppData/Local/NuGet/v3-cache
-          key: windows-nuget-${{ runner.arch }}-${{ hashFiles('pubspec.lock', 'windows/**/CMakeLists.txt') }}
-          restore-keys: windows-nuget-${{ runner.arch }}-
-      - run: flutter config --no-analytics --enable-windows-desktop
-      - run: flutter pub get --enforce-lockfile
-      - name: Build Windows release
-        run: flutter build windows --release --no-pub
-      - name: Include Visual C++ runtime DLLs
-        shell: pwsh
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
-          $vsPath = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if ($LASTEXITCODE -ne 0 -or -not $vsPath) { throw 'Visual C++ installation not found' }
-          $crt = Get-ChildItem "$vsPath/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" -Directory |
-            Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $crt) { throw 'Visual C++ redistributable DLLs not found' }
-          Copy-Item "$($crt.FullName)/*.dll" build/windows/x64/runner/Release -Force
-      - name: Package complete Windows runtime
-        shell: pwsh
-        run: |
-          $releaseDir = 'build/windows/x64/runner/Release'
-          foreach ($required in @('kgka_music_hl.exe', 'flutter_windows.dll', 'vcruntime140.dll', 'msvcp140.dll', 'data/icudtl.dat', 'data/app.so', 'data/flutter_assets')) {
-            if (-not (Test-Path "$releaseDir/$required")) {
-              throw "Missing Windows runtime file: $required"
-            }
-          }
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          # Include every exe, plugin DLL and data file, preserving subdirectories.
-          Compress-Archive -Path "$releaseDir/*" -DestinationPath dist/fei-music-windows-x64.zip -CompressionLevel Fastest
-      - uses: actions/upload-artifact@v4
-        with:
-          name: fei-music-windows-x64
-          path: dist/fei-music-windows-x64.zip
-          if-no-files-found: error
-          retention-days: 30
-          compression-level: 0
-
-  build-ios:
-    name: iOS unsigned app and IPA
-    needs: [source, verify]
-    uses: ./.github/workflows/ios-build.yml
-    with:
-      flutter-version: '3.47.7'
-      source-ref: ${{ needs.source.outputs.sha }}
-
   publish:
-    name: Publish successful packages to the tagged Release
+    name: Publish Android APK to the tagged Release
     concurrency:
       group: public-release-publication-${{ github.repository }}
       cancel-in-progress: false
     if: ${{ always() && !cancelled() && needs.source.result == 'success' && needs.source.outputs.release-tag != '' }}
-    needs: [source, build-android, build-windows, build-ios]
+    needs: [source, build-android]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -250,47 +185,16 @@ jobs:
         with:
           name: fei-music-release-apk
           path: packages/android
-      - name: Download successful Windows build
-        id: download-windows
-        if: needs.build-windows.result == 'success'
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: fei-music-windows-x64
-          path: packages/windows
-      - name: Download successful iOS build
-        id: download-ios
-        if: needs.build-ios.result == 'success'
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: fei-music-unsigned-ios
-          path: packages/ios
-      - name: Require at least one completed package
+      - name: Require completed Android APK
         env:
           ANDROID_DOWNLOAD: ${{ steps.download-android.outcome }}
-          WINDOWS_DOWNLOAD: ${{ steps.download-windows.outcome }}
-          IOS_DOWNLOAD: ${{ steps.download-ios.outcome }}
         run: |
-          mkdir -p dist
-          count=0
-          for file in android/app-release.apk windows/fei-music-windows-x64.zip ios/fei-music-ios-unsigned-app.zip ios/fei-music-ios-unsigned.ipa; do
-            case "$file" in
-              android/*) outcome="$ANDROID_DOWNLOAD" ;;
-              windows/*) outcome="$WINDOWS_DOWNLOAD" ;;
-              ios/*) outcome="$IOS_DOWNLOAD" ;;
-            esac
-            # A failed download may leave partial files; only stage completed downloads.
-            if [[ "$outcome" == success && -s "packages/$file" ]]; then
-              cp "packages/$file" "dist/${file##*/}"
-              count=$((count + 1))
-            fi
-          done
-          if [[ "$count" == 0 ]]; then
-            echo '::error::没有可上传的成功安装包，请查看各平台构建日志。Release 未作修改。'
-            echo '没有可上传的成功安装包，发布失败，Release 未作修改。请查看各平台构建日志。' >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$ANDROID_DOWNLOAD" != success || ! -s packages/android/app-release.apk ]]; then
+            echo '::error::Android 安装包不可用，请查看构建和下载日志。Release 未作修改。'
             exit 1
           fi
+          mkdir -p dist
+          cp packages/android/app-release.apk dist/app-release.apk
       - name: Find or create the corresponding Release
         uses: actions/github-script@v7
         with:
@@ -316,7 +220,7 @@ jobs:
             } catch (error) {
               if (error.status !== 404) throw error;
               ({ data: release } = await github.rest.repos.createRelease({
-                owner, repo, tag_name: tag, name: `酷飞云 ${tag}`,
+                owner, repo, tag_name: tag, name: `慧声飞扬 ${tag}`,
                 body: '本版本安装包由自动构建生成。', generate_release_notes: false,
               }));
             }
@@ -330,13 +234,8 @@ jobs:
       - name: Upload available packages and replace same-name assets
         id: upload
         run: |
-          files=()
-          for file in dist/app-release.apk dist/fei-music-windows-x64.zip dist/fei-music-ios-unsigned-app.zip dist/fei-music-ios-unsigned.ipa; do
-            [[ ! -s "$file" ]] || files+=("$file")
-          done
-          gh release upload --clobber -- "$RELEASE_TAG" "${files[@]}"
-          printf '已上传到 Release `%s`：\n' "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
-          printf -- '- `%s`\n' "${files[@]#dist/}" >> "$GITHUB_STEP_SUMMARY"
+          gh release upload --clobber -- "$RELEASE_TAG" dist/app-release.apk
+          printf '已上传 Android APK 到 Release `%s`\n' "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish binaries and update manifest to the public releases repository
         id: public-upload
         env:
@@ -351,26 +250,17 @@ jobs:
             --release "$RUNNER_TEMP/release-metadata.json" \
             --packages dist
           printf '\n公开安装包与自动更新源已同步到 https://github.com/%s/releases/tag/%s\n' "$PUBLIC_RELEASES_REPO" "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
-      - name: Report actual platform and publication results
+      - name: Report Android build and publication results
         if: always()
         env:
           ANDROID_RESULT: ${{ needs.build-android.result }}
-          WINDOWS_RESULT: ${{ needs.build-windows.result }}
-          IOS_RESULT: ${{ needs.build-ios.result }}
           ANDROID_DOWNLOAD: ${{ steps.download-android.outcome }}
-          WINDOWS_DOWNLOAD: ${{ steps.download-windows.outcome }}
-          IOS_DOWNLOAD: ${{ steps.download-ios.outcome }}
           UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
           PUBLIC_UPLOAD_OUTCOME: ${{ steps.public-upload.outcome }}
         run: |
           {
             printf '\n| 平台 | 构建结果 | 附件下载结果 |\n| --- | --- | --- |\n'
-            printf '| Android | %s | %s |\n| Windows | %s | %s |\n| iOS | %s | %s |\n' "$ANDROID_RESULT" "$ANDROID_DOWNLOAD" "$WINDOWS_RESULT" "$WINDOWS_DOWNLOAD" "$IOS_RESULT" "$IOS_DOWNLOAD"
+            printf '| Android | %s | %s |\n' "$ANDROID_RESULT" "$ANDROID_DOWNLOAD"
             printf '\nRelease 上传结果：`%s`\n' "$UPLOAD_OUTCOME"
             printf '\n公开安装包与自动更新源同步结果：`%s`\n' "$PUBLIC_UPLOAD_OUTCOME"
-            printf '\n失败或跳过的平台不会生成附件；详细错误保留在各平台 job 日志中。iOS 产物未签名，需要后续签名。\n'
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$ANDROID_DOWNLOAD" == failure || "$WINDOWS_DOWNLOAD" == failure || "$IOS_DOWNLOAD" == failure ]]; then
-            echo '::error::部分成功构建的附件下载失败；其余可用安装包已尝试上传，请查看上述实际上传结果及下载步骤日志。'
-            exit 1
-          fi
