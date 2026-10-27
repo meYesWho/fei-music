@@ -101,16 +101,15 @@ class AboutPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'v9.0.4 · 慧声飞扬全新界面',
+                          'v9.0.5 · 资料卡与歌单列表优化',
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          '• 应用更名为慧声飞扬，更新全平台应用图标。\n'
-                          '• 优化登录、首页和我的页面，搜索与常用功能更清晰。\n'
-                          '• 整理个性化、我的信息和播放设置，新增 80%–130% 整体界面缩放。\n'
-                          '• 优化播放页与车机面板，改善检查更新超时处理及备用更新源。',
+                          '• 调整我的页面资料卡，头像、昵称与操作按钮对齐显示。\n'
+                          '• 修复歌单分组标题在窄屏和大字模式下换行错位的问题。\n'
+                          '• 默认界面缩放调整为 96%。',
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(
                                 color: colorScheme.onSurfaceVariant,

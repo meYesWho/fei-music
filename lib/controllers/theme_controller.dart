@@ -65,7 +65,7 @@ class ThemeController extends ChangeNotifier {
   bool _carPanelOnRight = false;
   double _carPanelWidthFraction = .34;
   double _fontScale = 1.0;
-  double _uiScale = 1.0;
+  double _uiScale = 0.96;
   bool _liquidGlassEnabled = true;
   // 车机检测结果缓存（设备不变，启动时检测一次）。
   bool _isAutomotiveDevice = false;
@@ -137,8 +137,8 @@ class ThemeController extends ChangeNotifier {
       _carModeEnabled = _isAutomotiveDevice;
     }
     _fontScale = prefs.getDouble(_fontScaleKey) ?? 1.0;
-    final uiScale = prefs.getDouble(_uiScaleKey) ?? 1.0;
-    _uiScale = uiScale.isFinite ? uiScale.clamp(0.8, 1.3) : 1.0;
+    final uiScale = prefs.getDouble(_uiScaleKey) ?? 0.96;
+    _uiScale = uiScale.isFinite ? uiScale.clamp(0.8, 1.3) : 0.96;
     final opacity = prefs.getDouble(_bgOpacityKey);
     if (opacity != null) {
       _backgroundOpacity = opacity.clamp(0.0, 0.8);

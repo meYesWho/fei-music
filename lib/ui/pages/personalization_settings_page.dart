@@ -192,7 +192,7 @@ class _PersonalizationSettingsPageState
     bool ui,
   ) async {
     final values = ui
-        ? [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]
+        ? [0.8, 0.9, 0.96, 1.0, 1.1, 1.2, 1.3]
         : ThemeController.fontScaleOptions;
     final current = ui ? tc.uiScale : tc.fontScale;
     final selected = await showModalBottomSheet<double>(

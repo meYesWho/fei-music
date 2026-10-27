@@ -555,118 +555,110 @@ class _UserProfileHeader extends StatelessWidget {
           icon: const Icon(Icons.tune_rounded, size: 22),
         ),
     ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final stackActions =
-            constraints.maxWidth < 340 ||
-            MediaQuery.textScalerOf(context).scale(18) > 23;
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest.withValues(alpha: .62),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: .35),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: .62),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: .35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: scheme.primary.withValues(alpha: .08),
-                    ),
-                    child: avatar?.isNotEmpty == true
-                        ? Image.network(
-                            avatar!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => fallback,
-                          )
-                        : fallback,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              Container(
+                width: 52,
+                height: 52,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: scheme.primary.withValues(alpha: .08),
+                ),
+                child: avatar?.isNotEmpty == true
+                    ? Image.network(
+                        avatar!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => fallback,
+                      )
+                    : fallback,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Text(
-                          profile?.nickname ?? '慧声飞扬用户',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                        if (auth.isLoggedIn)
-                          TextButton(
-                            onPressed: onOpenVip,
-                            style: TextButton.styleFrom(
-                              foregroundColor: scheme.primary,
-                              padding: EdgeInsets.zero,
-                              minimumSize: const Size(44, 44),
-                              alignment: Alignment.centerLeft,
-                            ),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: scheme.primary.withValues(alpha: .10),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Wrap(
-                                spacing: 4,
-                                runSpacing: 2,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  const Icon(
-                                    Icons.workspace_premium_outlined,
-                                    size: 14,
-                                  ),
-                                  Text(
-                                    hasVip ? vip!.displayLabel : '每日 VIP 福利',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  if (hasVip && vip!.primaryEndTime != null)
-                                    Text(
-                                      '${vip.primaryEndTime!.split(' ').first} 到期',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
+                        Expanded(
+                          child: Text(
+                            profile?.nickname ?? '慧声飞扬用户',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                ),
                           ),
+                        ),
+                        ...actions,
                       ],
                     ),
-                  ),
-                  if (!stackActions) ...actions,
-                ],
-              ),
-              if (stackActions)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: actions,
+                    if (auth.isLoggedIn)
+                      TextButton(
+                        onPressed: onOpenVip,
+                        style: TextButton.styleFrom(
+                          foregroundColor: scheme.primary,
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(44, 44),
+                          alignment: Alignment.centerLeft,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(alpha: .10),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Wrap(
+                            spacing: 4,
+                            runSpacing: 2,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.workspace_premium_outlined,
+                                size: 14,
+                              ),
+                              Text(
+                                hasVip ? vip!.displayLabel : '每日 VIP 福利',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (hasVip && vip!.primaryEndTime != null)
+                                Text(
+                                  '${vip.primaryEndTime!.split(' ').first} 到期',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 }
@@ -848,11 +840,17 @@ class _CollapsibleSection extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Flexible(
-                  child: Text(
-                    title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 17,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 17,
+                      ),
                     ),
                   ),
                 ),
