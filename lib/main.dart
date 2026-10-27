@@ -22,6 +22,7 @@ import 'ui/app_theme.dart';
 import 'ui/pages/app_shell.dart';
 import 'ui/pages/login_page.dart';
 import 'ui/widgets/toast.dart';
+import 'ui/widgets/interface_scale.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,7 +34,7 @@ Future<void> main() async {
     builder: MusicAudioHandler.new,
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'kgka_music_hl.playback',
-      androidNotificationChannelName: '酷飞云 播放控制',
+      androidNotificationChannelName: '慧声飞扬 播放控制',
       androidStopForegroundOnPause: false,
     ),
   );
@@ -43,12 +44,14 @@ Future<void> main() async {
   await themeController.detectAutomotive(const DeviceInfoService());
   await themeController.load();
 
-  runApp(KaMusicApp(
-    client: client,
-    api: api,
-    audioHandler: audioHandler,
-    themeController: themeController,
-  ));
+  runApp(
+    KaMusicApp(
+      client: client,
+      api: api,
+      audioHandler: audioHandler,
+      themeController: themeController,
+    ),
+  );
 }
 
 class KaMusicApp extends StatefulWidget {
@@ -195,9 +198,14 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
             final textScaler = TextScaler.linear(baseScale * _theme.fontScale);
             return MediaQuery(
               data: MediaQuery.of(context).copyWith(textScaler: textScaler),
-              child: _AppBackground(
-                themeController: _theme,
-                child: _SystemUiOverlay(child: child ?? const SizedBox.shrink()),
+              child: InterfaceScale(
+                scale: _theme.uiScale,
+                child: _AppBackground(
+                  themeController: _theme,
+                  child: _SystemUiOverlay(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                ),
               ),
             );
           },

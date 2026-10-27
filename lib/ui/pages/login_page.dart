@@ -1,11 +1,9 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../design_tokens.dart';
 import 'package:flutter/services.dart';
 
-import '../../config/app_config.dart';
 import '../../controllers/auth_controller.dart';
 import '../../models/music_models.dart';
 import '../../services/music_api.dart';
@@ -160,7 +158,8 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
       await widget.auth.sendCode(mobile);
       if (!mounted) return;
 
-      if (widget.auth.errorMessage != null && widget.auth.errorMessage!.isNotEmpty) {
+      if (widget.auth.errorMessage != null &&
+          widget.auth.errorMessage!.isNotEmpty) {
         _showErrorDialog(widget.auth.errorMessage!);
       } else {
         _startCodeCountdown();
@@ -210,13 +209,19 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
       final result = await widget.auth.login(mobile, code);
       if (!mounted) return;
 
-      if (widget.auth.errorMessage != null && widget.auth.errorMessage!.isNotEmpty) {
+      if (widget.auth.errorMessage != null &&
+          widget.auth.errorMessage!.isNotEmpty) {
         _showErrorDialog(widget.auth.errorMessage!);
         return;
       }
 
       if (result?.requiresUserSelection == true) {
-        await _showAccountSelection(result!.accounts, mobile, code, result.message);
+        await _showAccountSelection(
+          result!.accounts,
+          mobile,
+          code,
+          result.message,
+        );
       }
     } catch (e) {
       if (!mounted) return;
@@ -247,7 +252,8 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     try {
       await widget.auth.login(mobile, code, userId: selected.userId);
       if (!mounted) return;
-      if (widget.auth.errorMessage != null && widget.auth.errorMessage!.isNotEmpty) {
+      if (widget.auth.errorMessage != null &&
+          widget.auth.errorMessage!.isNotEmpty) {
         _showErrorDialog(widget.auth.errorMessage!);
       }
     } catch (e) {
@@ -301,7 +307,8 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           try {
             await widget.auth.loginWithSession(session);
             if (!mounted) return;
-            if (widget.auth.errorMessage != null && widget.auth.errorMessage!.isNotEmpty) {
+            if (widget.auth.errorMessage != null &&
+                widget.auth.errorMessage!.isNotEmpty) {
               _showErrorDialog(widget.auth.errorMessage!);
             }
           } catch (e) {
@@ -331,97 +338,124 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final colorScheme = Theme.of(context).colorScheme;
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-
     return Scaffold(
-      resizeToAvoidBottomInset: true,
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: isDark
-                ? const [Color(0xFF10233A), Color(0xFF06070A)]
-                : const [Color(0xFFDCEEFF), Color(0xFFF7FBFF), Colors.white],
-            stops: isDark ? const [0, 1] : const [0, .58, 1],
-          ),
-        ),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _LoginBackgroundPainter(
-                  primary: colorScheme.primary,
-                  secondary: colorScheme.secondary,
-                  outline: colorScheme.outlineVariant,
-                  isDark: isDark,
+      backgroundColor: colorScheme.surfaceContainer,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 900;
+            final form = ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!wide) ...[
+                    _LoginHeader(colorScheme: colorScheme),
+                    const SizedBox(height: 40),
+                  ] else ...[
+                    Text(
+                      '欢迎回来',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.onSurface,
+                        letterSpacing: -.8,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '登录，开启属于你的音乐时刻',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+                  ],
+                  _LoginTabBar(
+                    selectedIndex: _tabIndex,
+                    onChanged: (i) {
+                      setState(() => _tabIndex = i);
+                      if (i == 1) _loadQrCode();
+                    },
+                  ),
+                  const SizedBox(height: 24),
+                  if (_tabIndex == 0)
+                    _LoginForm(
+                      auth: widget.auth,
+                      codeController: _codeController,
+                      codeFocus: _codeFocus,
+                      codeSeconds: _codeSeconds,
+                      errorText: _localError ?? widget.auth.errorMessage,
+                      mobileController: _mobileController,
+                      mobileFocus: _mobileFocus,
+                      onLogin: _login,
+                      onSendCode: _sendCode,
+                    )
+                  else
+                    _QrLoginForm(
+                      qrCode: _qrCode,
+                      isLoading: _qrLoading,
+                      statusText: _qrStatusText,
+                      isExpired: _qrExpired,
+                      onRefresh: _loadQrCode,
+                    ),
+                  const SizedBox(height: 28),
+                  Text(
+                    '好音乐，值得每一次相遇',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            );
+            return SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                horizontal: wide ? 56 : 24,
+                vertical: 32,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (constraints.maxHeight - 64).clamp(
+                    0,
+                    double.infinity,
+                  ),
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1120),
+                    child: wide
+                        ? Row(
+                            children: [
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 64),
+                                  child: _LoginHeader(
+                                    colorScheme: colorScheme,
+                                    expanded: true,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: form,
+                                ),
+                              ),
+                            ],
+                          )
+                        : form,
+                  ),
                 ),
               ),
-            ),
-            SafeArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      22,
-                      34,
-                      22,
-                      keyboardInset + 24,
-                    ),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight - 58,
-                      ),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 440),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _LoginHeader(colorScheme: colorScheme),
-                              const SizedBox(height: 28),
-                              _LoginTabBar(
-                                selectedIndex: _tabIndex,
-                                onChanged: (i) {
-                                  setState(() => _tabIndex = i);
-                                  if (i == 1) _loadQrCode();
-                                },
-                              ),
-                              const SizedBox(height: 20),
-                              if (_tabIndex == 0)
-                                _LoginForm(
-                                  auth: widget.auth,
-                                  codeController: _codeController,
-                                  codeFocus: _codeFocus,
-                                  codeSeconds: _codeSeconds,
-                                  errorText:
-                                      _localError ?? widget.auth.errorMessage,
-                                  mobileController: _mobileController,
-                                  mobileFocus: _mobileFocus,
-                                  onLogin: _login,
-                                  onSendCode: _sendCode,
-                                )
-                              else
-                                _QrLoginForm(
-                                  qrCode: _qrCode,
-                                  isLoading: _qrLoading,
-                                  statusText: _qrStatusText,
-                                  isExpired: _qrExpired,
-                                  onRefresh: _loadQrCode,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -429,33 +463,47 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 }
 
 class _LoginHeader extends StatelessWidget {
-  const _LoginHeader({required this.colorScheme});
+  const _LoginHeader({required this.colorScheme, this.expanded = false});
 
   final ColorScheme colorScheme;
+  final bool expanded;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          AppConfig.appName,
-          style: textTheme.headlineMedium?.copyWith(
+          '让喜欢的音乐，\n陪你每一刻。',
+          style: TextStyle(
+            fontSize: expanded ? 48 : 34,
+            height: 1.3,
             color: colorScheme.onSurface,
-            fontWeight: FontWeight.w900,
-            height: 1.08,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          '请先登录后继续使用',
-          style: textTheme.bodyLarge?.copyWith(
-            color: colorScheme.onSurfaceVariant,
             fontWeight: FontWeight.w700,
+            letterSpacing: -1.5,
           ),
         ),
+        if (expanded) ...[
+          const SizedBox(height: 48),
+          Container(
+            width: 40,
+            height: 3,
+            decoration: BoxDecoration(
+              color: colorScheme.primary,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'YOUR MUSIC. YOUR MOMENT.',
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 2,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -493,28 +541,23 @@ class _LoginForm extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: colorScheme.surface.withValues(alpha: .92),
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.xxl),
-        border: Border.all(color: colorScheme.outlineVariant),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: .06),
-            blurRadius: 24,
-            offset: const Offset(0, 14),
-          ),
-        ],
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: .5),
+        ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+        padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              '手机号登录',
+              '登录你的音乐世界',
               style: textTheme.titleLarge?.copyWith(
                 color: colorScheme.onSurface,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 18),
@@ -567,8 +610,6 @@ class _LoginForm extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 14),
                       child: Text(
                         errorText!,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
                         style: textTheme.bodySmall?.copyWith(
                           color: colorScheme.error,
                           fontWeight: FontWeight.w700,
@@ -605,7 +646,7 @@ class _AccountSelectionSheet extends StatelessWidget {
               '选择登录账号',
               style: textTheme.titleLarge?.copyWith(
                 color: colorScheme.onSurface,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 8),
@@ -666,7 +707,7 @@ class _AccountOptionTile extends StatelessWidget {
                         account.displayName.substring(0, 1),
                         style: TextStyle(
                           color: colorScheme.primary,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w700,
                         ),
                       )
                     : null,
@@ -682,7 +723,7 @@ class _AccountOptionTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.titleMedium?.copyWith(
                         color: colorScheme.onSurface,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     if (account.subtitle != null) ...[
@@ -757,7 +798,7 @@ class _LoginTextField extends StatelessWidget {
         final focused = focusNode.hasFocus;
         return AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          height: 58,
+          constraints: const BoxConstraints(minHeight: 56),
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
             color: focused
@@ -793,7 +834,7 @@ class _LoginTextField extends StatelessWidget {
                   cursorColor: colorScheme.primary,
                   style: TextStyle(
                     color: colorScheme.onSurface,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                     fontSize: 16,
                   ),
                   decoration: InputDecoration(
@@ -807,6 +848,7 @@ class _LoginTextField extends StatelessWidget {
                     focusedErrorBorder: InputBorder.none,
                     isDense: true,
                     contentPadding: EdgeInsets.zero,
+                    labelText: hintText,
                     hintText: hintText,
                     hintStyle: TextStyle(
                       color: colorScheme.onSurfaceVariant,
@@ -832,43 +874,27 @@ class _CodeButton extends StatelessWidget {
     required this.label,
     required this.onTap,
   });
-
   final bool enabled;
   final String label;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        width: 104,
-        height: 58,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: enabled
-              ? colorScheme.primary.withValues(alpha: .12)
-              : colorScheme.surfaceContainerHighest.withValues(alpha: .68),
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(
-            color: enabled
-                ? colorScheme.primary.withValues(alpha: .28)
-                : colorScheme.outlineVariant,
+    return SizedBox(
+      width: 104,
+      child: TextButton(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(104, 56),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
           ),
         ),
+        onPressed: enabled ? onTap : null,
         child: Text(
           label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: enabled ? colorScheme.primary : colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w900,
-            fontSize: 12,
-          ),
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
         ),
       ),
     );
@@ -877,123 +903,74 @@ class _CodeButton extends StatelessWidget {
 
 class _PrimaryLoginButton extends StatelessWidget {
   const _PrimaryLoginButton({required this.isLoading, required this.onTap});
-
   final bool isLoading;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: isLoading ? null : onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        height: 52,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isLoading
-              ? colorScheme.primary.withValues(alpha: .58)
-              : colorScheme.primary,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          boxShadow: [
-            BoxShadow(
-              color: colorScheme.primary.withValues(alpha: .24),
-              blurRadius: 18,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: isLoading
-            ? SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: colorScheme.onPrimary,
-                ),
-              )
-            : Text(
-                '登录',
-                style: TextStyle(
-                  color: colorScheme.onPrimary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
+    return FilledButton(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(56),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
+      onPressed: isLoading ? null : onTap,
+      child: isLoading
+          ? const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Text(
+              '登录',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
     );
   }
 }
 
 class _LoginTabBar extends StatelessWidget {
   const _LoginTabBar({required this.selectedIndex, required this.onChanged});
-
   final int selectedIndex;
   final ValueChanged<int> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     return Container(
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: .68),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
-          Expanded(
-            child: GestureDetector(
-              onTap: () => onChanged(0),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  color: selectedIndex == 0
-                      ? colorScheme.surface
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  '手机号登录',
-                  style: TextStyle(
-                    color: selectedIndex == 0
-                        ? colorScheme.onSurface
-                        : colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
+          for (final entry in ['手机号登录', '扫码登录'].indexed)
+            Expanded(
+              child: Semantics(
+                selected: entry.$1 == selectedIndex,
+                child: TextButton(
+                  onPressed: () => onChanged(entry.$1),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: entry.$1 == selectedIndex
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                    backgroundColor: entry.$1 == selectedIndex
+                        ? scheme.surface
+                        : Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(
+                    entry.$2,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Expanded(
-            child: GestureDetector(
-              onTap: () => onChanged(1),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  color: selectedIndex == 1
-                      ? colorScheme.surface
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  '扫码登录',
-                  style: TextStyle(
-                    color: selectedIndex == 1
-                        ? colorScheme.onSurface
-                        : colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -1022,16 +999,11 @@ class _QrLoginForm extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: colorScheme.surface.withValues(alpha: .92),
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.xxl),
-        border: Border.all(color: colorScheme.outlineVariant),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: .06),
-            blurRadius: 24,
-            offset: const Offset(0, 14),
-          ),
-        ],
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: .5),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 18),
@@ -1041,9 +1013,7 @@ class _QrLoginForm extends StatelessWidget {
             if (isLoading)
               Padding(
                 padding: const EdgeInsets.all(60),
-                child: CircularProgressIndicator(
-                  color: colorScheme.primary,
-                ),
+                child: CircularProgressIndicator(color: colorScheme.primary),
               )
             else if (qrCode != null && qrCode!.imageUrl.isNotEmpty)
               ClipRRect(
@@ -1096,7 +1066,7 @@ class _QrLoginForm extends StatelessWidget {
                     '刷新二维码',
                     style: TextStyle(
                       color: colorScheme.onPrimary,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                       fontSize: 14,
                     ),
                   ),
@@ -1148,18 +1118,14 @@ class _QrImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget fallback() => Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: fallbackColor,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-          ),
-          child: Icon(
-            Icons.qr_code_2_rounded,
-            size: 80,
-            color: iconColor,
-          ),
-        );
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: fallbackColor,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Icon(Icons.qr_code_2_rounded, size: 80, color: iconColor),
+    );
 
     final uri = Uri.tryParse(imageUrl);
     if (uri == null) return fallback();
@@ -1189,96 +1155,5 @@ class _QrImage extends StatelessWidget {
         errorBuilder: (_, _, _) => fallback(),
       ),
     );
-  }
-}
-
-class _LoginBackgroundPainter extends CustomPainter {
-  const _LoginBackgroundPainter({
-    required this.primary,
-    required this.secondary,
-    required this.outline,
-    required this.isDark,
-  });
-
-  final Color primary;
-  final Color secondary;
-  final Color outline;
-  final bool isDark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final linePaint = Paint()
-      ..color = outline.withValues(alpha: isDark ? .28 : .58)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1;
-
-    for (var i = 0; i < 5; i++) {
-      final y = size.height * (.12 + i * .05);
-      final path = Path()
-        ..moveTo(-20, y)
-        ..cubicTo(
-          size.width * .24,
-          y - 30,
-          size.width * .42,
-          y + 34,
-          size.width * .66,
-          y + 2,
-        )
-        ..cubicTo(
-          size.width * .82,
-          y - 20,
-          size.width * .98,
-          y + 18,
-          size.width + 30,
-          y - 4,
-        );
-      canvas.drawPath(path, linePaint);
-    }
-
-    final accentPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 8;
-
-    final center = Offset(size.width * .84, size.height * .21);
-    final radius = math.min(size.width, size.height) * .18;
-    accentPaint.color = primary.withValues(alpha: isDark ? .30 : .22);
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      math.pi * .72,
-      math.pi * .64,
-      false,
-      accentPaint,
-    );
-    accentPaint.color = secondary.withValues(alpha: isDark ? .22 : .16);
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius + 22),
-      math.pi * .88,
-      math.pi * .46,
-      false,
-      accentPaint,
-    );
-
-    final barPaint = Paint()
-      ..color = primary.withValues(alpha: isDark ? .18 : .14)
-      ..style = PaintingStyle.fill;
-    final baseY = size.height * .78;
-    for (var i = 0; i < 18; i++) {
-      final x = size.width * .06 + i * 18;
-      final h = 18 + (math.sin(i * .8) + 1) * 22;
-      final rect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(x, baseY - h, 6, h),
-        const Radius.circular(999),
-      );
-      canvas.drawRRect(rect, barPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _LoginBackgroundPainter oldDelegate) {
-    return oldDelegate.primary != primary ||
-        oldDelegate.secondary != secondary ||
-        oldDelegate.outline != outline ||
-        oldDelegate.isDark != isDark;
   }
 }

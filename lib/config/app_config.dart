@@ -3,11 +3,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 class AppConfig {
   const AppConfig._();
 
-  static const appName = '酷飞云';
-  // 展示版本依次为 9.0、9.01、9.02；对应构建版本为 9.0.0、9.0.1、9.0.2。
-  static const appVersion = '9.02';
-  static const appVersionCode = '902';
-  static const updatesEnabled = false;
+  static const appName = '慧声飞扬';
+  // 沿用 Android 展示版本格式：9.0.3 对应 9.03，构建号 903。
+  static const appVersion = '9.03';
+  static const appVersionCode = '903';
+  static const updatesEnabled = true;
+  static const releasesRepository = 'meYesWho/fei-music-releases';
+  static const updateManifestUrl =
+      'https://github.com/$releasesRepository/releases/latest/download/update.json';
+  static const updateReleaseApiUrl =
+      'https://api.github.com/repos/$releasesRepository/releases/latest';
 
   static const _defaultApiBaseUrl = 'https://music.api.hoilai.cn';
   static const _customBaseUrlKey = 'settings.custom_api_base_url';

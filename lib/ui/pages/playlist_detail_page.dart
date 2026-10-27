@@ -2289,7 +2289,7 @@ String _detailMeta(PlaylistSummary info) {
   if (info.playCount != null) {
     parts.add(_playCount(info.playCount));
   }
-  return parts.isEmpty ? '来自酷飞云' : parts.join(' · ');
+  return parts.isEmpty ? '来自慧声飞扬' : parts.join(' · ');
 }
 
 String _playCount(int? value) {

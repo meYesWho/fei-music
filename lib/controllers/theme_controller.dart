@@ -33,6 +33,7 @@ class ThemeController extends ChangeNotifier {
   static const _carPanelOnRightKey = 'theme.car_panel_on_right';
   static const _carPanelWidthFractionKey = 'theme.car_panel_width_fraction';
   static const _fontScaleKey = 'theme.font_scale';
+  static const _uiScaleKey = 'theme.ui_scale';
   static const _themeModeKey = 'theme.mode';
   static const _liquidGlassEnabledKey = 'theme.liquid_glass_enabled';
 
@@ -64,6 +65,7 @@ class ThemeController extends ChangeNotifier {
   bool _carPanelOnRight = false;
   double _carPanelWidthFraction = .34;
   double _fontScale = 1.0;
+  double _uiScale = 1.0;
   bool _liquidGlassEnabled = true;
   // 车机检测结果缓存（设备不变，启动时检测一次）。
   bool _isAutomotiveDevice = false;
@@ -90,12 +92,15 @@ class ThemeController extends ChangeNotifier {
   /// Keep transport controls usable and leave room for the browsing pane.
   double carPanelWidthFor(double availableWidth) {
     final maximum = availableWidth * .66;
-    final minimum = (availableWidth >= 600 ? 300.0 : availableWidth / 2)
-        .clamp(0.0, maximum);
+    final minimum = (availableWidth >= 600 ? 300.0 : availableWidth / 2).clamp(
+      0.0,
+      maximum,
+    );
     return (availableWidth * _carPanelWidthFraction).clamp(minimum, maximum);
   }
 
   double get fontScale => _fontScale;
+  double get uiScale => _uiScale;
   bool get isAutomotiveDevice => _isAutomotiveDevice;
   bool get liquidGlassEnabled => _liquidGlassEnabled;
 
@@ -128,10 +133,12 @@ class ThemeController extends ChangeNotifier {
     // 否则默认关闭。用户手动开关过后键一定存在，永不覆盖用户选择。
     if (prefs.containsKey(_carModeEnabledKey)) {
       _carModeEnabled = prefs.getBool(_carModeEnabledKey) ?? false;
-      _fontScale = prefs.getDouble(_fontScaleKey) ?? 1.0;
     } else {
       _carModeEnabled = _isAutomotiveDevice;
     }
+    _fontScale = prefs.getDouble(_fontScaleKey) ?? 1.0;
+    final uiScale = prefs.getDouble(_uiScaleKey) ?? 1.0;
+    _uiScale = uiScale.isFinite ? uiScale.clamp(0.8, 1.3) : 1.0;
     final opacity = prefs.getDouble(_bgOpacityKey);
     if (opacity != null) {
       _backgroundOpacity = opacity.clamp(0.0, 0.8);
@@ -209,6 +216,16 @@ class ThemeController extends ChangeNotifier {
     _fontScale = clamped;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble(_fontScaleKey, clamped);
+    notifyListeners();
+  }
+
+  Future<void> setUiScale(double scale) async {
+    if (!scale.isFinite) return;
+    final clamped = scale.clamp(0.8, 1.3).toDouble();
+    if (_uiScale == clamped) return;
+    _uiScale = clamped;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_uiScaleKey, clamped);
     notifyListeners();
   }
 

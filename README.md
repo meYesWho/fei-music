@@ -30,6 +30,8 @@
 
 ## 📖 简介
 
+本地定制及后续更新维护请先阅读：[本地定制与上游更新记录](LOCAL_CUSTOMIZATIONS.md)。
+
 酷飞云 是一个功能丰富的 **第三方音乐播放器**，使用 Flutter 框架构建，支持 Android、iOS、Windows、macOS、Linux 及 Web 六大平台。它提供跨平台音乐搜索、在线播放、歌词展示、下载缓存等完整的音乐体验，并采用 Material You 设计语言，支持深色模式和高度自定义主题。
 
 > 🔌 该项目通过第三方 API 获取音乐数据，仅供学习交流使用。
@@ -287,10 +289,11 @@ lib/
 
 仓库地址：https://github.com/meYesWho/fei-music
 
-- 推送到 `main` 后会运行现有 Android APK 和 iOS 未签名 IPA 打包流程。
+- 推送到 `main` 后会运行 Android、Windows、iOS 并行打包流程，失败平台不阻断成功包的发布。
 - 也可在仓库 **Actions** 中选择工作流，点击 **Run workflow** 手动打包。
-- 完成后进入该次运行的 **Artifacts**，下载 `fei-music-release-apk` 或 `fei-music-unsigned-ipa`。
-- 推送 `v9.0`、`v9.01` 等标签时，APK 和 IPA 会上传至本仓库 **Releases**；今后的更新说明在这里维护。应用内暂时隐藏更新日志和检查更新。
+- 完成后进入该次运行的 **Artifacts**，下载 `fei-music-release-apk`、`fei-music-windows-x64` 或 `fei-music-unsigned-ios`。
+- 发布 Release、推送版本标签或手动指定 `release_tag` 时，成功包先上传本仓库，再同步到公开的 [安装包仓库](https://github.com/meYesWho/fei-music-releases)。公开仓库不存放应用源码。
+- Android 启动时检查公开 `update.json`，也可在「设置 → 关于 → 检查更新」手动检查。详情见 [自动更新配置](docs/maintenance/AUTO_UPDATE.md)。
 
 版本对应关系：
 
@@ -298,7 +301,7 @@ lib/
 | --- | --- | --- |
 | 9.0 / v9.0 | 9.0.0+900 | 900 |
 | 9.01 / v9.01 | 9.0.1+901 | 901 |
-| 9.02 / v9.02 | 9.0.2+902 | 902 |
+| 9.02 / v9.0.2 | 9.0.2+902 | 902 |
 
 发布前同步修改 `pubspec.yaml`、`lib/config/app_config.dart` 的 `appVersion` 和 `appVersionCode`。Android 系统版本名称会由构建版本转换为 9.0、9.01、9.02。
 

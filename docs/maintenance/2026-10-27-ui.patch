@@ -1,0 +1,711 @@
+diff --git a/lib/ui/pages/appearance_settings_page.dart b/lib/ui/pages/appearance_settings_page.dart
+index ef6331c..b18c2a6 100644
+--- a/lib/ui/pages/appearance_settings_page.dart
++++ b/lib/ui/pages/appearance_settings_page.dart
+@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
+ 
+ import '../../controllers/theme_controller.dart';
+ import 'personalization_settings_page.dart';
+-import 'playback_panel_settings_page.dart';
+ 
+ import '../adaptive_layout.dart';
+ import '../widgets/liquid_glass_ui.dart';
+@@ -133,49 +132,6 @@ class AppearanceSettingsPage extends StatelessWidget {
+                       ),
+                     ],
+                   ),
+-                  const SizedBox(height: 24),
+-                  const SettingsSectionHeader(title: '布局'),
+-                  const SizedBox(height: 8),
+-                  SettingsCard(
+-                    children: [
+-                      SettingsSwitchTile(
+-                        icon: Icons.screen_rotation_rounded,
+-                        iconColor: colorScheme.primary,
+-                        title: '横屏模式',
+-                        subtitle: '允许手机横屏时自动旋转（平板默认开启）',
+-                        value: theme.landscapeEnabled,
+-                        onChanged: (value) {
+-                          theme.setLandscapeEnabled(
+-                            value,
+-                            AdaptiveLayout.isTablet(context),
+-                          );
+-                        },
+-                      ),
+-                      const SettingsDivider(),
+-                      SettingsSwitchTile(
+-                        icon: Icons.directions_car_rounded,
+-                        iconColor: colorScheme.primary,
+-                        title: '车机模式',
+-                        subtitle: '横屏时显示歌词播放面板并放大文字',
+-                        value: theme.carModeEnabled,
+-                        onChanged: (value) => theme.setCarModeEnabled(value),
+-                      ),
+-                      const SettingsDivider(),
+-                      SettingsTile(
+-                        icon: Icons.view_sidebar_rounded,
+-                        iconColor: colorScheme.primary,
+-                        title: '播放面板',
+-                        subtitle:
+-                            '${theme.carPanelOnRight ? '右侧' : '左侧'}显示 · 宽度 ${(theme.carPanelWidthFraction * 100).round()}%',
+-                        onTap: () => Navigator.of(context).push(
+-                          MaterialPageRoute(
+-                            builder: (_) =>
+-                                PlaybackPanelSettingsPage(theme: theme),
+-                          ),
+-                        ),
+-                      ),
+-                    ],
+-                  ),
+                 ],
+               ),
+             ),
+diff --git a/lib/ui/pages/player_page.dart b/lib/ui/pages/player_page.dart
+index 1607446..01e0ab4 100644
+--- a/lib/ui/pages/player_page.dart
++++ b/lib/ui/pages/player_page.dart
+@@ -613,26 +613,32 @@ class _LandscapePlayerContent extends StatelessWidget {
+                             // 歌曲信息只保留在顶部；短屏将封面与快捷操作并排。
+                             final artworkHeight = math.max(
+                               64.0,
+-                              leftConstraints.maxHeight - controlsHeight - 108,
++                              leftConstraints.maxHeight - controlsHeight - 84,
+                             );
+                             final artworkSize = shortLayout
+                                 ? math.min(
+-                                    contentWidth * .40,
++                                    contentWidth * .42,
+                                     math.min(156.0, artworkHeight),
+                                   )
+                                 : math.min(
+                                     contentWidth * .76,
+                                     (leftConstraints.maxHeight -
+                                             controlsHeight -
+-                                            208)
++                                            180)
+                                         .clamp(140.0, 320.0),
+                                   );
+-                            final albumCard = _LandscapeAlbumCard(
++                            final artwork = SizedBox.square(
++                              dimension: artworkSize,
++                              child: _LandscapeArtworkShowcase(
++                                player: player,
++                                song: song,
++                                compact: shortLayout,
++                              ),
++                            );
++                            final actions = _PosterActions(
+                               player: player,
+                               auth: auth,
+                               song: song,
+-                              artworkSize: artworkSize,
+-                              compact: shortLayout,
+                             );
+                             return Center(
+                               child: SizedBox(
+@@ -646,7 +652,19 @@ class _LandscapePlayerContent extends StatelessWidget {
+                                       mainAxisAlignment:
+                                           MainAxisAlignment.center,
+                                       children: [
+-                                        albumCard,
++                                        if (shortLayout)
++                                          Row(
++                                            children: [
++                                              artwork,
++                                              const SizedBox(width: 16),
++                                              Expanded(child: actions),
++                                            ],
++                                          )
++                                        else ...[
++                                          artwork,
++                                          const SizedBox(height: 16),
++                                          actions,
++                                        ],
+                                         SizedBox(height: shortLayout ? 8 : 12),
+                                         _Progress(
+                                           player: player,
+@@ -855,88 +873,6 @@ class _LandscapeHeaderButton extends StatelessWidget {
+   }
+ }
+ 
+-/// A single album surface separates artwork and secondary actions from transport.
+-class _LandscapeAlbumCard extends StatelessWidget {
+-  const _LandscapeAlbumCard({
+-    required this.player,
+-    required this.auth,
+-    required this.song,
+-    required this.artworkSize,
+-    required this.compact,
+-  });
+-
+-  final PlayerController player;
+-  final AuthController auth;
+-  final Song song;
+-  final double artworkSize;
+-  final bool compact;
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    return AnimatedBuilder(
+-      animation: player,
+-      builder: (context, _) {
+-        final accent = switch (player.audioQuality) {
+-          AudioQuality.standard => const Color(0xFFD5DDE5),
+-          AudioQuality.high => const Color(0xFF8DCAFF),
+-          AudioQuality.lossless => const Color(0xFFF6D48B),
+-        };
+-        final artwork = SizedBox.square(
+-          dimension: artworkSize,
+-          child: _LandscapeArtworkShowcase(
+-            player: player,
+-            song: song,
+-            compact: compact,
+-          ),
+-        );
+-        final actions = _PosterActions(
+-          player: player,
+-          auth: auth,
+-          song: song,
+-          grouped: compact,
+-        );
+-        return AnimatedContainer(
+-          duration: MediaQuery.disableAnimationsOf(context)
+-              ? Duration.zero
+-              : const Duration(milliseconds: 240),
+-          curve: Curves.easeOutCubic,
+-          padding: EdgeInsets.all(compact ? 8 : 16),
+-          decoration: BoxDecoration(
+-            borderRadius: BorderRadius.circular(compact ? 22 : 28),
+-            gradient: LinearGradient(
+-              begin: Alignment.topLeft,
+-              end: Alignment.bottomRight,
+-              colors: [
+-                accent.withValues(alpha: .14),
+-                Colors.white.withValues(alpha: .025),
+-              ],
+-            ),
+-            border: Border.all(color: accent.withValues(alpha: .20)),
+-            boxShadow: [
+-              BoxShadow(
+-                color: Colors.black.withValues(alpha: .16),
+-                blurRadius: 24,
+-                offset: const Offset(0, 10),
+-              ),
+-            ],
+-          ),
+-          child: compact
+-              ? Row(
+-                  children: [
+-                    artwork,
+-                    const SizedBox(width: 16),
+-                    Expanded(child: actions),
+-                  ],
+-                )
+-              : Column(
+-                  children: [artwork, const SizedBox(height: 16), actions],
+-                ),
+-        );
+-      },
+-    );
+-  }
+-}
+-
+ class _LandscapeArtworkShowcase extends StatelessWidget {
+   const _LandscapeArtworkShowcase({
+     required this.player,
+@@ -973,16 +909,9 @@ class _LandscapeArtworkShowcase extends StatelessWidget {
+                 borderRadius: BorderRadius.circular(compact ? 14 : 20),
+                 boxShadow: [
+                   BoxShadow(
+-                    color: Theme.of(
+-                      context,
+-                    ).colorScheme.primary.withValues(alpha: .24),
+-                    blurRadius: compact ? 22 : 36,
+-                    spreadRadius: -4,
+-                  ),
+-                  BoxShadow(
+-                    color: Colors.black.withValues(alpha: .36),
+-                    blurRadius: 18,
+-                    offset: const Offset(0, 8),
++                    color: Colors.black.withValues(alpha: .24),
++                    blurRadius: compact ? 22 : 30,
++                    offset: Offset(0, compact ? 6 : 10),
+                   ),
+                 ],
+               ),
+@@ -3401,13 +3330,11 @@ class _PosterActions extends StatelessWidget {
+     required this.player,
+     required this.auth,
+     required this.song,
+-    this.grouped = false,
+   });
+ 
+   final PlayerController player;
+   final AuthController auth;
+   final Song song;
+-  final bool grouped;
+ 
+   @override
+   Widget build(BuildContext context) {
+@@ -3433,125 +3360,119 @@ class _PosterActions extends StatelessWidget {
+           AudioQuality.high => const Color(0xFF8DCAFF),
+           AudioQuality.lossless => const Color(0xFFF6D48B),
+         };
+-        final addAction = _PosterActionButton(
+-          tooltip: '添加到歌单',
+-          icon: const Icon(Icons.playlist_add_rounded, size: 26),
+-          onTap: () {
+-            if (!auth.isLoggedIn) {
+-              Toast.show('请先登录后添加到歌单');
+-              return;
+-            }
+-            if (song.source != SongSource.kugou) {
+-              Toast.show('当前音源暂不支持添加到歌单');
+-              return;
+-            }
+-            showAddToPlaylistSheet(context: context, auth: auth, song: song);
+-          },
+-        );
+-        final qualityAction = _PosterActionButton(
+-          tooltip: '当前音质：$qualityLabel，点击切换',
+-          icon: Container(
+-            width: grouped ? 96 : 40,
+-            height: grouped ? 30 : 25,
+-            alignment: Alignment.center,
+-            decoration: BoxDecoration(
+-              color: qualityColor.withValues(alpha: .12),
+-              border: Border.all(
+-                color: qualityColor.withValues(alpha: .85),
+-                width: 1.2,
+-              ),
+-              borderRadius: BorderRadius.circular(7),
+-            ),
+-            child: Padding(
+-              padding: const EdgeInsets.symmetric(horizontal: 4),
+-              child: FittedBox(
+-                fit: BoxFit.scaleDown,
+-                child: Text(
+-                  grouped ? '$qualityBadge · $qualityLabel' : qualityBadge,
+-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+-                    color: qualityColor,
+-                    fontSize: 12,
+-                    fontWeight: FontWeight.w800,
+-                    letterSpacing: .8,
+-                  ),
+-                ),
+-              ),
+-            ),
+-          ),
+-          onTap: () => _showAudioQualityPicker(context, player),
+-        );
+-        final downloadAction = _PosterActionButton(
+-          tooltip: downloaded
+-              ? '已下载'
+-              : downloading
+-              ? '正在下载'
+-              : '下载歌曲',
+-          icon: downloading
+-              ? SizedBox.square(
+-                  dimension: 22,
+-                  child: CircularProgressIndicator(
+-                    value: (entry?.progress ?? 0) > 0 ? entry!.progress : null,
+-                    strokeWidth: 2,
+-                    color: Colors.white70,
+-                  ),
+-                )
+-              : Icon(
+-                  downloaded
+-                      ? Icons.download_done_rounded
+-                      : Icons.file_download_outlined,
+-                  size: 26,
+-                ),
+-          onTap: () async {
+-            if (downloaded || song.source == SongSource.local) {
+-              Toast.show('歌曲已保存在本地');
+-              return;
+-            }
+-            if (downloading) {
+-              Toast.show('歌曲正在下载中');
+-              return;
+-            }
+-            if (downloads == null) {
+-              Toast.show('下载服务正在准备，请稍后重试');
+-              return;
+-            }
+-            if (song.source != SongSource.kugou) {
+-              Toast.show('当前音源暂不支持下载');
+-              return;
+-            }
+-            Toast.show('已加入下载队列');
+-            await downloads.download(song, player.audioQuality);
+-            final result = downloads.entryFor(song);
+-            if (result?.status == DownloadStatus.failed) {
+-              Toast.error('下载失败，请重试');
+-            } else if (result?.status == DownloadStatus.downloaded) {
+-              Toast.success('下载完成');
+-            }
+-          },
+-        );
+-        if (grouped) {
+-          return Column(
+-            mainAxisSize: MainAxisSize.min,
+-            children: [
+-              _actionSurface(qualityAction, qualityColor, emphasized: true),
+-              const SizedBox(height: 6),
+-              Row(
+-                children: [
+-                  Expanded(child: _actionSurface(addAction, qualityColor)),
+-                  const SizedBox(width: 6),
+-                  Expanded(child: _actionSurface(downloadAction, qualityColor)),
+-                ],
+-              ),
+-            ],
+-          );
+-        }
+         return Center(
+           child: ConstrainedBox(
+             constraints: const BoxConstraints(maxWidth: 280),
+             child: Row(
+               children: [
+-                Expanded(child: addAction),
+-                Expanded(child: qualityAction),
+-                Expanded(child: downloadAction),
++                Expanded(
++                  child: _PosterActionButton(
++                    tooltip: '添加到歌单',
++                    icon: const Icon(Icons.playlist_add_rounded, size: 26),
++                    onTap: () {
++                      if (!auth.isLoggedIn) {
++                        Toast.show('请先登录后添加到歌单');
++                        return;
++                      }
++                      if (song.source != SongSource.kugou) {
++                        Toast.show('当前音源暂不支持添加到歌单');
++                        return;
++                      }
++                      showAddToPlaylistSheet(
++                        context: context,
++                        auth: auth,
++                        song: song,
++                      );
++                    },
++                  ),
++                ),
++                Expanded(
++                  child: _PosterActionButton(
++                    tooltip: '当前音质：$qualityLabel，点击切换',
++                    icon: Container(
++                      width: 40,
++                      height: 25,
++                      alignment: Alignment.center,
++                      decoration: BoxDecoration(
++                        color: qualityColor.withValues(alpha: .12),
++                        border: Border.all(
++                          color: qualityColor.withValues(alpha: .85),
++                          width: 1.2,
++                        ),
++                        borderRadius: BorderRadius.circular(7),
++                      ),
++                      child: Padding(
++                        padding: const EdgeInsets.symmetric(horizontal: 4),
++                        child: FittedBox(
++                          fit: BoxFit.scaleDown,
++                          child: Text(
++                            qualityBadge,
++                            style: Theme.of(context).textTheme.labelSmall
++                                ?.copyWith(
++                                  color: qualityColor,
++                                  fontSize: 12,
++                                  fontWeight: FontWeight.w800,
++                                  letterSpacing: .8,
++                                ),
++                          ),
++                        ),
++                      ),
++                    ),
++                    onTap: () => _showAudioQualityPicker(context, player),
++                  ),
++                ),
++                Expanded(
++                  child: _PosterActionButton(
++                    tooltip: downloaded
++                        ? '已下载'
++                        : downloading
++                        ? '正在下载'
++                        : '下载歌曲',
++                    icon: downloading
++                        ? SizedBox.square(
++                            dimension: 22,
++                            child: CircularProgressIndicator(
++                              value: (entry?.progress ?? 0) > 0
++                                  ? entry!.progress
++                                  : null,
++                              strokeWidth: 2,
++                              color: Colors.white70,
++                            ),
++                          )
++                        : Icon(
++                            downloaded
++                                ? Icons.download_done_rounded
++                                : Icons.file_download_outlined,
++                            size: 26,
++                          ),
++                    onTap: () async {
++                      if (downloaded || song.source == SongSource.local) {
++                        Toast.show('歌曲已保存在本地');
++                        return;
++                      }
++                      if (downloading) {
++                        Toast.show('歌曲正在下载中');
++                        return;
++                      }
++                      if (downloads == null) {
++                        Toast.show('下载服务正在准备，请稍后重试');
++                        return;
++                      }
++                      if (song.source != SongSource.kugou) {
++                        Toast.show('当前音源暂不支持下载');
++                        return;
++                      }
++                      Toast.show('已加入下载队列');
++                      await downloads.download(song, player.audioQuality);
++                      final result = downloads.entryFor(song);
++                      if (result?.status == DownloadStatus.failed) {
++                        Toast.error('下载失败，请重试');
++                      } else if (result?.status == DownloadStatus.downloaded) {
++                        Toast.success('下载完成');
++                      }
++                    },
++                  ),
++                ),
+               ],
+             ),
+           ),
+@@ -3559,21 +3480,6 @@ class _PosterActions extends StatelessWidget {
+       },
+     );
+   }
+-
+-  Widget _actionSurface(Widget child, Color accent, {bool emphasized = false}) {
+-    return DecoratedBox(
+-      decoration: BoxDecoration(
+-        color: Colors.white.withValues(alpha: emphasized ? .04 : .055),
+-        borderRadius: BorderRadius.circular(14),
+-        border: Border.all(
+-          color: emphasized
+-              ? accent.withValues(alpha: .20)
+-              : Colors.white.withValues(alpha: .08),
+-        ),
+-      ),
+-      child: child,
+-    );
+-  }
+ }
+ 
+ class _PosterActionButton extends StatelessWidget {
+diff --git a/lib/ui/pages/settings_page.dart b/lib/ui/pages/settings_page.dart
+index d8e1b05..6cfebb9 100644
+--- a/lib/ui/pages/settings_page.dart
++++ b/lib/ui/pages/settings_page.dart
+@@ -18,6 +18,7 @@ import 'audio_interruption_settings_page.dart';
+ import 'desktop_lyrics_settings_page.dart';
+ import 'appearance_settings_page.dart';
+ import 'playback_settings_page.dart';
++import 'playback_panel_settings_page.dart';
+ import 'account_settings_page.dart';
+ import '../widgets/settings_widgets.dart';
+ import '../adaptive_layout.dart';
+@@ -86,6 +87,69 @@ class SettingsPage extends StatelessWidget {
+                       ],
+                     ),
+                     const SizedBox(height: 24),
++                    // Appearance settings
++                    const SettingsSectionHeader(title: '界面'),
++                    const SizedBox(height: 8),
++                    SettingsCard(
++                      children: [
++                        SettingsTile(
++                          icon: Icons.palette_rounded,
++                          iconColor: colorScheme.primary,
++                          title: '个性化',
++                          subtitle: '皮肤、字体与玻璃动效',
++                          onTap: () => Navigator.of(context).push(
++                            MaterialPageRoute(
++                              builder: (_) =>
++                                  AppearanceSettingsPage(theme: theme),
++                            ),
++                          ),
++                        ),
++                      ],
++                    ),
++                    const SizedBox(height: 24),
++                    const SettingsSectionHeader(title: '布局'),
++                    const SizedBox(height: 8),
++                    SettingsCard(
++                      children: [
++                        SettingsSwitchTile(
++                          icon: Icons.screen_rotation_rounded,
++                          iconColor: colorScheme.primary,
++                          title: '横屏模式',
++                          subtitle: '允许手机横屏时自动旋转（平板默认开启）',
++                          value: theme.landscapeEnabled,
++                          onChanged: (value) {
++                            theme.setLandscapeEnabled(
++                              value,
++                              AdaptiveLayout.isTablet(context),
++                            );
++                          },
++                        ),
++                        const SettingsDivider(),
++                        SettingsSwitchTile(
++                          icon: Icons.directions_car_rounded,
++                          iconColor: colorScheme.primary,
++                          title: '车机模式',
++                          subtitle: '横屏时显示歌词播放面板并放大文字',
++                          value: theme.carModeEnabled,
++                          onChanged: (value) => theme.setCarModeEnabled(value),
++                        ),
++                        const SettingsDivider(),
++                        SettingsTile(
++                          icon: Icons.view_sidebar_rounded,
++                          iconColor: colorScheme.primary,
++                          title: '播放面板',
++                          subtitle:
++                              '${theme.carPanelOnRight ? '右侧' : '左侧'}显示 · 宽度 ${(theme.carPanelWidthFraction * 100).round()}%',
++                          onTap: () => Navigator.of(context).push(
++                            MaterialPageRoute(
++                              builder: (_) =>
++                                  PlaybackPanelSettingsPage(theme: theme),
++                            ),
++                          ),
++                        ),
++                      ],
++                    ),
++                    const SizedBox(height: 24),
+                     // Playback section
+                     SettingsSectionHeader(title: '播放'),
+                     const SizedBox(height: 8),
+@@ -203,26 +267,6 @@ class SettingsPage extends StatelessWidget {
+                       ],
+                     ),
+                     const SizedBox(height: 24),
+-                    // Appearance settings
+-                    const SettingsSectionHeader(title: '界面'),
+-                    const SizedBox(height: 8),
+-                    SettingsCard(
+-                      children: [
+-                        SettingsTile(
+-                          icon: Icons.palette_rounded,
+-                          iconColor: colorScheme.primary,
+-                          title: '个性化',
+-                          subtitle: '皮肤、字体、玻璃动效与面板布局',
+-                          onTap: () => Navigator.of(context).push(
+-                            MaterialPageRoute(
+-                              builder: (_) =>
+-                                  AppearanceSettingsPage(theme: theme),
+-                            ),
+-                          ),
+-                        ),
+-                      ],
+-                    ),
+-                    const SizedBox(height: 24),
+                     // App section
+                     SettingsSectionHeader(title: '应用'),
+                     const SizedBox(height: 8),
+@@ -280,10 +324,7 @@ class SettingsPage extends StatelessWidget {
+       isScrollControlled: true,
+       backgroundColor: Theme.of(context).colorScheme.surface,
+       builder: (sheetContext) {
+-        return _CacheManagementSheet(
+-          cache: cache,
+-          downloads: downloads,
+-        );
++        return _CacheManagementSheet(cache: cache, downloads: downloads);
+       },
+     );
+   }
+@@ -428,9 +469,9 @@ class _CacheManagementSheetState extends State<_CacheManagementSheet> {
+           children: [
+             Text(
+               '缓存管理',
+-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+-                fontWeight: FontWeight.w900,
+-              ),
++              style: Theme.of(
++                context,
++              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
+             ),
+             const SizedBox(height: 16),
+             _CacheItem(
+@@ -472,7 +513,8 @@ class _CacheManagementSheetState extends State<_CacheManagementSheet> {
+               icon: Icons.cached_rounded,
+               title: '播放缓存',
+               size: _formatSize(_playCacheSize),
+-              onClear: widget.downloads != null &&
++              onClear:
++                  widget.downloads != null &&
+                       _playCacheSize != null &&
+                       _playCacheSize! > 0
+                   ? () async {
+@@ -503,7 +545,11 @@ class _CacheManagementSheetState extends State<_CacheManagementSheet> {
+               ),
+               child: Row(
+                 children: [
+-                  Icon(Icons.rule_rounded, size: 22, color: Theme.of(context).colorScheme.primary),
++                  Icon(
++                    Icons.rule_rounded,
++                    size: 22,
++                    color: Theme.of(context).colorScheme.primary,
++                  ),
+                   const SizedBox(width: 14),
+                   Expanded(
+                     child: Column(
+@@ -511,15 +557,17 @@ class _CacheManagementSheetState extends State<_CacheManagementSheet> {
+                       children: [
+                         Text(
+                           '播放缓存上限',
+-                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+-                            fontWeight: FontWeight.w600,
+-                          ),
++                          style: Theme.of(context).textTheme.bodyLarge
++                              ?.copyWith(fontWeight: FontWeight.w600),
+                         ),
+                         Text(
+                           _formatLimit(widget.downloads?.playCacheLimit),
+-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+-                          ),
++                          style: Theme.of(context).textTheme.bodySmall
++                              ?.copyWith(
++                                color: Theme.of(
++                                  context,
++                                ).colorScheme.onSurfaceVariant,
++                              ),
+                         ),
+                       ],
+                     ),
+@@ -573,9 +621,9 @@ class _CacheItem extends StatelessWidget {
+               children: [
+                 Text(
+                   title,
+-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+-                    fontWeight: FontWeight.w600,
+-                  ),
++                  style: Theme.of(
++                    context,
++                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+                 ),
+                 Text(
+                   size,
+@@ -589,10 +637,7 @@ class _CacheItem extends StatelessWidget {
+           if (onClear != null)
+             TextButton(
+               onPressed: onClear,
+-              child: Text(
+-                '清理',
+-                style: TextStyle(color: colorScheme.error),
+-              ),
++              child: Text('清理', style: TextStyle(color: colorScheme.error)),
+             ),
+         ],
+       ),

@@ -937,7 +937,7 @@ class MainActivity : AudioServiceActivity() {
 
     private fun enqueueApkDownload(url: String, fileName: String) {
         val request = DownloadManager.Request(Uri.parse(url))
-            .setTitle("酷飞云 更新包")
+            .setTitle("慧声飞扬 更新包")
             .setDescription("正在下载新版本")
             .setMimeType("application/vnd.android.package-archive")
             .setAllowedOverMetered(true)

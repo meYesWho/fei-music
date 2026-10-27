@@ -3,7 +3,6 @@ import '../design_tokens.dart';
 
 import '../../models/app_version.dart';
 import '../../services/app_update_service.dart';
-import '../../services/music_api.dart';
 import 'toast.dart';
 
 class AppUpdateBanner extends StatelessWidget {
@@ -70,18 +69,22 @@ class AppUpdateBanner extends StatelessWidget {
   }
 }
 
-Future<void> checkAppUpdateManually({
-  required BuildContext context,
-  required MusicApi api,
-}) async {
+bool _checkingAppUpdateManually = false;
+
+Future<void> checkAppUpdateManually({required BuildContext context}) async {
   if (!AppUpdateService.isSupportedPlatform) {
     return;
   }
+  if (_checkingAppUpdateManually) {
+    Toast.info('正在检测更新，请稍候...');
+    return;
+  }
 
+  _checkingAppUpdateManually = true;
   Toast.info('正在检测更新...');
 
   try {
-    final service = AppUpdateService(api);
+    final service = AppUpdateService();
     final version = await service.checkForUpdate();
     if (!context.mounted) {
       return;
@@ -103,6 +106,8 @@ Future<void> checkAppUpdateManually({
       return;
     }
     Toast.error('检测更新失败：$error');
+  } finally {
+    _checkingAppUpdateManually = false;
   }
 }
 

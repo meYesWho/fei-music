@@ -218,6 +218,9 @@ jobs:
 
   publish:
     name: Publish successful packages to the tagged Release
+    concurrency:
+      group: public-release-publication-${{ github.repository }}
+      cancel-in-progress: false
     if: ${{ always() && !cancelled() && needs.source.result == 'success' && needs.source.outputs.release-tag != '' }}
     needs: [source, build-android, build-windows, build-ios]
     runs-on: ubuntu-latest
@@ -227,9 +230,18 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      PUBLIC_RELEASES_REPO: meYesWho/fei-music-releases
       RELEASE_TAG: ${{ needs.source.outputs.release-tag }}
       SOURCE_SHA: ${{ needs.source.outputs.sha }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+      - name: Load publication tools from this workflow revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: release-tools
       - name: Download successful Android build
         id: download-android
         if: needs.build-android.result == 'success'
@@ -284,6 +296,8 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo;
+            const fs = require('fs');
+            const path = require('path');
             const tag = process.env.RELEASE_TAG;
             // Resolve the exact tag, including annotated tags; never a same-name branch.
             let { data: ref } = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` });
@@ -295,15 +309,24 @@ jobs:
             if (object.type !== 'commit' || object.sha !== process.env.SOURCE_SHA) {
               throw new Error('Release tag changed after checkout; refusing to upload packages from another commit.');
             }
+            let release;
             try {
-              await github.rest.repos.getReleaseByTag({ owner, repo, tag });
+              ({ data: release } = await github.rest.repos.getReleaseByTag({ owner, repo, tag }));
               core.info('Existing Release found; preserving its title, body and release settings.');
             } catch (error) {
               if (error.status !== 404) throw error;
-              await github.rest.repos.createRelease({
-                owner, repo, tag_name: tag, name: `酷飞云 ${tag}`, generate_release_notes: true,
-              });
+              ({ data: release } = await github.rest.repos.createRelease({
+                owner, repo, tag_name: tag, name: `酷飞云 ${tag}`,
+                body: '本版本安装包由自动构建生成。', generate_release_notes: false,
+              }));
             }
+            if (release.draft) {
+              throw new Error('Source Release is still a draft; publish it before distributing packages.');
+            }
+            fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'release-metadata.json'), JSON.stringify({
+              tag_name: release.tag_name, name: release.name, body: release.body,
+              published_at: release.published_at, prerelease: release.prerelease, draft: release.draft,
+            }));
       - name: Upload available packages and replace same-name assets
         id: upload
         run: |
@@ -314,6 +337,20 @@ jobs:
           gh release upload --clobber -- "$RELEASE_TAG" "${files[@]}"
           printf '已上传到 Release `%s`：\n' "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
           printf -- '- `%s`\n' "${files[@]#dist/}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish binaries and update manifest to the public releases repository
+        id: public-upload
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::请在源码仓库 Actions Secrets 配置 RELEASES_TOKEN，仅授予 meYesWho/fei-music-releases 的 Contents 读写权限。私有 Release 附件已上传，公开自动更新源未同步。'
+            exit 1
+          fi
+          python3 release-tools/.github/scripts/publish_public_release.py \
+            --repository "$PUBLIC_RELEASES_REPO" \
+            --release "$RUNNER_TEMP/release-metadata.json" \
+            --packages dist
+          printf '\n公开安装包与自动更新源已同步到 https://github.com/%s/releases/tag/%s\n' "$PUBLIC_RELEASES_REPO" "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
       - name: Report actual platform and publication results
         if: always()
         env:
@@ -324,11 +361,13 @@ jobs:
           WINDOWS_DOWNLOAD: ${{ steps.download-windows.outcome }}
           IOS_DOWNLOAD: ${{ steps.download-ios.outcome }}
           UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+          PUBLIC_UPLOAD_OUTCOME: ${{ steps.public-upload.outcome }}
         run: |
           {
             printf '\n| 平台 | 构建结果 | 附件下载结果 |\n| --- | --- | --- |\n'
             printf '| Android | %s | %s |\n| Windows | %s | %s |\n| iOS | %s | %s |\n' "$ANDROID_RESULT" "$ANDROID_DOWNLOAD" "$WINDOWS_RESULT" "$WINDOWS_DOWNLOAD" "$IOS_RESULT" "$IOS_DOWNLOAD"
             printf '\nRelease 上传结果：`%s`\n' "$UPLOAD_OUTCOME"
+            printf '\n公开安装包与自动更新源同步结果：`%s`\n' "$PUBLIC_UPLOAD_OUTCOME"
             printf '\n失败或跳过的平台不会生成附件；详细错误保留在各平台 job 日志中。iOS 产物未签名，需要后续签名。\n'
           } >> "$GITHUB_STEP_SUMMARY"
           if [[ "$ANDROID_DOWNLOAD" == failure || "$WINDOWS_DOWNLOAD" == failure || "$IOS_DOWNLOAD" == failure ]]; then

@@ -24,7 +24,7 @@ class _PersonalizationSettingsPageState
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('皮肤与背景')),
+      appBar: AppBar(title: const Text('个性化')),
       body: AnimatedBuilder(
         animation: widget.themeController,
         builder: (context, _) {
@@ -40,6 +40,37 @@ class _PersonalizationSettingsPageState
                   _ThemeModeSelector(
                     currentMode: tc.themeMode,
                     onChanged: (mode) => tc.setThemeMode(mode),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              _SectionHeader(title: '界面'),
+              const SizedBox(height: 8),
+              _SettingsCard(
+                children: [
+                  _SettingsTile(
+                    icon: Icons.text_fields_rounded,
+                    iconColor: colorScheme.primary,
+                    title: '字体大小',
+                    subtitle: '${(tc.fontScale * 100).round()}%',
+                    onTap: () => _selectScale(context, tc, false),
+                  ),
+                  const _SettingsDivider(),
+                  _SettingsTile(
+                    icon: Icons.zoom_in_rounded,
+                    iconColor: colorScheme.primary,
+                    title: '界面缩放',
+                    subtitle: '${(tc.uiScale * 100).round()}%',
+                    onTap: () => _selectScale(context, tc, true),
+                  ),
+                  const _SettingsDivider(),
+                  _SettingsSwitchTile(
+                    icon: Icons.blur_linear_rounded,
+                    iconColor: colorScheme.primary,
+                    title: '液态玻璃动效',
+                    subtitle: '全屏流体极光与悬浮磨砂质感',
+                    value: tc.liquidGlassEnabled,
+                    onChanged: (value) => tc.setLiquidGlassEnabled(value),
                   ),
                 ],
               ),
@@ -109,7 +140,8 @@ class _PersonalizationSettingsPageState
                       iconColor: colorScheme.primary,
                       title: '背景预览',
                       subtitle: '点击查看当前背景效果',
-                      onTap: () => _showPreview(context, tc.backgroundImagePath!),
+                      onTap: () =>
+                          _showPreview(context, tc.backgroundImagePath!),
                     ),
                     const _SettingsDivider(),
                     _BackgroundOpacitySlider(
@@ -154,14 +186,60 @@ class _PersonalizationSettingsPageState
     }
   }
 
-  void _showPreview(BuildContext context, String path) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => _FullBackgroundPreview(
-          imagePath: path,
-          opacity: widget.themeController.backgroundOpacity,
+  Future<void> _selectScale(
+    BuildContext context,
+    ThemeController tc,
+    bool ui,
+  ) async {
+    final values = ui
+        ? [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]
+        : ThemeController.fontScaleOptions;
+    final current = ui ? tc.uiScale : tc.fontScale;
+    final selected = await showModalBottomSheet<double>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: values
+                .map(
+                  (value) => ListTile(
+                    title: Text('${(value * 100).round()}%'),
+                    leading: Icon(
+                      value == current
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
+                    ),
+                    onTap: () => Navigator.pop(sheetContext, value),
+                  ),
+                )
+                .toList(),
+          ),
         ),
-        fullscreenDialog: true,
+      ),
+    );
+    if (selected == null) return;
+    if (ui) {
+      await tc.setUiScale(selected);
+    } else {
+      await tc.setFontScale(selected);
+    }
+  }
+
+  void _showPreview(BuildContext context, String path) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: 720,
+          height: MediaQuery.sizeOf(dialogContext).height * 0.8,
+          child: _FullBackgroundPreview(
+            imagePath: path,
+            opacity: widget.themeController.backgroundOpacity,
+          ),
+        ),
       ),
     );
   }
@@ -220,7 +298,10 @@ class _ColorDot extends StatelessWidget {
               color: color,
               shape: BoxShape.circle,
               border: selected
-                  ? Border.all(color: Theme.of(context).colorScheme.onSurface, width: 3)
+                  ? Border.all(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      width: 3,
+                    )
                   : null,
               boxShadow: [
                 BoxShadow(
@@ -238,8 +319,8 @@ class _ColorDot extends StatelessWidget {
           Text(
             label,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                ),
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+            ),
           ),
         ],
       ),
@@ -259,7 +340,8 @@ class _BackgroundOpacitySlider extends StatefulWidget {
   final ValueChanged<double> onChanged;
 
   @override
-  State<_BackgroundOpacitySlider> createState() => _BackgroundOpacitySliderState();
+  State<_BackgroundOpacitySlider> createState() =>
+      _BackgroundOpacitySliderState();
 }
 
 class _BackgroundOpacitySliderState extends State<_BackgroundOpacitySlider> {
@@ -288,7 +370,11 @@ class _BackgroundOpacitySliderState extends State<_BackgroundOpacitySlider> {
         children: [
           SizedBox(
             width: 32,
-            child: Icon(Icons.opacity_rounded, size: 22, color: colorScheme.primary),
+            child: Icon(
+              Icons.opacity_rounded,
+              size: 22,
+              color: colorScheme.primary,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -300,16 +386,16 @@ class _BackgroundOpacitySliderState extends State<_BackgroundOpacitySlider> {
                     Text(
                       '背景透明度',
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const Spacer(),
                     Text(
                       '${(_current * 100).round()}%',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.primary,
-                            fontWeight: FontWeight.w800,
-                          ),
+                        color: colorScheme.primary,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ],
                 ),
@@ -356,7 +442,9 @@ class _BackgroundPreviewCard extends StatelessWidget {
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => Container(
                   color: colorScheme.surfaceContainerHighest,
-                  child: const Center(child: Icon(Icons.broken_image_rounded, size: 40)),
+                  child: const Center(
+                    child: Icon(Icons.broken_image_rounded, size: 40),
+                  ),
                 ),
               ),
             ),
@@ -370,7 +458,10 @@ class _BackgroundPreviewCard extends StatelessWidget {
               left: 16,
               bottom: 12,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: colorScheme.primary,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -378,9 +469,9 @@ class _BackgroundPreviewCard extends StatelessWidget {
                 child: Text(
                   '预览效果（透明度 15%）',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: colorScheme.onPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    color: colorScheme.onPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
@@ -394,7 +485,10 @@ class _BackgroundPreviewCard extends StatelessWidget {
 // ===== 全屏背景预览 =====
 
 class _FullBackgroundPreview extends StatelessWidget {
-  const _FullBackgroundPreview({required this.imagePath, required this.opacity});
+  const _FullBackgroundPreview({
+    required this.imagePath,
+    required this.opacity,
+  });
 
   final String imagePath;
   final double opacity;
@@ -405,16 +499,22 @@ class _FullBackgroundPreview extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('背景预览')),
+      appBar: AppBar(
+        title: const Text('背景预览'),
+        leading: IconButton(
+          tooltip: '关闭预览',
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ),
       body: Stack(
         children: [
           Positioned.fill(
             child: Image.file(
               File(imagePath),
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                color: colorScheme.surfaceContainerHighest,
-              ),
+              errorBuilder: (_, _, _) =>
+                  Container(color: colorScheme.surfaceContainerHighest),
             ),
           ),
           Positioned.fill(
@@ -440,16 +540,14 @@ class _FullBackgroundPreview extends StatelessWidget {
                       children: [
                         Text(
                           '背景透明度 ${(opacity * 100).round()}%',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           '这是实际使用时的背景效果。内容卡片会叠加在背景图上方，透明度越高背景图越明显。',
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -478,10 +576,10 @@ class _SectionHeader extends StatelessWidget {
       child: Text(
         title,
         style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: Theme.of(context).colorScheme.primary,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.8,
-            ),
+          color: Theme.of(context).colorScheme.primary,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.8,
+        ),
       ),
     );
   }
@@ -536,7 +634,11 @@ class _SettingsTile extends StatelessWidget {
           children: [
             SizedBox(
               width: 32,
-              child: Icon(icon, size: 22, color: iconColor ?? colorScheme.primary),
+              child: Icon(
+                icon,
+                size: 22,
+                color: iconColor ?? colorScheme.primary,
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -546,17 +648,17 @@ class _SettingsTile extends StatelessWidget {
                   Text(
                     title,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: titleColor,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      color: titleColor,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(
                       subtitle!,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ],
@@ -601,7 +703,11 @@ class _SettingsSwitchTile extends StatelessWidget {
         children: [
           SizedBox(
             width: 32,
-            child: Icon(icon, size: 22, color: iconColor ?? colorScheme.primary),
+            child: Icon(
+              icon,
+              size: 22,
+              color: iconColor ?? colorScheme.primary,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -610,17 +716,17 @@ class _SettingsSwitchTile extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
                   Text(
                     subtitle!,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ],
@@ -734,11 +840,9 @@ class _ThemeModeOption extends StatelessWidget {
               Text(
                 label,
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: selected
-                          ? colorScheme.primary
-                          : colorScheme.onSurface,
-                      fontWeight: selected ? FontWeight.bold : FontWeight.w500,
-                    ),
+                  color: selected ? colorScheme.primary : colorScheme.onSurface,
+                  fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                ),
               ),
             ],
           ),

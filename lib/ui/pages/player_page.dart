@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -19,12 +18,11 @@ import '../../controllers/download_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../controllers/theme_controller.dart';
 import '../../models/music_models.dart';
-import '../../services/cover_service.dart';
 import '../../services/lyric_converter.dart';
 import '../widgets/audio_effects_sheet.dart';
 import '../widgets/audio_quality_sheet.dart';
 import '../widgets/blurred_lyric_view.dart';
-import '../widgets/retryable_network_image.dart';
+import '../widgets/player_artwork_background.dart';
 import '../widgets/playback_speed_sheet.dart';
 import '../widgets/playback_queue_sheet.dart';
 import '../widgets/sleep_timer_sheet.dart';
@@ -268,7 +266,7 @@ class _PlayerBodyState extends State<_PlayerBody> {
           backgroundColor: Colors.black,
           body: Stack(
             children: [
-              _ArtworkBackground(
+              PlayerArtworkBackground(
                 song: widget.song,
               ),
             SafeArea(
@@ -436,117 +434,6 @@ String _lyricDisplayModeLabel(_LyricDisplayMode mode) {
   };
 }
 
-class _ArtworkBackground extends StatefulWidget {
-  const _ArtworkBackground({
-    required this.song,
-  });
-
-  final Song song;
-
-  @override
-  State<_ArtworkBackground> createState() => _ArtworkBackgroundState();
-}
-
-class _ArtworkBackgroundState extends State<_ArtworkBackground> {
-  /// 背景封面：自带封面按 360px 取图；缺封面时由 CoverService 补取后刷新。
-  String? _coverUrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _coverUrl = widget.song.coverUrl;
-    unawaited(_resolveCover());
-  }
-
-  Future<void> _resolveCover() async {
-    if (_coverUrl != null && _coverUrl!.isNotEmpty) return;
-    final song = widget.song;
-    final url = await CoverService.instance.resolve(song);
-    if (!mounted || url == null || url.isEmpty) return;
-    if (widget.song.hash != song.hash || widget.song.id != song.id) return;
-    setState(() => _coverUrl = url);
-  }
-
-  @override
-  void didUpdateWidget(covariant _ArtworkBackground oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.song.hash != widget.song.hash ||
-        oldWidget.song.id != widget.song.id ||
-        oldWidget.song.coverUrl != widget.song.coverUrl) {
-      _coverUrl = widget.song.coverUrl;
-      unawaited(_resolveCover());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final coverUrl = _coverUrl;
-
-    return RepaintBoundary(
-      child: ExcludeSemantics(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // 始终显示渐变兜底背景，避免封面加载期间出现纯黑背景
-            const _FallbackBackground(),
-            if (coverUrl != null)
-              ClipRect(
-                child: ThemeController.instance.liquidGlassEnabled
-                    ? ImageFiltered(
-                        imageFilter: ImageFilter.blur(
-                          sigmaX: 18,
-                          sigmaY: 18,
-                        ),
-                        child: RetryableNetworkImage(
-                          url: coverUrl,
-                          cacheWidth: 720,
-                          cacheHeight: 720,
-                        ),
-                      )
-                    : RetryableNetworkImage(
-                        url: coverUrl,
-                        cacheWidth: 720,
-                        cacheHeight: 720,
-                      ),
-              ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: .32),
-                    Colors.black.withValues(alpha: .56),
-                    Colors.black.withValues(alpha: .82),
-                  ],
-                ),
-              ),
-            ),
-            ColoredBox(color: Colors.black.withValues(alpha: .12)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FallbackBackground extends StatelessWidget {
-  const _FallbackBackground();
-
-  @override
-  Widget build(BuildContext context) {
-    return const DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF153D35), Color(0xFF061219), Color(0xFF2C1320)],
-        ),
-      ),
-    );
-  }
-}
-
 class _LandscapePlayerContent extends StatelessWidget {
   const _LandscapePlayerContent({
     required this.player,
@@ -613,26 +500,32 @@ class _LandscapePlayerContent extends StatelessWidget {
                             // 歌曲信息只保留在顶部；短屏将封面与快捷操作并排。
                             final artworkHeight = math.max(
                               64.0,
-                              leftConstraints.maxHeight - controlsHeight - 108,
+                              leftConstraints.maxHeight - controlsHeight - 84,
                             );
                             final artworkSize = shortLayout
                                 ? math.min(
-                                    contentWidth * .40,
+                                    contentWidth * .42,
                                     math.min(156.0, artworkHeight),
                                   )
                                 : math.min(
                                     contentWidth * .76,
                                     (leftConstraints.maxHeight -
                                             controlsHeight -
-                                            208)
+                                            180)
                                         .clamp(140.0, 320.0),
                                   );
-                            final albumCard = _LandscapeAlbumCard(
+                            final artwork = SizedBox.square(
+                              dimension: artworkSize,
+                              child: _LandscapeArtworkShowcase(
+                                player: player,
+                                song: song,
+                                compact: shortLayout,
+                              ),
+                            );
+                            final actions = _PosterActions(
                               player: player,
                               auth: auth,
                               song: song,
-                              artworkSize: artworkSize,
-                              compact: shortLayout,
                             );
                             return Center(
                               child: SizedBox(
@@ -646,7 +539,19 @@ class _LandscapePlayerContent extends StatelessWidget {
                                       mainAxisAlignment:
                                           MainAxisAlignment.center,
                                       children: [
-                                        albumCard,
+                                        if (shortLayout)
+                                          Row(
+                                            children: [
+                                              artwork,
+                                              const SizedBox(width: 16),
+                                              Expanded(child: actions),
+                                            ],
+                                          )
+                                        else ...[
+                                          artwork,
+                                          const SizedBox(height: 16),
+                                          actions,
+                                        ],
                                         SizedBox(height: shortLayout ? 8 : 12),
                                         _Progress(
                                           player: player,
@@ -855,88 +760,6 @@ class _LandscapeHeaderButton extends StatelessWidget {
   }
 }
 
-/// A single album surface separates artwork and secondary actions from transport.
-class _LandscapeAlbumCard extends StatelessWidget {
-  const _LandscapeAlbumCard({
-    required this.player,
-    required this.auth,
-    required this.song,
-    required this.artworkSize,
-    required this.compact,
-  });
-
-  final PlayerController player;
-  final AuthController auth;
-  final Song song;
-  final double artworkSize;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: player,
-      builder: (context, _) {
-        final accent = switch (player.audioQuality) {
-          AudioQuality.standard => const Color(0xFFD5DDE5),
-          AudioQuality.high => const Color(0xFF8DCAFF),
-          AudioQuality.lossless => const Color(0xFFF6D48B),
-        };
-        final artwork = SizedBox.square(
-          dimension: artworkSize,
-          child: _LandscapeArtworkShowcase(
-            player: player,
-            song: song,
-            compact: compact,
-          ),
-        );
-        final actions = _PosterActions(
-          player: player,
-          auth: auth,
-          song: song,
-          grouped: compact,
-        );
-        return AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          padding: EdgeInsets.all(compact ? 8 : 16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(compact ? 22 : 28),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                accent.withValues(alpha: .14),
-                Colors.white.withValues(alpha: .025),
-              ],
-            ),
-            border: Border.all(color: accent.withValues(alpha: .20)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: .16),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: compact
-              ? Row(
-                  children: [
-                    artwork,
-                    const SizedBox(width: 16),
-                    Expanded(child: actions),
-                  ],
-                )
-              : Column(
-                  children: [artwork, const SizedBox(height: 16), actions],
-                ),
-        );
-      },
-    );
-  }
-}
-
 class _LandscapeArtworkShowcase extends StatelessWidget {
   const _LandscapeArtworkShowcase({
     required this.player,
@@ -973,16 +796,9 @@ class _LandscapeArtworkShowcase extends StatelessWidget {
                 borderRadius: BorderRadius.circular(compact ? 14 : 20),
                 boxShadow: [
                   BoxShadow(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.primary.withValues(alpha: .24),
-                    blurRadius: compact ? 22 : 36,
-                    spreadRadius: -4,
-                  ),
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: .36),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
+                    color: Colors.black.withValues(alpha: .24),
+                    blurRadius: compact ? 22 : 30,
+                    offset: Offset(0, compact ? 6 : 10),
                   ),
                 ],
               ),
@@ -3401,13 +3217,11 @@ class _PosterActions extends StatelessWidget {
     required this.player,
     required this.auth,
     required this.song,
-    this.grouped = false,
   });
 
   final PlayerController player;
   final AuthController auth;
   final Song song;
-  final bool grouped;
 
   @override
   Widget build(BuildContext context) {
@@ -3433,145 +3247,124 @@ class _PosterActions extends StatelessWidget {
           AudioQuality.high => const Color(0xFF8DCAFF),
           AudioQuality.lossless => const Color(0xFFF6D48B),
         };
-        final addAction = _PosterActionButton(
-          tooltip: '添加到歌单',
-          icon: const Icon(Icons.playlist_add_rounded, size: 26),
-          onTap: () {
-            if (!auth.isLoggedIn) {
-              Toast.show('请先登录后添加到歌单');
-              return;
-            }
-            if (song.source != SongSource.kugou) {
-              Toast.show('当前音源暂不支持添加到歌单');
-              return;
-            }
-            showAddToPlaylistSheet(context: context, auth: auth, song: song);
-          },
-        );
-        final qualityAction = _PosterActionButton(
-          tooltip: '当前音质：$qualityLabel，点击切换',
-          icon: Container(
-            width: grouped ? 96 : 40,
-            height: grouped ? 30 : 25,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: qualityColor.withValues(alpha: .12),
-              border: Border.all(
-                color: qualityColor.withValues(alpha: .85),
-                width: 1.2,
-              ),
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  grouped ? '$qualityBadge · $qualityLabel' : qualityBadge,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: qualityColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: .8,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          onTap: () => _showAudioQualityPicker(context, player),
-        );
-        final downloadAction = _PosterActionButton(
-          tooltip: downloaded
-              ? '已下载'
-              : downloading
-              ? '正在下载'
-              : '下载歌曲',
-          icon: downloading
-              ? SizedBox.square(
-                  dimension: 22,
-                  child: CircularProgressIndicator(
-                    value: (entry?.progress ?? 0) > 0 ? entry!.progress : null,
-                    strokeWidth: 2,
-                    color: Colors.white70,
-                  ),
-                )
-              : Icon(
-                  downloaded
-                      ? Icons.download_done_rounded
-                      : Icons.file_download_outlined,
-                  size: 26,
-                ),
-          onTap: () async {
-            if (downloaded || song.source == SongSource.local) {
-              Toast.show('歌曲已保存在本地');
-              return;
-            }
-            if (downloading) {
-              Toast.show('歌曲正在下载中');
-              return;
-            }
-            if (downloads == null) {
-              Toast.show('下载服务正在准备，请稍后重试');
-              return;
-            }
-            if (song.source != SongSource.kugou) {
-              Toast.show('当前音源暂不支持下载');
-              return;
-            }
-            Toast.show('已加入下载队列');
-            await downloads.download(song, player.audioQuality);
-            final result = downloads.entryFor(song);
-            if (result?.status == DownloadStatus.failed) {
-              Toast.error('下载失败，请重试');
-            } else if (result?.status == DownloadStatus.downloaded) {
-              Toast.success('下载完成');
-            }
-          },
-        );
-        if (grouped) {
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _actionSurface(qualityAction, qualityColor, emphasized: true),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(child: _actionSurface(addAction, qualityColor)),
-                  const SizedBox(width: 6),
-                  Expanded(child: _actionSurface(downloadAction, qualityColor)),
-                ],
-              ),
-            ],
-          );
-        }
         return Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 280),
             child: Row(
               children: [
-                Expanded(child: addAction),
-                Expanded(child: qualityAction),
-                Expanded(child: downloadAction),
+                Expanded(
+                  child: _PosterActionButton(
+                    tooltip: '添加到歌单',
+                    icon: const Icon(Icons.playlist_add_rounded, size: 26),
+                    onTap: () {
+                      if (!auth.isLoggedIn) {
+                        Toast.show('请先登录后添加到歌单');
+                        return;
+                      }
+                      if (song.source != SongSource.kugou) {
+                        Toast.show('当前音源暂不支持添加到歌单');
+                        return;
+                      }
+                      showAddToPlaylistSheet(
+                        context: context,
+                        auth: auth,
+                        song: song,
+                      );
+                    },
+                  ),
+                ),
+                Expanded(
+                  child: _PosterActionButton(
+                    tooltip: '当前音质：$qualityLabel，点击切换',
+                    icon: Container(
+                      width: 40,
+                      height: 25,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: qualityColor.withValues(alpha: .12),
+                        border: Border.all(
+                          color: qualityColor.withValues(alpha: .85),
+                          width: 1.2,
+                        ),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            qualityBadge,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: qualityColor,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: .8,
+                                ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    onTap: () => _showAudioQualityPicker(context, player),
+                  ),
+                ),
+                Expanded(
+                  child: _PosterActionButton(
+                    tooltip: downloaded
+                        ? '已下载'
+                        : downloading
+                        ? '正在下载'
+                        : '下载歌曲',
+                    icon: downloading
+                        ? SizedBox.square(
+                            dimension: 22,
+                            child: CircularProgressIndicator(
+                              value: (entry?.progress ?? 0) > 0
+                                  ? entry!.progress
+                                  : null,
+                              strokeWidth: 2,
+                              color: Colors.white70,
+                            ),
+                          )
+                        : Icon(
+                            downloaded
+                                ? Icons.download_done_rounded
+                                : Icons.file_download_outlined,
+                            size: 26,
+                          ),
+                    onTap: () async {
+                      if (downloaded || song.source == SongSource.local) {
+                        Toast.show('歌曲已保存在本地');
+                        return;
+                      }
+                      if (downloading) {
+                        Toast.show('歌曲正在下载中');
+                        return;
+                      }
+                      if (downloads == null) {
+                        Toast.show('下载服务正在准备，请稍后重试');
+                        return;
+                      }
+                      if (song.source != SongSource.kugou) {
+                        Toast.show('当前音源暂不支持下载');
+                        return;
+                      }
+                      Toast.show('已加入下载队列');
+                      await downloads.download(song, player.audioQuality);
+                      final result = downloads.entryFor(song);
+                      if (result?.status == DownloadStatus.failed) {
+                        Toast.error('下载失败，请重试');
+                      } else if (result?.status == DownloadStatus.downloaded) {
+                        Toast.success('下载完成');
+                      }
+                    },
+                  ),
+                ),
               ],
             ),
           ),
         );
       },
-    );
-  }
-
-  Widget _actionSurface(Widget child, Color accent, {bool emphasized = false}) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: emphasized ? .04 : .055),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: emphasized
-              ? accent.withValues(alpha: .20)
-              : Colors.white.withValues(alpha: .08),
-        ),
-      ),
-      child: child,
     );
   }
 }

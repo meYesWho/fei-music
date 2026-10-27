@@ -36,6 +36,15 @@ class PlaybackSettingsPage extends StatelessWidget {
                   SettingsCard(
                     children: [
                       SettingsSwitchTile(
+                        icon: Icons.volume_up_rounded,
+                        iconColor: colorScheme.primary,
+                        title: '音量均衡',
+                        subtitle: '降低各首歌曲音量差异，自动控制音量',
+                        value: player.volumeNormalizationEnabled,
+                        onChanged: player.setVolumeNormalizationEnabled,
+                      ),
+                      const SettingsDivider(),
+                      SettingsSwitchTile(
                         icon: Icons.auto_awesome_rounded,
                         iconColor: colorScheme.primary,
                         title: '智能音质',

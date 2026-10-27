@@ -161,9 +161,9 @@ class _LibraryPageState extends State<LibraryPage> {
               children: [
                 Text(
                   '排序方式',
-                  style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w900,
-                      ),
+                  style: Theme.of(
+                    sheetContext,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 12),
                 Material(
@@ -183,8 +183,9 @@ class _LibraryPageState extends State<LibraryPage> {
                           Divider(
                             height: 1,
                             indent: 16,
-                            color: colorScheme.outlineVariant
-                                .withValues(alpha: .3),
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: .3,
+                            ),
                           ),
                       ],
                     ],
@@ -293,50 +294,21 @@ class _LibraryPageState extends State<LibraryPage> {
 
               return CustomScrollView(
                 slivers: [
-                  // 1. 顶部 Header
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 14, 12, 0),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '我的',
-                              style: Theme.of(context).textTheme.headlineSmall
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 22,
-                                  ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: '创建歌单',
-                            onPressed: _showCreatePlaylistDialog,
-                            icon: const Icon(Icons.add_rounded),
-                          ),
-                          if (!(_isLandscape(context) && widget.theme.carModeEnabled))
-                            IconButton(
-                              tooltip: '设置',
-                              onPressed: _openSettings,
-                              icon: const Icon(Icons.settings_rounded),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-
                   // 2. 用户资料头部（同款用户区域）
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                       child: _UserProfileHeader(
                         auth: widget.auth,
+                        onCreatePlaylist: _showCreatePlaylistDialog,
+                        onOpenSettings:
+                            _isLandscape(context) && widget.theme.carModeEnabled
+                            ? null
+                            : _openSettings,
                         onOpenVip: () => Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => VipInfoPage(
-                              api: widget.api,
-                              auth: widget.auth,
-                            ),
+                            builder: (_) =>
+                                VipInfoPage(api: widget.api, auth: widget.auth),
                           ),
                         ),
                       ),
@@ -346,7 +318,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   // 3. 同款 2x2 核心功能卡片网格（我喜欢、最近播放、本地音乐、已下载）
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                       child: _LibraryQuickGrid(
                         auth: widget.auth,
                         downloads: widget.downloads,
@@ -388,28 +360,31 @@ class _LibraryPageState extends State<LibraryPage> {
 
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                       child: OutlinedButton.icon(
                         onPressed: () => showImportPlaylistSheet(
-                          context: context, api: widget.api, auth: widget.auth,
+                          context: context,
+                          api: widget.api,
+                          auth: widget.auth,
                         ),
                         icon: const Icon(Icons.playlist_add_rounded),
                         label: const Text('导入 QQ / 网易云歌单'),
                       ),
                     ),
                   ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                  const SliverToBoxAdapter(child: SizedBox(height: 12)),
 
                   // 4. 折叠分组 1：我创建的歌单
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: _CollapsibleSection(
                         title: '我创建的歌单',
                         count: created.length,
                         isExpanded: _expandedCreated,
-                        onToggle: () =>
-                            setState(() => _expandedCreated = !_expandedCreated),
+                        onToggle: () => setState(
+                          () => _expandedCreated = !_expandedCreated,
+                        ),
                         trailingActions: [
                           IconButton(
                             icon: const Icon(Icons.add_rounded, size: 20),
@@ -432,7 +407,8 @@ class _LibraryPageState extends State<LibraryPage> {
                                   _MultiSelectBar(
                                     selectedCount: _selectedIndices.length,
                                     onCancel: _exitMultiSelect,
-                                    onDelete: () => _deleteSelected(sortedCreated),
+                                    onDelete: () =>
+                                        _deleteSelected(sortedCreated),
                                   ),
                                   _PlaylistGroup(
                                     playlists: sortedCreated,
@@ -444,29 +420,30 @@ class _LibraryPageState extends State<LibraryPage> {
                                 ],
                               )
                             : (sortedCreated.isEmpty
-                                ? const _EmptyGroup()
-                                : _PlaylistGroup(
-                                    playlists: sortedCreated,
-                                    onOpen: _openPlaylist,
-                                    onLongPress: (i) =>
-                                        _enterMultiSelect('created', i),
-                                  )),
+                                  ? const _EmptyGroup()
+                                  : _PlaylistGroup(
+                                      playlists: sortedCreated,
+                                      onOpen: _openPlaylist,
+                                      onLongPress: (i) =>
+                                          _enterMultiSelect('created', i),
+                                    )),
                       ),
                     ),
                   ),
 
-                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                  const SliverToBoxAdapter(child: SizedBox(height: 10)),
 
                   // 5. 折叠分组 2：我收藏的歌单
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: _CollapsibleSection(
                         title: '我收藏的歌单',
                         count: collected.length,
                         isExpanded: _expandedCollected,
                         onToggle: () => setState(
-                            () => _expandedCollected = !_expandedCollected),
+                          () => _expandedCollected = !_expandedCollected,
+                        ),
                         child: sortedCollected.isEmpty
                             ? const _EmptyGroup()
                             : _PlaylistGroup(
@@ -479,16 +456,17 @@ class _LibraryPageState extends State<LibraryPage> {
 
                   // 6. 折叠分组 3：收藏的专辑（若有或需要展示）
                   if (albums.isNotEmpty) ...[
-                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                    const SliverToBoxAdapter(child: SizedBox(height: 10)),
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: _CollapsibleSection(
                           title: '收藏的专辑',
                           count: albums.length,
                           isExpanded: _expandedAlbums,
                           onToggle: () => setState(
-                              () => _expandedAlbums = !_expandedAlbums),
+                            () => _expandedAlbums = !_expandedAlbums,
+                          ),
                           child: sortedAlbums.isEmpty
                               ? const _EmptyGroup()
                               : _PlaylistGroup(
@@ -500,12 +478,12 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                   ],
 
-                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                  const SliverToBoxAdapter(child: SizedBox(height: 10)),
 
                   // 7. 折叠分组 4：我的云盘（独立放到最下面）
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: _CollapsibleSection(
                         title: '我的云盘',
                         isExpanded: _expandedCloud,
@@ -540,180 +518,155 @@ class _LibraryPageState extends State<LibraryPage> {
 // --- 1. 用户资料头部 (User Profile Header) ---
 
 class _UserProfileHeader extends StatelessWidget {
-  const _UserProfileHeader({required this.auth, this.onOpenVip});
+  const _UserProfileHeader({
+    required this.auth,
+    required this.onCreatePlaylist,
+    this.onOpenSettings,
+    this.onOpenVip,
+  });
 
   final AuthController auth;
+  final VoidCallback onCreatePlaylist;
+  final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenVip;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
     final profile = auth.profile;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      child: Row(
-        children: [
-          SizedBox.square(
-            dimension: 54,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? .35 : .08),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                ),
-                ClipOval(
-                  child: profile?.avatarUrl == null || profile!.avatarUrl!.isEmpty
-                      ? Center(
-                          child: Icon(
-                            Icons.person_rounded,
-                            color: colorScheme.primary,
-                            size: 30,
-                          ),
-                        )
-                      : Image.network(
-                          profile.avatarUrl!,
-                          width: 54,
-                          height: 54,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Center(
-                            child: Icon(
-                              Icons.person_rounded,
-                              color: colorScheme.primary,
-                              size: 30,
-                            ),
-                          ),
-                        ),
-                ),
-                IgnorePointer(
-                  child: DecoratedBox(
+    final vip = auth.vipInfo;
+    final hasVip = vip?.hasActiveVip == true;
+    final avatar = profile?.avatarUrl;
+    final fallback = Icon(
+      Icons.person_outline_rounded,
+      color: scheme.primary,
+      size: 28,
+    );
+    final actions = [
+      IconButton(
+        tooltip: '创建歌单',
+        onPressed: onCreatePlaylist,
+        icon: const Icon(Icons.add_rounded, size: 22),
+      ),
+      if (onOpenSettings != null)
+        IconButton(
+          tooltip: '设置',
+          onPressed: onOpenSettings,
+          icon: const Icon(Icons.tune_rounded, size: 22),
+        ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackActions =
+            constraints.maxWidth < 340 ||
+            MediaQuery.textScalerOf(context).scale(18) > 23;
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest.withValues(alpha: .62),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: .35),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: .24)
-                            : Colors.white.withValues(alpha: .95),
-                        width: 1.8,
-                      ),
+                      color: scheme.primary.withValues(alpha: .08),
                     ),
+                    child: avatar?.isNotEmpty == true
+                        ? Image.network(
+                            avatar!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => fallback,
+                          )
+                        : fallback,
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  profile?.nickname ?? '酷飞云用户',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 20,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          width: 7.5,
-                          height: 7.5,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: auth.isLoggedIn
-                                ? const Color(0xFF4CAF50)
-                                : colorScheme.onSurfaceVariant.withValues(alpha: .45),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
                         Text(
-                          auth.isLoggedIn ? '已登录' : '未登录',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12.5,
-                          ),
+                          profile?.nickname ?? '慧声飞扬用户',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
                         ),
+                        if (auth.isLoggedIn)
+                          TextButton(
+                            onPressed: onOpenVip,
+                            style: TextButton.styleFrom(
+                              foregroundColor: scheme.primary,
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(44, 44),
+                              alignment: Alignment.centerLeft,
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.primary.withValues(alpha: .10),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Wrap(
+                                spacing: 4,
+                                runSpacing: 2,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  const Icon(
+                                    Icons.workspace_premium_outlined,
+                                    size: 14,
+                                  ),
+                                  Text(
+                                    hasVip ? vip!.displayLabel : '每日 VIP 福利',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (hasVip && vip!.primaryEndTime != null)
+                                    Text(
+                                      '${vip.primaryEndTime!.split(' ').first} 到期',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
                       ],
                     ),
-                    if (auth.isLoggedIn)
-                      GestureDetector(
-                        onTap: onOpenVip,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2.5,
-                          ),
-                          decoration: BoxDecoration(
-                            gradient: auth.vipInfo?.hasActiveVip == true
-                                ? const LinearGradient(
-                                    colors: [
-                                      Color(0xFFF7D774),
-                                      Color(0xFFE8A33D),
-                                    ],
-                                  )
-                                : null,
-                            color: auth.vipInfo?.hasActiveVip == true
-                                ? null
-                                : colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.workspace_premium_rounded,
-                                size: 13,
-                                color: auth.vipInfo?.hasActiveVip == true
-                                    ? const Color(0xFF4A2B00)
-                                    : colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                auth.vipInfo?.hasActiveVip == true
-                                    ? '${auth.vipInfo!.displayLabel}${auth.vipInfo!.primaryEndTime != null ? ' · ${auth.vipInfo!.primaryEndTime!.split(' ').first}到期' : ''}'
-                                    : '每日VIP福利',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: auth.vipInfo?.hasActiveVip == true
-                                      ? const Color(0xFF4A2B00)
-                                      : colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
+                  ),
+                  if (!stackActions) ...actions,
+                ],
+              ),
+              if (stackActions)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: actions,
                 ),
-              ],
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -741,176 +694,101 @@ class _LibraryQuickGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Row(
+    final tiles = [
+      _QuickHubTile(
+        icon: Icons.favorite_border_rounded,
+        color: const Color(0xFFE94B68),
+        title: '我喜欢',
+        subtitle: '${auth.likedCount} 首收藏',
+        onTap: onOpenLiked,
+      ),
+      _QuickHubTile(
+        icon: Icons.history_rounded,
+        color: const Color(0xFF7B61FF),
+        title: '最近播放',
+        subtitle: '重温心动旋律',
+        onTap: onOpenRecent,
+      ),
+      _QuickHubTile(
+        icon: Icons.library_music_outlined,
+        color: const Color(0xFF1C9B78),
+        title: '本地音乐',
+        subtitle: '${localMusic.songs.length} 首歌曲',
+        onTap: onOpenLocal,
+      ),
+      _QuickHubTile(
+        icon: Icons.download_outlined,
+        color: const Color(0xFFE08A2E),
+        title: '已下载',
+        subtitle: '${downloads.downloadedSongs.length} 首歌曲',
+        onTap: onOpenDownloads,
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 680 ? 4 : 2;
+        final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
           children: [
-            Expanded(
-              child: _QuickHubTile(
-                icon: Icons.favorite_rounded,
-                title: '收藏',
-                subtitle: '${auth.likedCount} 首',
-                gradientColors: const [Color(0xFFFF85A1), Color(0xFFFF3366)],
-                onTap: onOpenLiked,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _QuickHubTile(
-                icon: Icons.access_time_filled_rounded,
-                title: '最近',
-                subtitle: '播放历史',
-                gradientColors: const [Color(0xFF70B9FE), Color(0xFF2C7BF6)],
-                onTap: onOpenRecent,
-              ),
-            ),
+            for (final tile in tiles) SizedBox(width: width, child: tile),
           ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: AnimatedBuilder(
-                animation: localMusic,
-                builder: (context, _) => _QuickHubTile(
-                  icon: Icons.computer_rounded,
-                  title: '本地',
-                  subtitle: '${localMusic.songs.length} 首',
-                  gradientColors: const [Color(0xFF67E3C8), Color(0xFF00BFA5)],
-                  onTap: onOpenLocal,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: AnimatedBuilder(
-                animation: downloads,
-                builder: (context, _) => _QuickHubTile(
-                  icon: Icons.download_done_rounded,
-                  title: '已下载',
-                  subtitle: '${downloads.downloadedSongs.length} 首',
-                  gradientColors: const [Color(0xFF81D4FA), Color(0xFF0288D1)],
-                  onTap: onOpenDownloads,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
+        );
+      },
     );
   }
 }
 
-class _QuickHubTile extends StatefulWidget {
+class _QuickHubTile extends StatelessWidget {
   const _QuickHubTile({
     required this.icon,
+    required this.color,
     required this.title,
     required this.subtitle,
-    required this.gradientColors,
     required this.onTap,
   });
-
   final IconData icon;
+  final Color color;
   final String title;
   final String subtitle;
-  final List<Color> gradientColors;
   final VoidCallback? onTap;
 
   @override
-  State<_QuickHubTile> createState() => _QuickHubTileState();
-}
-
-class _QuickHubTileState extends State<_QuickHubTile> {
-  bool _isPressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-
-    final primaryColor = widget.gradientColors.last;
-    final cardBgColor = isDark
-        ? Colors.white.withValues(alpha: .06)
-        : Colors.white.withValues(alpha: .85);
-    final cardBorderColor = isDark
-        ? Colors.white.withValues(alpha: .12)
-        : Colors.white.withValues(alpha: .92);
-
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _isPressed = true),
-      onTapUp: (_) => setState(() => _isPressed = false),
-      onTapCancel: () => setState(() => _isPressed = false),
-      onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: _isPressed ? 0.95 : 1.0,
-        duration: const Duration(milliseconds: 140),
-        curve: Curves.easeOutCubic,
-        child: Container(
-          height: 68,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: cardBgColor,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: cardBorderColor, width: 1.1),
-            boxShadow: [
-              BoxShadow(
-                color: isDark
-                    ? Colors.black.withValues(alpha: .20)
-                    : const Color(0x0C000000),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           child: Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: widget.gradientColors,
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: primaryColor.withValues(alpha: isDark ? .40 : .30),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Icon(widget.icon, color: Colors.white, size: 22),
-              ),
-              const SizedBox(width: 12),
+              Icon(icon, color: color, size: 24),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      widget.title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 15,
-                        letterSpacing: -0.2,
+                      title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurface,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
-                      widget.subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 1.4,
+                        color: scheme.onSurfaceVariant,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
@@ -969,11 +847,13 @@ class _CollapsibleSection extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
-                Text(
-                  title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
+                Flexible(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 17,
+                    ),
                   ),
                 ),
                 if (count != null) ...[
@@ -1022,6 +902,8 @@ class _CloudDriveSectionItem extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     return LiquidGlassCard(
+      backgroundColor: colorScheme.surface,
+      borderColor: colorScheme.outlineVariant.withValues(alpha: .45),
       borderRadius: AppRadius.lg,
       padding: EdgeInsets.zero,
       enableTouchFlex: false,
@@ -1044,13 +926,19 @@ class _CloudDriveSectionItem extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF3378FF).withValues(alpha: isDark ? .40 : .30),
+                      color: const Color(
+                        0xFF3378FF,
+                      ).withValues(alpha: isDark ? .40 : .30),
                       blurRadius: 8,
                       offset: const Offset(0, 3),
                     ),
                   ],
                 ),
-                child: const Icon(Icons.cloud_rounded, color: Colors.white, size: 22),
+                child: const Icon(
+                  Icons.cloud_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -1114,17 +1002,13 @@ class _SortOptionTile extends StatelessWidget {
               child: Text(
                 label,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: selected ? colorScheme.primary : null,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    ),
+                  color: selected ? colorScheme.primary : null,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
               ),
             ),
             if (selected)
-              Icon(
-                Icons.check_rounded,
-                size: 20,
-                color: colorScheme.primary,
-              ),
+              Icon(Icons.check_rounded, size: 20, color: colorScheme.primary),
           ],
         ),
       ),
@@ -1160,18 +1044,16 @@ class _MultiSelectBar extends StatelessWidget {
           Expanded(
             child: Text(
               '已选中 $selectedCount 项',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
           FilledButton.tonalIcon(
             onPressed: selectedCount > 0 ? onDelete : null,
             icon: const Icon(Icons.delete_outline_rounded, size: 18),
             label: const Text('删除'),
-            style: FilledButton.styleFrom(
-              foregroundColor: colorScheme.error,
-            ),
+            style: FilledButton.styleFrom(foregroundColor: colorScheme.error),
           ),
         ],
       ),
@@ -1251,6 +1133,8 @@ class _PlaylistGroup extends StatelessWidget {
         itemCount: playlists.length,
         itemBuilder: (context, i) {
           return LiquidGlassCard(
+            backgroundColor: colorScheme.surface,
+            borderColor: colorScheme.outlineVariant.withValues(alpha: .45),
             borderRadius: AppRadius.lg,
             padding: EdgeInsets.zero,
             child: _PlaylistRow(
@@ -1268,6 +1152,8 @@ class _PlaylistGroup extends StatelessWidget {
     }
 
     return LiquidGlassCard(
+      backgroundColor: colorScheme.surface,
+      borderColor: colorScheme.outlineVariant.withValues(alpha: .45),
       borderRadius: AppRadius.lg,
       padding: EdgeInsets.zero,
       enableTouchFlex: false,
@@ -1355,8 +1241,8 @@ class _PlaylistRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -1366,8 +1252,8 @@ class _PlaylistRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -1431,9 +1317,9 @@ class _CreatePlaylistSheetState extends State<_CreatePlaylistSheet> {
         children: [
           Text(
             '创建歌单',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -1457,10 +1343,7 @@ class _CreatePlaylistSheetState extends State<_CreatePlaylistSheet> {
                 child: const Text('取消'),
               ),
               const SizedBox(width: 8),
-              FilledButton(
-                onPressed: () => _submit(),
-                child: const Text('创建'),
-              ),
+              FilledButton(onPressed: () => _submit(), child: const Text('创建')),
             ],
           ),
         ],

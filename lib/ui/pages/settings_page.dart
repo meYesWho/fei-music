@@ -16,9 +16,10 @@ import '../widgets/toast.dart';
 import 'about_page.dart';
 import 'audio_interruption_settings_page.dart';
 import 'desktop_lyrics_settings_page.dart';
-import 'appearance_settings_page.dart';
 import 'playback_settings_page.dart';
+import 'playback_panel_settings_page.dart';
 import 'account_settings_page.dart';
+import 'personalization_settings_page.dart';
 import '../widgets/settings_widgets.dart';
 import '../adaptive_layout.dart';
 
@@ -72,7 +73,7 @@ class SettingsPage extends StatelessWidget {
                           icon: Icons.manage_accounts_rounded,
                           iconColor: colorScheme.primary,
                           title: '我的信息',
-                          subtitle: '个人信息、VIP 与听歌时长',
+                          subtitle: '同步个人信息、自动签到与听歌时长',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) => AccountSettingsPage(
@@ -86,30 +87,94 @@ class SettingsPage extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 24),
+                    // Appearance settings
+                    const SettingsSectionHeader(title: '界面'),
+                    const SizedBox(height: 8),
+                    SettingsCard(
+                      children: [
+                        SettingsTile(
+                          icon: Icons.palette_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '个性化',
+                          subtitle: '外观模式、配色、背景与界面缩放',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => PersonalizationSettingsPage(
+                                themeController: theme,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    const SettingsSectionHeader(title: '布局'),
+                    const SizedBox(height: 8),
+                    SettingsCard(
+                      children: [
+                        SettingsSwitchTile(
+                          icon: Icons.screen_rotation_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '横屏模式',
+                          subtitle: '允许手机横屏时自动旋转（平板默认开启）',
+                          value: theme.landscapeEnabled,
+                          onChanged: (value) {
+                            theme.setLandscapeEnabled(
+                              value,
+                              AdaptiveLayout.isTablet(context),
+                            );
+                          },
+                        ),
+                        const SettingsDivider(),
+                        SettingsSwitchTile(
+                          icon: Icons.directions_car_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '车机模式',
+                          subtitle: '横屏时显示歌词播放面板并放大文字',
+                          value: theme.carModeEnabled,
+                          onChanged: (value) => theme.setCarModeEnabled(value),
+                        ),
+                        const SettingsDivider(),
+                        SettingsTile(
+                          icon: Icons.view_sidebar_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '播放面板',
+                          subtitle:
+                              '${theme.carPanelOnRight ? '右侧' : '左侧'}显示 · 宽度 ${(theme.carPanelWidthFraction * 100).round()}%',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  PlaybackPanelSettingsPage(theme: theme),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
                     // Playback section
                     SettingsSectionHeader(title: '播放'),
                     const SizedBox(height: 8),
                     SettingsCard(
                       children: [
                         SettingsTile(
-                          icon: Icons.high_quality_rounded,
-                          iconColor: colorScheme.primary,
-                          title: '默认音质',
-                          subtitle: player.audioQuality.label,
-                          onTap: () => _selectDefaultAudioQuality(context),
-                        ),
-                        SettingsDivider(),
-                        SettingsTile(
                           icon: Icons.play_circle_outline_rounded,
                           iconColor: colorScheme.primary,
                           title: '播放页',
-                          subtitle: '智能音质、自动播放、屏幕常亮与歌词显示',
+                          subtitle: '音量均衡、智能音质、自动播放与歌词显示',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) =>
                                   PlaybackSettingsPage(player: player),
                             ),
                           ),
+                        ),
+                        SettingsDivider(),
+                        SettingsTile(
+                          icon: Icons.high_quality_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '默认音质',
+                          subtitle: player.audioQuality.label,
+                          onTap: () => _selectDefaultAudioQuality(context),
                         ),
                         if (player.isBluetoothLyricsSupported) ...[
                           SettingsDivider(),
@@ -122,15 +187,6 @@ class SettingsPage extends StatelessWidget {
                             onChanged: player.setBluetoothLyricsEnabled,
                           ),
                         ],
-                        SettingsDivider(),
-                        SettingsSwitchTile(
-                          icon: Icons.volume_up_rounded,
-                          iconColor: colorScheme.primary,
-                          title: '音量均衡',
-                          subtitle: '降低各首歌曲音量差异，自动控制音量',
-                          value: player.volumeNormalizationEnabled,
-                          onChanged: player.setVolumeNormalizationEnabled,
-                        ),
                         SettingsDivider(),
                         SettingsTile(
                           icon: Icons.graphic_eq_rounded,
@@ -203,26 +259,6 @@ class SettingsPage extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 24),
-                    // Appearance settings
-                    const SettingsSectionHeader(title: '界面'),
-                    const SizedBox(height: 8),
-                    SettingsCard(
-                      children: [
-                        SettingsTile(
-                          icon: Icons.palette_rounded,
-                          iconColor: colorScheme.primary,
-                          title: '个性化',
-                          subtitle: '皮肤、字体、玻璃动效与面板布局',
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  AppearanceSettingsPage(theme: theme),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
                     // App section
                     SettingsSectionHeader(title: '应用'),
                     const SizedBox(height: 8),
@@ -280,10 +316,7 @@ class SettingsPage extends StatelessWidget {
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (sheetContext) {
-        return _CacheManagementSheet(
-          cache: cache,
-          downloads: downloads,
-        );
+        return _CacheManagementSheet(cache: cache, downloads: downloads);
       },
     );
   }
@@ -428,9 +461,9 @@ class _CacheManagementSheetState extends State<_CacheManagementSheet> {
           children: [
             Text(
               '缓存管理',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w900,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
             ),
             const SizedBox(height: 16),
             _CacheItem(
@@ -472,7 +505,8 @@ class _CacheManagementSheetState extends State<_CacheManagementSheet> {
               icon: Icons.cached_rounded,
               title: '播放缓存',
               size: _formatSize(_playCacheSize),
-              onClear: widget.downloads != null &&
+              onClear:
+                  widget.downloads != null &&
                       _playCacheSize != null &&
                       _playCacheSize! > 0
                   ? () async {
@@ -503,7 +537,11 @@ class _CacheManagementSheetState extends State<_CacheManagementSheet> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.rule_rounded, size: 22, color: Theme.of(context).colorScheme.primary),
+                  Icon(
+                    Icons.rule_rounded,
+                    size: 22,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -511,15 +549,17 @@ class _CacheManagementSheetState extends State<_CacheManagementSheet> {
                       children: [
                         Text(
                           '播放缓存上限',
-                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(fontWeight: FontWeight.w600),
                         ),
                         Text(
                           _formatLimit(widget.downloads?.playCacheLimit),
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
                         ),
                       ],
                     ),
@@ -573,9 +613,9 @@ class _CacheItem extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 Text(
                   size,
@@ -589,10 +629,7 @@ class _CacheItem extends StatelessWidget {
           if (onClear != null)
             TextButton(
               onPressed: onClear,
-              child: Text(
-                '清理',
-                style: TextStyle(color: colorScheme.error),
-              ),
+              child: Text('清理', style: TextStyle(color: colorScheme.error)),
             ),
         ],
       ),

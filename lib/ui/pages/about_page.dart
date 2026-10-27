@@ -4,6 +4,8 @@ import '../design_tokens.dart';
 
 import '../../config/app_config.dart';
 import '../../services/music_api.dart';
+import '../../services/app_update_service.dart';
+import '../widgets/app_update_widgets.dart';
 import '../adaptive_layout.dart';
 
 class AboutPage extends StatelessWidget {
@@ -70,6 +72,18 @@ class AboutPage extends StatelessWidget {
                   ),
                 ),
               ),
+              if (AppConfig.updatesEnabled &&
+                  AppUpdateService.isSupportedPlatform)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 12, 22, 0),
+                    child: OutlinedButton.icon(
+                      onPressed: () => checkAppUpdateManually(context: context),
+                      icon: const Icon(Icons.system_update_alt_rounded),
+                      label: const Text('检查更新'),
+                    ),
+                  ),
+                ),
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
@@ -87,16 +101,16 @@ class AboutPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'v9.0.2 · 车机与平板体验优化',
+                          'v9.0.3 · 慧声飞扬全新界面',
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          '• 优化车机、横屏和平板播放页布局，改善封面、歌词与操作区显示。\n'
-                          '• 优化播放队列、歌词安全间距和车机面板交互。\n'
-                          '• 支持调整播放面板左右位置与宽度，整理个性化和播放页设置。\n'
-                          '• 优化循环模式、评论按钮与进度条的排布。',
+                          '• 应用更名为慧声飞扬，更新全平台应用图标。\n'
+                          '• 优化登录、首页和我的页面，搜索与常用功能更清晰。\n'
+                          '• 整理个性化、我的信息和播放设置，新增 80%–130% 整体界面缩放。\n'
+                          '• 优化播放页与车机面板，改善检查更新超时处理及备用更新源。',
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(
                                 color: colorScheme.onSurfaceVariant,

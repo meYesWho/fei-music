@@ -1,11 +1,11 @@
 {
-    "name": "酷飞云",
-    "short_name": "酷飞云",
+    "name": "慧声飞扬",
+    "short_name": "慧声飞扬",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "酷飞云 Flutter music player.",
+    "description": "慧声飞扬 Flutter music player.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -125,7 +125,7 @@ class UserProfile {
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
-      nickname: asString(json['nickname']) ?? '酷飞云用户',
+      nickname: asString(json['nickname']) ?? '慧声飞扬用户',
       avatarUrl: normalizeImageUrl(asString(json['pic'])),
     );
   }
@@ -135,7 +135,7 @@ class UserProfile {
 
   factory UserProfile.fromCache(Map<String, dynamic> json) {
     return UserProfile(
-      nickname: asString(json['nickname']) ?? '酷飞云用户',
+      nickname: asString(json['nickname']) ?? '慧声飞扬用户',
       avatarUrl: asString(json['avatarUrl']),
     );
   }
