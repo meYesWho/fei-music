@@ -34,9 +34,9 @@ def create_manifest(
     code = int(build)
     if code <= 0 or str(code) != str(app_version_code):
         raise ValueError("pubspec build number and AppConfig.appVersionCode differ")
-    display = f"{major}.{minor}" + (patch if patch != "0" else "")
+    display = f"{major}.{minor}.{patch}"
     tag = release["tag_name"]
-    if tag not in (f"v{major}.{minor}.{patch}", f"v{display}"):
+    if tag != f"v{display}":
         raise ValueError("release tag does not match the built application version")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
         raise ValueError("invalid releases repository")

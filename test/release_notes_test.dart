@@ -25,16 +25,13 @@ void main() {
     },
   );
 
-  test(
-    'display version follows Android formatting without digit collisions',
-    () {
-      ReleaseNotes note(String version) =>
-          ReleaseNotes(version: version, date: '', groups: []);
-      expect(note('9.0.6').displayVersion, '9.06');
-      expect(note('3.2.0').displayVersion, '3.2');
-      expect(note('10.1.2').displayVersion, '10.12');
-      expect(note('9.1.1').matchesVersion('9.11.0'), isFalse);
-      expect(note('9.0.6').matchesVersion('9.06'), isTrue);
-    },
-  );
+  test('display version keeps the standard three-part format', () {
+    ReleaseNotes note(String version) =>
+        ReleaseNotes(version: version, date: '', groups: []);
+    expect(note('9.0.6').displayVersion, '9.0.6');
+    expect(note('3.2.0').displayVersion, '3.2.0');
+    expect(note('10.1.2').displayVersion, '10.1.2');
+    expect(note('9.1.1').matchesVersion('9.11.0'), isFalse);
+    expect(note('9.0.6').matchesVersion('9.0.6'), isTrue);
+  });
 }

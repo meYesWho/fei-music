@@ -10,11 +10,7 @@ class ReleaseNotes {
   final String date;
   final List<ReleaseNotesGroup> groups;
 
-  String get displayVersion {
-    final parts = version.split('.');
-    if (parts.length != 3) return version;
-    return '${parts[0]}.${parts[1]}${parts[2] == '0' ? '' : parts[2]}';
-  }
+  String get displayVersion => version;
 
   bool matchesVersion(String current) =>
       version == current || displayVersion == current;

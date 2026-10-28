@@ -29,7 +29,7 @@ void main() {
         ),
       );
 
-      expect(tester.getSize(find.byType(HomeTopTabs)), const Size(224, 56));
+      expect(tester.getSize(find.byType(HomeTopTabs)), const Size(208, 48));
       for (final label in ['推荐', '电台']) {
         final target = find.ancestor(
           of: find.text(label),
@@ -68,10 +68,10 @@ void main() {
           ),
         );
 
-        expect(tester.getSize(find.byType(HomeTopTabs)).width, 224);
+        expect(tester.getSize(find.byType(HomeTopTabs)).width, 208);
         expect(
           tester.getSize(find.byType(HomeTopTabs)).height,
-          greaterThan(56),
+          greaterThan(48),
         );
         expect(find.bySemanticsLabel('推荐'), findsOneWidget);
         expect(tester.takeException(), isNull);

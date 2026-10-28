@@ -412,6 +412,26 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '与酷狗同步，请先注册酷狗账号，再使用酷狗账号登录。',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1.45,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '本项目仅供学习交流使用，请勿用于商业用途。',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1.45,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ],
               ),
             );

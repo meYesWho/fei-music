@@ -26,40 +26,170 @@ import 'ui/pages/login_page.dart';
 import 'ui/widgets/toast.dart';
 import 'ui/widgets/interface_scale.dart';
 import 'ui/widgets/app_update_widgets.dart';
+import 'ui/widgets/startup_loading_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await AppConfig.loadCustomBaseUrl();
-
-  final client = ApiClient();
-  final api = MusicApi(client);
-  final audioHandler = await AudioService.init(
-    builder: MusicAudioHandler.new,
-    config: const AudioServiceConfig(
-      androidNotificationChannelId: 'kgka_music_hl.playback',
-      androidNotificationChannelName: '慧声飞扬 播放控制',
-      androidStopForegroundOnPause: false,
-    ),
-  );
-
-  final themeController = ThemeController();
-  // 先检测车机，再加载设置：首次安装时据检测结果决定车机模式默认值。
-  await themeController.detectAutomotive(const DeviceInfoService());
-  await themeController.load();
-
-  runApp(
-    KaMusicApp(
-      client: client,
-      api: api,
-      audioHandler: audioHandler,
-      themeController: themeController,
-    ),
-  );
+  runApp(const _StartupApp());
 }
 
-class KaMusicApp extends StatefulWidget {
-  const KaMusicApp({
-    super.key,
+bool shouldRecheckRequiredUpdateOnResume({
+  required bool updateRequired,
+  required bool checkInProgress,
+  required DateTime? lastCheck,
+  required DateTime now,
+  Duration cooldown = const Duration(seconds: 30),
+}) {
+  if (!updateRequired || checkInProgress) return false;
+  return lastCheck == null || now.difference(lastCheck) >= cooldown;
+}
+
+Future<AppVersionInfo?> checkStartupUpdateFailOpen(
+  AppUpdateService updateService, {
+  Duration timeout = const Duration(seconds: 4),
+}) async {
+  try {
+    return await updateService.checkForUpdate().timeout(timeout);
+  } catch (error) {
+    // A slow or unavailable update source must not hold startup indefinitely.
+    debugPrint('Startup update check failed: $error');
+    return null;
+  }
+}
+
+class _StartupApp extends StatefulWidget {
+  const _StartupApp();
+
+  @override
+  State<_StartupApp> createState() => _StartupAppState();
+}
+
+class _StartupAppState extends State<_StartupApp> {
+  late final AppUpdateService _updateService;
+  late final Future<AppVersionInfo?> _startupUpdateCheck;
+  Future<void>? _customBaseUrlLoad;
+  Future<MusicAudioHandler>? _audioHandlerLoad;
+  Future<ThemeController>? _themeLoad;
+  _StartupDependencies? _dependencies;
+  Object? _startupError;
+
+  @override
+  void initState() {
+    super.initState();
+    _updateService = AppUpdateService();
+    _startupUpdateCheck = _checkUpdatesFailOpen();
+    unawaited(_initializeStartup());
+  }
+
+  Future<AppVersionInfo?> _checkUpdatesFailOpen() async {
+    return checkStartupUpdateFailOpen(_updateService);
+  }
+
+  Future<void> _initializeStartup() async {
+    try {
+      final dependencies = await _loadStartupDependencies();
+      if (!mounted) return;
+      setState(() {
+        _dependencies = dependencies;
+        _startupError = null;
+      });
+    } catch (error, stackTrace) {
+      debugPrint('Startup initialization failed: $error\n$stackTrace');
+      if (!mounted) return;
+      setState(() => _startupError = error);
+    }
+  }
+
+  Future<_StartupDependencies> _loadStartupDependencies() async {
+    final initialized = await Future.wait<Object?>([
+      _loadCustomBaseUrl(),
+      _loadAudioHandler(),
+      _loadThemeController(),
+    ]);
+
+    final client = ApiClient();
+    return _StartupDependencies(
+      client: client,
+      api: MusicApi(client),
+      audioHandler: initialized[1] as MusicAudioHandler,
+      themeController: initialized[2] as ThemeController,
+    );
+  }
+
+  Future<void> _loadCustomBaseUrl() {
+    return _customBaseUrlLoad ??= AppConfig.loadCustomBaseUrl().catchError((
+      Object error,
+    ) {
+      _customBaseUrlLoad = null;
+      throw error;
+    });
+  }
+
+  Future<MusicAudioHandler> _loadAudioHandler() {
+    return _audioHandlerLoad ??=
+        AudioService.init(
+          builder: MusicAudioHandler.new,
+          config: const AudioServiceConfig(
+            androidNotificationChannelId: 'kgka_music_hl.playback',
+            androidNotificationChannelName: '慧声飞扬 播放控制',
+            androidStopForegroundOnPause: false,
+          ),
+        ).catchError((Object error) {
+          _audioHandlerLoad = null;
+          throw error;
+        });
+  }
+
+  Future<ThemeController> _loadThemeController() {
+    return _themeLoad ??= _initializeTheme(ThemeController()).catchError((
+      Object error,
+    ) {
+      _themeLoad = null;
+      throw error;
+    });
+  }
+
+  Future<ThemeController> _initializeTheme(
+    ThemeController themeController,
+  ) async {
+    // Detect first so a new install can use the automotive default.
+    await themeController.detectAutomotive(const DeviceInfoService());
+    await themeController.load();
+    return themeController;
+  }
+
+  void _retryStartup() {
+    setState(() => _startupError = null);
+    unawaited(_initializeStartup());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dependencies = _dependencies;
+    if (dependencies != null) {
+      return KaMusicApp(
+        client: dependencies.client,
+        api: dependencies.api,
+        audioHandler: dependencies.audioHandler,
+        themeController: dependencies.themeController,
+        updateService: _updateService,
+        startupUpdateCheck: _startupUpdateCheck,
+      );
+    }
+
+    return MaterialApp(
+      title: AppConfig.appName,
+      debugShowCheckedModeBanner: false,
+      home: StartupLoadingScreen(
+        errorMessage: _startupError == null ? null : '启动初始化失败，请重试',
+        onRetry: _startupError == null ? null : _retryStartup,
+      ),
+    );
+  }
+}
+
+class _StartupDependencies {
+  const _StartupDependencies({
     required this.client,
     required this.api,
     required this.audioHandler,
@@ -70,6 +200,25 @@ class KaMusicApp extends StatefulWidget {
   final MusicApi api;
   final MusicAudioHandler audioHandler;
   final ThemeController themeController;
+}
+
+class KaMusicApp extends StatefulWidget {
+  const KaMusicApp({
+    super.key,
+    required this.client,
+    required this.api,
+    required this.audioHandler,
+    required this.themeController,
+    this.updateService,
+    this.startupUpdateCheck,
+  });
+
+  final ApiClient client;
+  final MusicApi api;
+  final MusicAudioHandler audioHandler;
+  final ThemeController themeController;
+  final AppUpdateService? updateService;
+  final Future<AppVersionInfo?>? startupUpdateCheck;
 
   @override
   State<KaMusicApp> createState() => _KaMusicAppState();
@@ -86,6 +235,7 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
   late ThemeController _theme;
   late LocalMusicController _localMusic;
   late final AppUpdateService _updateService;
+  DateTime? _lastUpdateCheckAt;
   AppVersionInfo? _requiredUpdate;
   String? _forceUpdateError;
   bool _checkingStartupUpdate = true;
@@ -97,14 +247,16 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _theme = widget.themeController;
-    _updateService = AppUpdateService();
+    _updateService = widget.updateService ?? AppUpdateService();
     unawaited(_checkStartupUpdate());
   }
 
   Future<void> _checkStartupUpdate() async {
+    _lastUpdateCheckAt = DateTime.now();
     AppVersionInfo? version;
     try {
-      version = await _updateService.checkForUpdate();
+      version =
+          await (widget.startupUpdateCheck ?? _updateService.checkForUpdate());
     } catch (error) {
       // An unavailable update source must not lock the user out of the app.
       debugPrint('Startup update check failed: $error');
@@ -123,6 +275,7 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
 
   Future<void> _recheckRequiredUpdate() async {
     if (_checkingRequiredUpdate) return;
+    _lastUpdateCheckAt = DateTime.now();
     setState(() {
       _checkingRequiredUpdate = true;
       _forceUpdateError = null;
@@ -232,7 +385,13 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    if (state == AppLifecycleState.resumed && _requiredUpdate != null) {
+    if (state == AppLifecycleState.resumed &&
+        shouldRecheckRequiredUpdateOnResume(
+          updateRequired: _requiredUpdate != null,
+          checkInProgress: _checkingRequiredUpdate,
+          lastCheck: _lastUpdateCheckAt,
+          now: DateTime.now(),
+        )) {
       unawaited(_recheckRequiredUpdate());
     }
     if (!_applicationInitialized || !_player.desktopLyricsEnabled) return;
@@ -287,9 +446,7 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
             animation: _theme,
             builder: (context, _) {
               if (_checkingStartupUpdate) {
-                return const Scaffold(
-                  body: Center(child: CircularProgressIndicator()),
-                );
+                return const StartupLoadingScreen();
               }
               final requiredUpdate = _requiredUpdate;
               if (requiredUpdate != null) {

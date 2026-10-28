@@ -16,13 +16,13 @@ class HomeTopTabs extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth.clamp(0.0, 224.0).toDouble();
+        final width = constraints.maxWidth.clamp(0.0, 208.0).toDouble();
         final scaledFontSize = MediaQuery.textScalerOf(context).scale(16);
         final stackLabel = (width - 16) / 2 < scaledFontSize * 2 + 38;
         final contentHeight = stackLabel
             ? 20 + 4 + scaledFontSize * 1.25 + 8
             : scaledFontSize * 1.25 + 16;
-        final height = contentHeight.clamp(52.0, double.infinity).toDouble();
+        final height = contentHeight.clamp(48.0, double.infinity).toDouble();
 
         return SizedBox(
           width: width,
@@ -42,7 +42,7 @@ class HomeTopTabs extends StatelessWidget {
               ],
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
               child: SizedBox(
                 height: height,
                 child: Row(

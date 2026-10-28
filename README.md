@@ -13,8 +13,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Flutter-3.11+-02569B?logo=flutter&logoColor=white" alt="Flutter" />
   <img src="https://img.shields.io/badge/Dart-3.11+-0175C2?logo=dart&logoColor=white" alt="Dart" />
-  <img src="https://img.shields.io/badge/Version-9.0.8-4CAF50" alt="Version" />
-  <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License" />
+  <img src="https://img.shields.io/badge/Version-9.0.9-4CAF50" alt="Version" />
 </p>
 
 <p align="center">
@@ -303,11 +302,12 @@ lib/
 
 | 应用显示 / 发布标签 | pubspec.yaml 版本 | AppConfig.appVersionCode |
 | --- | --- | --- |
-| 9.0 / v9.0 | 9.0.0+900 | 900 |
-| 9.01 / v9.01 | 9.0.1+901 | 901 |
-| 9.02 / v9.0.2 | 9.0.2+902 | 902 |
+| 9.0.0 / v9.0.0 | 9.0.0+900 | 900 |
+| 9.0.1 / v9.0.1 | 9.0.1+901 | 901 |
+| 9.0.2 / v9.0.2 | 9.0.2+902 | 902 |
+| 9.0.9 / v9.0.9 | 9.0.9+909 | 909 |
 
-发布前同步修改 `pubspec.yaml`、`lib/config/app_config.dart` 的 `appVersion` 和 `appVersionCode`。Android 系统版本名称会由构建版本转换为 9.0、9.01、9.02。
+发布前同步修改 `pubspec.yaml`、`lib/config/app_config.dart` 的 `appVersion` 和 `appVersionCode`。版本号统一使用 `major.minor.patch` 格式，Android 系统版本名称与应用内显示保持一致。
 
 Android release 构建必须使用固定的长期发布私钥。在仓库 **Settings → Secrets and variables → Actions** 配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 四个 Secrets；本地构建则通过已忽略的 `android/key.properties` 配置 `storeFile`（相对于 `android/`）、`storePassword`、`keyAlias`、`keyPassword`。缺少配置或证书与 `android/release-certificate.sha256` 不一致时，release 构建直接失败，CI 在上传前再次验证 APK 的真实签名；普通 debug 构建不受影响。密钥需单独备份，本机与 CI 必须使用同一文件，不依赖 Actions 缓存保存私钥。签名文件与密码不提交源码。
 

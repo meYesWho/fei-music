@@ -107,7 +107,7 @@ def main():
     if not public:
         public = api("releases", "POST", {
             "tag_name": tag, "target_commitish": repo["default_branch"],
-            "name": source.get("name") or f"酷飞云 {tag}",
+            "name": source.get("name") or f"慧声飞扬 {tag}",
             "body": source.get("body") or "", "draft": True,
             "prerelease": source.get("prerelease", False),
         })
@@ -120,7 +120,7 @@ def main():
         subprocess.run([*command, str(manifest_path)], check=True)
     make_latest = manifest is not None and manifest["versionCode"] >= latest_code
     api(f"releases/{public['id']}", "PATCH", {
-        "draft": False, "name": source.get("name") or f"酷飞云 {tag}",
+        "draft": False, "name": source.get("name") or f"慧声飞扬 {tag}",
         "body": source.get("body") or "", "prerelease": source.get("prerelease", False),
         "make_latest": "true" if make_latest else "false",
     })

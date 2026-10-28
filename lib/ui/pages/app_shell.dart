@@ -927,13 +927,13 @@ class _CenterPlayerDiscState extends State<_CenterPlayerDisc>
         return RepaintBoundary(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: widget.onOpenPlayer,
-            onLongPress: () {
-              if (hasSong) {
-                HapticFeedback.lightImpact();
-                widget.player.togglePlay();
-              }
-            },
+            onTap: hasSong ? widget.onOpenPlayer : null,
+            onLongPress: hasSong
+                ? () {
+                    HapticFeedback.lightImpact();
+                    widget.player.togglePlay();
+                  }
+                : null,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: SizedBox.square(

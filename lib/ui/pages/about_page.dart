@@ -58,6 +58,14 @@ class AboutPage extends StatelessWidget {
                         color: colorScheme.onSurfaceVariant,
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '本项目仅供学习交流使用，请勿用于商业用途。',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -68,10 +76,11 @@ class AboutPage extends StatelessWidget {
                     children: [
                       const _InfoRow(label: '应用名称', value: AppConfig.appName),
                       const _InfoRow(
-                        label: '当前版本',
+                        label: '版本号',
                         value: AppConfig.appVersion,
                       ),
                       const _InfoRow(label: '作者', value: '小飞、神仙小慧、越吃越多'),
+                      const _InfoRow(label: '联系我们', value: '微信 asd626062'),
                     ],
                   ),
                 ),

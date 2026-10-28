@@ -81,14 +81,7 @@ android {
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
-        // 展示版本：9.0.0 -> 9.0，9.0.1 -> 9.01，9.0.2 -> 9.02。
-        val versionParts = flutter.versionName.split(".")
-        versionName = if (versionParts.size == 3) {
-            "${versionParts[0]}.${versionParts[1]}" +
-                if (versionParts[2] == "0") "" else versionParts[2]
-        } else {
-            flutter.versionName
-        }
+        versionName = flutter.versionName
         ndk {
             abiFilters.clear()
             abiFilters.add("arm64-v8a")
