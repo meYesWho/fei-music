@@ -25,7 +25,8 @@ def main():
     if result.returncode:
         raise SystemExit("APK signature verification failed; refusing publication")
     certificates = re.findall(
-        r"^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$",
+        r"^(?:Signer #\d+ certificate|V\d+ Signer: certificate) "
+        r"SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$",
         result.stdout, re.MULTILINE,
     )
     if [value.lower() for value in certificates] != [expected]:
