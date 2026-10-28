@@ -4,9 +4,9 @@ class AppConfig {
   const AppConfig._();
 
   static const appName = '慧声飞扬';
-  // 沿用 Android 展示版本格式：9.0.6 对应 9.06，构建号 906。
-  static const appVersion = '9.06';
-  static const appVersionCode = '906';
+  // 沿用 Android 展示版本格式：9.0.7 对应 9.07，构建号 907。
+  static const appVersion = '9.07';
+  static const appVersionCode = '907';
   static const updatesEnabled = true;
   static const releasesRepository = 'meYesWho/fei-music-releases';
   static const updateManifestUrl =

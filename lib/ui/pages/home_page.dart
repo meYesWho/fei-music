@@ -936,68 +936,144 @@ class _TopTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final tabs = [
-      '推荐',
-      '电台',
+    final tabs = <(String, IconData)>[
+      ('推荐', Icons.auto_awesome_rounded),
+      ('电台', Icons.radio_rounded),
     ];
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: SizedBox(
-          width: 216,
-          height: 48,
-          child: Row(
-            children: [
-              for (final tab in tabs.indexed)
-                Expanded(
-                  child: Semantics(
-                    selected: index == tab.$1,
-                    button: true,
-                    child: Padding(
-                      padding: const EdgeInsets.all(2),
-                      child: Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(12),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => onChanged(tab.$1),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            decoration: BoxDecoration(
-                              color: index == tab.$1
-                                  ? scheme.primary
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  tab.$2,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: index == tab.$1
-                                        ? scheme.onPrimary
-                                        : scheme.onSurfaceVariant,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth.clamp(0.0, 280.0).toDouble();
+        final scaledFontSize = MediaQuery.textScalerOf(context).scale(18);
+        final stackLabel = (width - 16) / 2 < scaledFontSize * 2 + 44;
+        final height =
+            (stackLabel
+                    ? 24 + 6 + scaledFontSize * 1.3 + 16
+                    : scaledFontSize * 1.3 + 24)
+                .clamp(68.0, double.infinity)
+                .toDouble();
+        return SizedBox(
+          width: width,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: .42),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: scheme.shadow.withValues(alpha: .07),
+                  blurRadius: 16,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: SizedBox(
+                height: height,
+                child: Row(
+                  children: [
+                    for (final tab in tabs.indexed)
+                      Expanded(
+                        child: Semantics(
+                          selected: index == tab.$1,
+                          button: true,
+                          child: Padding(
+                            padding: const EdgeInsets.all(2),
+                            child: Material(
+                              color: Colors.transparent,
+                              borderRadius: BorderRadius.circular(18),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(18),
+                                onTap: () => onChanged(tab.$1),
+                                child: AnimatedContainer(
+                                  height: double.infinity,
+                                  duration:
+                                      MediaQuery.disableAnimationsOf(context)
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 180),
+                                  curve: Curves.easeOutCubic,
+                                  decoration: BoxDecoration(
+                                    gradient: index == tab.$1
+                                        ? LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            colors: [
+                                              Color.lerp(
+                                                scheme.primary,
+                                                scheme.surface,
+                                                .08,
+                                              )!,
+                                              scheme.primary,
+                                            ],
+                                          )
+                                        : null,
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color: index == tab.$1
+                                          ? scheme.onPrimary.withValues(
+                                              alpha: .18,
+                                            )
+                                          : Colors.transparent,
+                                    ),
+                                    boxShadow: index == tab.$1
+                                        ? [
+                                            BoxShadow(
+                                              color: scheme.primary.withValues(
+                                                alpha: .24,
+                                              ),
+                                              blurRadius: 10,
+                                              offset: const Offset(0, 4),
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                  child: Flex(
+                                    direction: stackLabel
+                                        ? Axis.vertical
+                                        : Axis.horizontal,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      ExcludeSemantics(
+                                        child: Icon(
+                                          tab.$2.$2,
+                                          size: 24,
+                                          color: index == tab.$1
+                                              ? scheme.onPrimary
+                                              : scheme.primary,
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width: stackLabel ? 0 : 10,
+                                        height: stackLabel ? 6 : 0,
+                                      ),
+                                      Text(
+                                        tab.$2.$1,
+                                        style: TextStyle(
+                                          fontSize: 18,
+                                          height: 1.3,
+                                          fontWeight: FontWeight.w800,
+                                          color: index == tab.$1
+                                              ? scheme.onPrimary
+                                              : scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
-            ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

@@ -13,7 +13,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Flutter-3.11+-02569B?logo=flutter&logoColor=white" alt="Flutter" />
   <img src="https://img.shields.io/badge/Dart-3.11+-0175C2?logo=dart&logoColor=white" alt="Dart" />
-  <img src="https://img.shields.io/badge/Version-9.0.6-4CAF50" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-9.0.7-4CAF50" alt="Version" />
   <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License" />
 </p>
 
@@ -309,7 +309,9 @@ lib/
 
 发布前同步修改 `pubspec.yaml`、`lib/config/app_config.dart` 的 `appVersion` 和 `appVersionCode`。Android 系统版本名称会由构建版本转换为 9.0、9.01、9.02。
 
-Android 沿用原签名流程。正式签名需在仓库 **Settings → Secrets and variables → Actions** 配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 四个 Secrets；复用原证书可保持覆盖安装。签名文件与密码不提交源码。未配置时使用缓存的 debug 证书生成 release APK；覆盖安装要求前后证书一致。iOS 产物沿用未签名方式，安装前需自行签名。
+Android release 构建必须使用固定的长期发布私钥。在仓库 **Settings → Secrets and variables → Actions** 配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 四个 Secrets；本地构建则通过已忽略的 `android/key.properties` 配置 `storeFile`（相对于 `android/`）、`storePassword`、`keyAlias`、`keyPassword`。缺少配置或证书与 `android/release-certificate.sha256` 不一致时，release 构建直接失败，CI 在上传前再次验证 APK 的真实签名；普通 debug 构建不受影响。密钥需单独备份，本机与 CI 必须使用同一文件，不依赖 Actions 缓存保存私钥。签名文件与密码不提交源码。
+
+签名迁移前，原 9.05 和原 9.06 的公开包误用了不同的 debug 证书，后者无法覆盖前者；原私钥未能找回，现已选择迁移到新的长期签名。新签名包同样不能覆盖这两个旧包，需要先备份本地数据，再完成一次重新安装；此后同包名、同长期证书且版本码递增的新版本才能正常覆盖更新。更改固定指纹不会让旧包变得兼容。iOS 产物沿用未签名方式，安装前需自行签名。
 
 ---
 

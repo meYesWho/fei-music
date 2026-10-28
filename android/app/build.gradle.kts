@@ -1,5 +1,7 @@
 import java.io.FileInputStream
 import java.util.Properties
+import java.security.KeyStore
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
@@ -21,6 +23,28 @@ fun hasReleaseSigning(): Boolean = keystorePropertiesFile.exists() &&
     !keystoreProperties.getProperty("storePassword").isNullOrBlank() &&
     !keystoreProperties.getProperty("keyAlias").isNullOrBlank() &&
     !keystoreProperties.getProperty("keyPassword").isNullOrBlank()
+
+// 正式包必须始终使用已固定的长期发布证书。不能靠缓存 debug.keystore 维持签名。
+// 在任务执行前检查，让 IDE 同步和普通 debug 构建仍可正常使用。
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.project == project && it.name.contains("Release") }) {
+        check(hasReleaseSigning()) {
+            "Release 签名未配置完整：请在 android/key.properties 配置长期发布私钥，禁止回退 debug 签名。"
+        }
+        val signingStore = rootProject.file(keystoreProperties.getProperty("storeFile"))
+        check(signingStore.isFile) { "Release keystore 不存在：${signingStore.path}" }
+        val store = KeyStore.getInstance(signingStore, keystoreProperties.getProperty("storePassword").toCharArray())
+        val alias = keystoreProperties.getProperty("keyAlias")
+        check(store.isKeyEntry(alias)) { "Release keystore 中不存在指定的私钥别名。" }
+        val certificate = store.getCertificate(alias)
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest(certificate.encoded).joinToString("") { "%02x".format(it) }
+        val expected = rootProject.file("release-certificate.sha256").readText().trim()
+        check(fingerprint.equals(expected, ignoreCase = true)) {
+            "Release 证书与固定的长期发布证书不一致；请使用配置的发布私钥，禁止发布不兼容更新。"
+        }
+    }
+}
 
 android {
     namespace = "com.hoilai.mm.music"
@@ -73,14 +97,7 @@ android {
 
     buildTypes {
         release {
-            // key.properties 填好后，命令行与 Android Studio 打包统一使用 release 正式签名；
-            // 未配置完整信息时回退 debug 签名，保证开发期构建不被阻塞。
-            if (hasReleaseSigning()) {
-                signingConfig = signingConfigs.getByName("release")
-            } else {
-                println("Warning: android/key.properties 未配置完整签名信息，release 构建将回退使用 debug 签名。")
-                signingConfig = signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.getByName("release")
             ndk {
                 abiFilters.clear()
                 abiFilters.add("arm64-v8a")

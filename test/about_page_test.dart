@@ -1,0 +1,69 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:kgka_music_hl/controllers/theme_controller.dart';
+import 'package:kgka_music_hl/core/api_client.dart';
+import 'package:kgka_music_hl/services/music_api.dart';
+import 'package:kgka_music_hl/ui/pages/about_page.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final brightness in Brightness.values) {
+    testWidgets('release history expands on narrow large-text $brightness', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      ThemeController();
+      await tester.runAsync(() => rootBundle.loadString('update.md'));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF1478FF),
+              brightness: brightness,
+            ),
+            useMaterial3: true,
+          ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: AboutPage(
+            api: MusicApi(
+              ApiClient(
+                client: MockClient((_) async => http.Response('{}', 200)),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(find.text('v9.07'), findsOneWidget);
+      expect(find.text('当前版本'), findsOneWidget);
+      expect(find.text('2026-10-28'), findsOneWidget);
+      expect(find.text('优化「我的」页面资料区与歌单列表对齐。'), findsNothing);
+      await tester.ensureVisible(find.text('v9.05'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('v9.05'));
+      await tester.pumpAndSettle();
+      expect(find.text('优化「我的」页面资料区与歌单列表对齐。'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

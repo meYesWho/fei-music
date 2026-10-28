@@ -116,7 +116,7 @@ jobs:
       - run: flutter config --no-analytics
       - run: flutter pub get --enforce-lockfile
 
-      # Preserve the existing signing secrets and debug-signing fallback.
+      # Signing material is mandatory; never generate a new certificate on a runner.
       - name: Configure release signing
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -134,20 +134,18 @@ jobs:
           keyPassword=$KEY_PASSWORD
           EOF
           else
-            echo "::warning::未提供完整签名 secrets，release APK 将使用 debug 签名"
+            echo "::error::缺少完整 Android 签名 secrets。必须配置固定的长期发布私钥，禁止使用随机 debug 证书发布。"
+            exit 1
           fi
-      - name: Cache stable debug keystore
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
       - name: Build release APK
         run: flutter build apk --release --no-pub
       - name: Verify APK signing
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$APKSIGNER"
-          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+          python3 .github/scripts/verify_apk_signing.py \
+            --apksigner "$APKSIGNER" \
+            --apk build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: fei-music-release-apk

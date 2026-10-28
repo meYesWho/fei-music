@@ -1,7 +1,7 @@
 name: kgka_music_hl
 description: "the best music application"
 publish_to: 'none'
-version: 9.0.6+906
+version: 9.0.7+907
 
 environment:
   sdk: ^3.11.5
@@ -37,3 +37,4 @@ flutter:
   uses-material-design: true
   assets:
     - lib/assets/logo.png
+    - update.md
