@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../widgets/liquid_glass_ui.dart';
 import '../design_tokens.dart';
+import '../widgets/app_settings_button.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/download_controller.dart';
@@ -300,7 +301,6 @@ class _LibraryPageState extends State<LibraryPage> {
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                       child: _UserProfileHeader(
                         auth: widget.auth,
-                        onCreatePlaylist: _showCreatePlaylistDialog,
                         onOpenSettings:
                             _isLandscape(context) && widget.theme.carModeEnabled
                             ? null
@@ -520,13 +520,11 @@ class _LibraryPageState extends State<LibraryPage> {
 class _UserProfileHeader extends StatelessWidget {
   const _UserProfileHeader({
     required this.auth,
-    required this.onCreatePlaylist,
     this.onOpenSettings,
     this.onOpenVip,
   });
 
   final AuthController auth;
-  final VoidCallback onCreatePlaylist;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenVip;
 
@@ -537,114 +535,110 @@ class _UserProfileHeader extends StatelessWidget {
     final vip = auth.vipInfo;
     final hasVip = vip?.hasActiveVip == true;
     final avatar = profile?.avatarUrl;
-    final fallback = Icon(
-      Icons.person_outline_rounded,
-      color: scheme.primary,
-      size: 28,
+    final expiry = hasVip ? vip?.primaryEndTime?.split(' ').first : null;
+    final fallback = ColoredBox(
+      color: scheme.primaryContainer,
+      child: Icon(
+        Icons.person_outline_rounded,
+        color: scheme.onPrimaryContainer,
+        size: 32,
+      ),
     );
-    final actions = [
-      IconButton(
-        tooltip: '创建歌单',
-        onPressed: onCreatePlaylist,
-        icon: const Icon(Icons.add_rounded, size: 22),
-      ),
-      if (onOpenSettings != null)
-        IconButton(
-          tooltip: '设置',
-          onPressed: onOpenSettings,
-          icon: const Icon(Icons.tune_rounded, size: 22),
-        ),
-    ];
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: .62),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: .35)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: scheme.primary.withValues(alpha: .08),
-                ),
-                child: avatar?.isNotEmpty == true
-                    ? Image.network(
-                        avatar!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => fallback,
-                      )
-                    : fallback,
+          Container(
+            width: 68,
+            height: 68,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: scheme.surface,
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: .4),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            profile?.nickname ?? '慧声飞扬用户',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                        ),
-                        ...actions,
-                      ],
-                    ),
-                    if (auth.isLoggedIn)
-                      TextButton(
-                        onPressed: onOpenVip,
-                        style: TextButton.styleFrom(
-                          foregroundColor: scheme.primary,
-                          padding: EdgeInsets.zero,
-                          minimumSize: const Size(44, 44),
+            ),
+            child: ClipOval(
+              child: avatar?.isNotEmpty == true
+                  ? Image.network(
+                      avatar!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => fallback,
+                    )
+                  : fallback,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  profile?.nickname ?? '慧声飞扬用户',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontSize: 22,
+                    height: 1.2,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.5,
+                  ),
+                ),
+                if (auth.isLoggedIn)
+                  Semantics(
+                    button: onOpenVip != null,
+                    child: InkWell(
+                      onTap: onOpenVip,
+                      borderRadius: BorderRadius.circular(8),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        child: Align(
                           alignment: Alignment.centerLeft,
-                        ),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.primary.withValues(alpha: .10),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
                           child: Wrap(
-                            spacing: 4,
-                            runSpacing: 2,
+                            spacing: 8,
+                            runSpacing: 4,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              const Icon(
-                                Icons.workspace_premium_outlined,
-                                size: 14,
-                              ),
-                              Text(
-                                hasVip ? vip!.displayLabel : '每日 VIP 福利',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: scheme.primary.withValues(alpha: .08),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.workspace_premium_outlined,
+                                      size: 13,
+                                      color: scheme.primary,
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      hasVip ? vip!.displayLabel : '每日 VIP 福利',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        height: 1.2,
+                                        fontWeight: FontWeight.w600,
+                                        color: scheme.primary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              if (hasVip && vip!.primaryEndTime != null)
+                              if (expiry != null && expiry.isNotEmpty)
                                 Text(
-                                  '${vip.primaryEndTime!.split(' ').first} 到期',
+                                  '$expiry 到期',
                                   style: TextStyle(
-                                    fontSize: 10,
+                                    fontSize: 11,
+                                    height: 1.4,
                                     color: scheme.onSurfaceVariant,
                                   ),
                                 ),
@@ -652,11 +646,15 @@ class _UserProfileHeader extends StatelessWidget {
                           ),
                         ),
                       ),
-                  ],
-                ),
-              ),
-            ],
+                    ),
+                  ),
+              ],
+            ),
           ),
+          if (onOpenSettings != null) ...[
+            const SizedBox(width: 10),
+            AppSettingsButton(onPressed: onOpenSettings!),
+          ],
         ],
       ),
     );

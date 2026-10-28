@@ -8,6 +8,7 @@ import '../widgets/app_feedback.dart';
 import '../widgets/app_section.dart';
 import '../widgets/scroll_to_top_button.dart';
 import '../design_tokens.dart';
+import '../widgets/app_settings_button.dart';
 
 import '../../config/app_config.dart';
 import '../../controllers/auth_controller.dart';
@@ -823,17 +824,7 @@ class _RecommendHeader extends StatelessWidget {
                       child: _SmartSearch(api: api, auth: auth, player: player),
                     ),
                     const SizedBox(width: 8),
-                    IconButton.filledTonal(
-                      tooltip: '设置',
-                      onPressed: onSettingsTap,
-                      style: IconButton.styleFrom(
-                        backgroundColor: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainer,
-                        minimumSize: const Size.square(48),
-                      ),
-                      icon: const Icon(Icons.tune_rounded, size: 22),
-                    ),
+                    AppSettingsButton(onPressed: onSettingsTap),
                   ],
                 ),
               ),
@@ -945,45 +936,68 @@ class _TopTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Expanded(
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 6,
+    final tabs = [
+      '推荐',
+      '电台',
+    ];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: SizedBox(
+          width: 216,
+          height: 48,
+          child: Row(
             children: [
-              for (final tab in ['推荐', '电台'].indexed) ...[
-                Semantics(
-                  selected: index == tab.$1,
-                  child: TextButton(
-                    onPressed: () => onChanged(tab.$1),
-                    style: TextButton.styleFrom(
-                      foregroundColor: index == tab.$1
-                          ? scheme.onPrimary
-                          : scheme.onSurface,
-                      backgroundColor: index == tab.$1
-                          ? scheme.primary
-                          : scheme.surfaceContainerHighest,
-                      minimumSize: const Size(88, 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: Text(
-                      tab.$2,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
+              for (final tab in tabs.indexed)
+                Expanded(
+                  child: Semantics(
+                    selected: index == tab.$1,
+                    button: true,
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => onChanged(tab.$1),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            decoration: BoxDecoration(
+                              color: index == tab.$1
+                                  ? scheme.primary
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  tab.$2,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    color: index == tab.$1
+                                        ? scheme.onPrimary
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ],
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

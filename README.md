@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="lib/assets/logo.png" alt="酷飞云 Logo" width="120" height="120" />
+  <img src="lib/assets/logo.png" alt="慧声飞扬 App 图标" width="120" height="120" />
 </p>
 
-<h1 align="center">酷飞云</h1>
+<h1 align="center">慧声飞扬</h1>
 
 <p align="center">
   <strong>一个精致的第三方音乐客户端</strong>
@@ -13,7 +13,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Flutter-3.11+-02569B?logo=flutter&logoColor=white" alt="Flutter" />
   <img src="https://img.shields.io/badge/Dart-3.11+-0175C2?logo=dart&logoColor=white" alt="Dart" />
-  <img src="https://img.shields.io/badge/Version-9.0-4CAF50" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-9.0.6-4CAF50" alt="Version" />
   <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License" />
 </p>
 
@@ -32,7 +32,7 @@
 
 本地定制及后续更新维护请先阅读：[本地定制与上游更新记录](LOCAL_CUSTOMIZATIONS.md)。
 
-酷飞云 是一个功能丰富的 **第三方音乐播放器**，使用 Flutter 框架构建，支持 Android、iOS、Windows、macOS、Linux 及 Web 六大平台。它提供跨平台音乐搜索、在线播放、歌词展示、下载缓存等完整的音乐体验，并采用 Material You 设计语言，支持深色模式和高度自定义主题。
+慧声飞扬是一款功能丰富的 **第三方音乐播放器**，使用 Flutter 框架构建，支持 Android、iOS、Windows、macOS、Linux 及 Web 六大平台。它提供跨平台音乐搜索、在线播放、歌词展示、下载缓存等完整的音乐体验，并采用 Material You 设计语言，支持深色模式和高度自定义主题。
 
 > 🔌 该项目通过第三方 API 获取音乐数据，仅供学习交流使用。
 
@@ -108,7 +108,7 @@
 #### 导入 QQ 音乐自建歌单
 
 1. 在 QQ 音乐中把要导入的歌单设为公开，使用「分享」复制歌单链接或整段分享文本。
-2. 登录 酷飞云 的酷狗账号，打开「我的 → 导入 QQ / 网易云歌单」，粘贴内容后点击「解析歌单」。
+2. 登录慧声飞扬并使用酷狗账号，打开「我的 → 导入 QQ / 网易云歌单」，粘贴内容后点击「解析歌单」。
 3. 确认歌单名称和歌曲数量，选择新建歌单或已有的自建歌单，再点击「开始导入」。
 4. 完成后查看新增、已存在、未匹配及请求失败的数量；未匹配和失败歌曲可以展开查看。可停止导入，也可重新导入以重试失败项。
 
@@ -213,6 +213,10 @@ flutter run -d linux
 flutter run -d chrome
 ```
 
+#### Android 快速调试
+
+连接模拟器或设备后运行 `flutter run -d emulator-5554 --no-pub` 并保持进程运行，保存 Dart 文件时即可热重载；按 `R` 可热重启。只有需要验证安装包或发布时才运行 `flutter build apk`。避免反复执行 `flutter clean`，它会删除 Gradle 与 Flutter 构建缓存。
+
 ### 本地歌词回归测试
 
 ```bash
@@ -249,7 +253,7 @@ flutter run --dart-define=KA_MUSIC_API_BASE_URL=https://your-api.com
 lib/
 ├── main.dart                 # 应用入口
 ├── assets/
-│   └── logo.jpg              # App Logo
+│   └── logo.png              # 慧声飞扬 App 图标
 ├── config/
 │   └── app_config.dart       # 全局配置（API 地址、缓存大小等）
 ├── core/
@@ -316,5 +320,5 @@ Android 沿用原签名流程。正式签名需在仓库 **Settings → Secrets 
 ---
 
 <p align="center">
-  <sub>酷飞云 · 小飞、神仙小慧 · Built with Flutter</sub>
+  <sub>慧声飞扬 · 小飞、神仙小慧 · Built with Flutter</sub>
 </p>

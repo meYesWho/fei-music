@@ -67,7 +67,7 @@ class AboutPage extends StatelessWidget {
                         label: '当前版本',
                         value: AppConfig.appVersion,
                       ),
-                      const _InfoRow(label: '作者', value: '小飞、神仙小慧'),
+                      const _InfoRow(label: '作者', value: '小飞、神仙小慧、越吃越多'),
                     ],
                   ),
                 ),

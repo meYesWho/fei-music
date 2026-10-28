@@ -172,6 +172,101 @@ Future<void> showAppUpdateDialog({
   );
 }
 
+class ForcedUpdatePage extends StatelessWidget {
+  const ForcedUpdatePage({
+    super.key,
+    required this.version,
+    required this.onUpdate,
+    required this.onRecheck,
+    required this.checking,
+    this.errorMessage,
+  });
+
+  final AppVersionInfo version;
+  final Future<void> Function() onUpdate;
+  final Future<void> Function() onRecheck;
+  final bool checking;
+  final String? errorMessage;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      Icons.system_update_alt_rounded,
+                      size: 52,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      '需要更新后继续使用',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '请先升级到慧声飞扬 ${version.versionName}，安装完成后重新打开应用。',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    if (version.updateContent.trim().isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: _MarkdownContent(data: version.updateContent),
+                        ),
+                      ),
+                    ],
+                    if (errorMessage != null) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        errorMessage!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: colors.error),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    FilledButton.icon(
+                      onPressed: checking ? null : onUpdate,
+                      icon: const Icon(Icons.download_rounded),
+                      label: const Text('立即更新'),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: checking ? null : onRecheck,
+                      child: Text(checking ? '正在检查更新…' : '我已更新，重新检查'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _MarkdownContent extends StatelessWidget {
   const _MarkdownContent({required this.data});
 

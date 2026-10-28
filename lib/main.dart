@@ -11,18 +11,21 @@ import 'controllers/download_controller.dart';
 import 'controllers/player_controller.dart';
 import 'controllers/local_music_controller.dart';
 import 'controllers/theme_controller.dart';
+import 'models/app_version.dart';
 import 'core/api_client.dart';
 import 'services/cache_service.dart';
 import 'services/device_info_service.dart';
 import 'services/download_service.dart';
 import 'services/music_audio_handler.dart';
 import 'services/music_api.dart';
+import 'services/app_update_service.dart';
 import 'ui/adaptive_layout.dart';
 import 'ui/app_theme.dart';
 import 'ui/pages/app_shell.dart';
 import 'ui/pages/login_page.dart';
 import 'ui/widgets/toast.dart';
 import 'ui/widgets/interface_scale.dart';
+import 'ui/widgets/app_update_widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -73,20 +76,87 @@ class KaMusicApp extends StatefulWidget {
 }
 
 class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
-  late final ApiClient _client;
-  late final MusicApi _api;
-  late final CacheService _cacheService;
-  late final DownloadService _downloadService;
-  late final DownloadController _downloads;
-  late final AuthController _auth;
-  late final PlayerController _player;
-  late final ThemeController _theme;
-  late final LocalMusicController _localMusic;
+  late ApiClient _client;
+  late MusicApi _api;
+  late CacheService _cacheService;
+  late DownloadService _downloadService;
+  late DownloadController _downloads;
+  late AuthController _auth;
+  late PlayerController _player;
+  late ThemeController _theme;
+  late LocalMusicController _localMusic;
+  late final AppUpdateService _updateService;
+  AppVersionInfo? _requiredUpdate;
+  String? _forceUpdateError;
+  bool _checkingStartupUpdate = true;
+  bool _checkingRequiredUpdate = false;
+  bool _applicationInitialized = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _theme = widget.themeController;
+    _updateService = AppUpdateService();
+    unawaited(_checkStartupUpdate());
+  }
+
+  Future<void> _checkStartupUpdate() async {
+    AppVersionInfo? version;
+    try {
+      version = await _updateService.checkForUpdate();
+    } catch (error) {
+      // An unavailable update source must not lock the user out of the app.
+      debugPrint('Startup update check failed: $error');
+    }
+    if (!mounted) return;
+    if (version?.forceUpdate == true) {
+      setState(() {
+        _requiredUpdate = version;
+        _checkingStartupUpdate = false;
+      });
+      return;
+    }
+    setState(() => _checkingStartupUpdate = false);
+    _initializeApplication();
+  }
+
+  Future<void> _recheckRequiredUpdate() async {
+    if (_checkingRequiredUpdate) return;
+    setState(() {
+      _checkingRequiredUpdate = true;
+      _forceUpdateError = null;
+    });
+    try {
+      final version = await _updateService.checkForUpdate();
+      if (!mounted) return;
+      if (version?.forceUpdate == true) {
+        setState(() => _requiredUpdate = version);
+      } else {
+        setState(() => _requiredUpdate = null);
+        _initializeApplication();
+      }
+    } catch (error) {
+      if (mounted) setState(() => _forceUpdateError = '检查失败：$error');
+    } finally {
+      if (mounted) setState(() => _checkingRequiredUpdate = false);
+    }
+  }
+
+  Future<void> _openRequiredUpdate() async {
+    final version = _requiredUpdate;
+    if (version == null) return;
+    setState(() => _forceUpdateError = null);
+    try {
+      await _updateService.downloadAndInstall(version);
+    } catch (error) {
+      if (mounted) setState(() => _forceUpdateError = '打开更新失败：$error');
+    }
+  }
+
+  void _initializeApplication() {
+    if (_applicationInitialized) return;
+    _applicationInitialized = true;
     _client = widget.client;
     _api = widget.api;
     _cacheService = CacheService();
@@ -98,7 +168,6 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
       ..downloadController = _downloads
       ..cacheService = _cacheService
       ..localMusic = _localMusic;
-    _theme = widget.themeController;
     _auth.restore();
     _downloads.initialize();
     _restorePlaybackState();
@@ -147,21 +216,26 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _auth.dispose();
+    if (_applicationInitialized) _auth.dispose();
     // 退出前保存播放状态
-    _player.persistCurrentStateSync();
-    _player.dispose();
-    _downloads.dispose();
-    _localMusic.dispose();
-    _downloadService.dispose();
-    _client.close();
+    if (_applicationInitialized) {
+      _player.persistCurrentStateSync();
+      _player.dispose();
+      _downloads.dispose();
+      _localMusic.dispose();
+      _downloadService.dispose();
+      _client.close();
+    }
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    if (!_player.desktopLyricsEnabled) return;
+    if (state == AppLifecycleState.resumed && _requiredUpdate != null) {
+      unawaited(_recheckRequiredUpdate());
+    }
+    if (!_applicationInitialized || !_player.desktopLyricsEnabled) return;
     switch (state) {
       case AppLifecycleState.resumed:
         _player.setAppForeground(true);
@@ -210,20 +284,39 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
             );
           },
           home: AnimatedBuilder(
-            animation: _auth,
+            animation: _theme,
             builder: (context, _) {
-              if (!_auth.isRestoring && !_auth.isLoggedIn) {
-                return LoginPage(auth: _auth, api: _api);
+              if (_checkingStartupUpdate) {
+                return const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                );
               }
-
-              return AppShell(
-                api: _api,
-                auth: _auth,
-                player: _player,
-                cache: _cacheService,
-                downloads: _downloads,
-                theme: _theme,
-                localMusic: _localMusic,
+              final requiredUpdate = _requiredUpdate;
+              if (requiredUpdate != null) {
+                return ForcedUpdatePage(
+                  version: requiredUpdate,
+                  onUpdate: _openRequiredUpdate,
+                  onRecheck: _recheckRequiredUpdate,
+                  checking: _checkingRequiredUpdate,
+                  errorMessage: _forceUpdateError,
+                );
+              }
+              return AnimatedBuilder(
+                animation: _auth,
+                builder: (context, _) {
+                  if (!_auth.isRestoring && !_auth.isLoggedIn) {
+                    return LoginPage(auth: _auth, api: _api);
+                  }
+                  return AppShell(
+                    api: _api,
+                    auth: _auth,
+                    player: _player,
+                    cache: _cacheService,
+                    downloads: _downloads,
+                    theme: _theme,
+                    localMusic: _localMusic,
+                  );
+                },
               );
             },
           ),

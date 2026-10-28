@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../design_tokens.dart';
+import '../widgets/app_settings_button.dart';
 import 'package:flutter/services.dart';
 
 import '../../controllers/auth_controller.dart';
@@ -569,10 +570,7 @@ class _AppShellState extends State<AppShell>
                 ),
               ),
               // Settings Icon
-              IconButton(
-                tooltip: '设置',
-                iconSize: 28, // Increased iconSize from default (24)
-                icon: const Icon(Icons.settings_rounded),
+              AppSettingsButton(
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(

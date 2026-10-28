@@ -22,7 +22,9 @@ def public_release_notes(body):
     ).strip()
 
 
-def create_manifest(*, version, app_version_code, release, repository, apk_bytes):
+def create_manifest(
+    *, version, app_version_code, release, repository, apk_bytes, force_update=False
+):
     if release.get("draft", False) or release.get("prerelease", False):
         raise ValueError("drafts and prereleases cannot create a stable update manifest")
     match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)\+(\d+)", version)
@@ -49,7 +51,7 @@ def create_manifest(*, version, app_version_code, release, repository, apk_bytes
             f"https://github.com/{repository}/releases/download/"
             f"{quote(tag, safe='')}/app-release.apk"
         ),
-        "forceUpdate": False,
+        "forceUpdate": force_update,
         "releaseDate": release.get("published_at"),
         "apkSize": len(apk_bytes),
         "apkSha256": hashlib.sha256(apk_bytes).hexdigest(),

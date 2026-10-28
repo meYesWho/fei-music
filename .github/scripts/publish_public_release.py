@@ -18,6 +18,7 @@ def main():
     parser.add_argument("--repository", required=True)
     parser.add_argument("--release", required=True)
     parser.add_argument("--packages", default="dist")
+    parser.add_argument("--force-update", action="store_true")
     args = parser.parse_args()
     token = os.environ.get("GH_TOKEN", "")
     if not token:
@@ -90,6 +91,7 @@ def main():
         manifest = create_manifest(
             version=pubspec.group(1), app_version_code=code.group(1),
             release=source, repository=args.repository, apk_bytes=apk.read_bytes(),
+            force_update=args.force_update,
         )
         if manifest["versionCode"] == latest_code and latest["tag_name"] != tag:
             raise ValueError("a different release already uses this Android versionCode")
