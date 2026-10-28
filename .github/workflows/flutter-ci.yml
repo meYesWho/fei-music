@@ -139,12 +139,17 @@ jobs:
           fi
       - name: Build release APK
         run: flutter build apk --release --no-pub
+      - name: Load signing verifier from this workflow revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: signing-tools
       - name: Verify APK signing
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
-          python3 .github/scripts/verify_apk_signing.py \
+          python3 signing-tools/.github/scripts/verify_apk_signing.py \
             --apksigner "$APKSIGNER" \
             --apk build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
