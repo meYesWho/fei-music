@@ -30,7 +30,8 @@ def main():
     )
     if [value.lower() for value in certificates] != [expected]:
         raise SystemExit(
-            "APK signing certificate differs from the pinned long-term certificate; "
+            "APK signing certificate differs from the pinned long-term certificate "
+            f"(expected {expected}; found {', '.join(value.lower() for value in certificates) or 'none'}); "
             "use the configured release keystore. Refusing incompatible update."
         )
     print("APK signature verified: matches the pinned long-term signing certificate")

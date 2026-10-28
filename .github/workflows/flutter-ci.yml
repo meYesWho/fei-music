@@ -143,6 +143,7 @@ jobs:
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$APKSIGNER"
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
           python3 .github/scripts/verify_apk_signing.py \
             --apksigner "$APKSIGNER" \
             --apk build/app/outputs/flutter-apk/app-release.apk
