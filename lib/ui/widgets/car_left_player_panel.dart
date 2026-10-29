@@ -96,14 +96,16 @@ class CarLeftPlayerPanel extends StatelessWidget {
                         4 +
                         _lineHeight(context, artistStyle),
                   );
-                  // Keep real space for lyrics; tiny windows can scroll as a whole.
+                  // Reserve only the actual dock height so landscape windows keep
+                  // playback controls at the bottom; lyrics take all spare space.
                   final minimumHeight =
                       metadataHeight +
                       48 +
+                      2 +
                       textScaler.scale(11) * 1.5 +
                       controlsHeight +
-                      112 +
-                      36;
+                      48 +
+                      28;
                   final contentHeight = math.max(
                     constraints.maxHeight,
                     minimumHeight,
@@ -305,6 +307,7 @@ class CarLeftPlayerPanel extends StatelessWidget {
                                 horizontal: panelPadding,
                               ),
                               child: Container(
+                                key: const ValueKey('car-player-controls'),
                                 height: controlsHeight,
                                 decoration: BoxDecoration(
                                   color: colorScheme.surfaceContainerHighest,
@@ -465,7 +468,10 @@ class CarLeftPlayerPanel extends StatelessWidget {
                         ),
                       );
                       return constraints.maxHeight < minimumHeight
-                          ? SingleChildScrollView(child: content)
+                          ? SingleChildScrollView(
+                              reverse: true,
+                              child: content,
+                            )
                           : content;
                     },
                   );

@@ -28,7 +28,6 @@ import 'ui/pages/login_page.dart';
 import 'ui/widgets/toast.dart';
 import 'ui/widgets/interface_scale.dart';
 import 'ui/widgets/app_update_widgets.dart';
-import 'ui/widgets/startup_loading_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -67,146 +66,81 @@ class _StartupApp extends StatefulWidget {
 }
 
 class _StartupAppState extends State<_StartupApp> {
-  late final AppUpdateService _updateService;
-  late final Future<AppVersionInfo?> _startupUpdateCheck;
-  Future<void>? _customBaseUrlLoad;
-  Future<MusicAudioHandler>? _audioHandlerLoad;
-  Future<ThemeController>? _themeLoad;
-  _StartupDependencies? _dependencies;
-  Object? _startupError;
+  final _configurationReady = Completer<void>();
+  final _startupClock = Stopwatch()..start();
+  late final ApiClient _client;
+  late final MusicApi _api;
+  late final MusicAudioHandler _audioHandler;
+  late final ThemeController _theme;
 
   @override
   void initState() {
     super.initState();
-    _updateService = AppUpdateService();
-    _startupUpdateCheck = _checkUpdatesFailOpen();
-    unawaited(_initializeStartup());
-  }
-
-  Future<AppVersionInfo?> _checkUpdatesFailOpen() async {
-    return traceStartup(
-      'update gate',
-      () => checkStartupUpdateFailOpen(_updateService),
-    );
-  }
-
-  Future<void> _initializeStartup() async {
-    try {
-      final dependencies = await _loadStartupDependencies();
+    _client = ApiClient(ready: _configurationReady.future);
+    _api = MusicApi(_client);
+    _audioHandler = MusicAudioHandler();
+    _theme = ThemeController();
+    // Render the actual application before invoking native services or storage.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
       if (!mounted) return;
-      setState(() {
-        _dependencies = dependencies;
-        _startupError = null;
-      });
-    } catch (error, stackTrace) {
-      debugPrint('Startup initialization failed: $error\n$stackTrace');
-      if (!mounted) return;
-      setState(() => _startupError = error);
-    }
-  }
-
-  Future<_StartupDependencies> _loadStartupDependencies() async {
-    final initialized = await Future.wait<Object?>([
-      traceStartup('configuration', _loadCustomBaseUrl),
-      traceStartup('native audio service', _loadAudioHandler),
-      traceStartup('theme', _loadThemeController),
-      traceStartup('haptic settings', AppHaptics.instance.initialize),
-    ]);
-
-    final client = ApiClient();
-    return _StartupDependencies(
-      client: client,
-      api: MusicApi(client),
-      audioHandler: initialized[1] as MusicAudioHandler,
-      themeController: initialized[2] as ThemeController,
-    );
-  }
-
-  Future<void> _loadCustomBaseUrl() {
-    return _customBaseUrlLoad ??= AppConfig.loadCustomBaseUrl().catchError((
-      Object error,
-    ) {
-      _customBaseUrlLoad = null;
-      throw error;
+      debugPrint(
+        '[Startup] first app frame: ${_startupClock.elapsedMilliseconds} ms',
+      );
+      unawaited(_loadConfiguration());
+      unawaited(_loadTheme());
+      unawaited(AppHaptics.instance.initialize());
+      unawaited(_registerAudioService());
     });
   }
 
-  Future<MusicAudioHandler> _loadAudioHandler() {
-    return _audioHandlerLoad ??=
-        AudioService.init(
-          builder: MusicAudioHandler.new,
+  Future<void> _loadConfiguration() async {
+    try {
+      await traceStartup('configuration', AppConfig.loadCustomBaseUrl);
+    } catch (error) {
+      debugPrint('Startup configuration unavailable: $error');
+    } finally {
+      // API requests wait for a saved custom server, never the first frame.
+      _configurationReady.complete();
+    }
+  }
+
+  Future<void> _loadTheme() async {
+    try {
+      await traceStartup('theme', () async {
+        await _theme.detectAutomotive(const DeviceInfoService());
+        await _theme.load();
+      });
+    } catch (error) {
+      debugPrint('Startup theme unavailable: $error');
+    }
+  }
+
+  Future<void> _registerAudioService() async {
+    try {
+      await traceStartup(
+        'native audio service',
+        () => AudioService.init(
+          builder: () => _audioHandler,
           config: const AudioServiceConfig(
             androidNotificationChannelId: 'kgka_music_hl.playback',
             androidNotificationChannelName: '慧声飞扬 播放控制',
             androidStopForegroundOnPause: false,
           ),
-        ).catchError((Object error) {
-          _audioHandlerLoad = null;
-          throw error;
-        });
-  }
-
-  Future<ThemeController> _loadThemeController() {
-    return _themeLoad ??= _initializeTheme(ThemeController()).catchError((
-      Object error,
-    ) {
-      _themeLoad = null;
-      throw error;
-    });
-  }
-
-  Future<ThemeController> _initializeTheme(
-    ThemeController themeController,
-  ) async {
-    // Detect first so a new install can use the automotive default.
-    await themeController.detectAutomotive(const DeviceInfoService());
-    await themeController.load();
-    return themeController;
-  }
-
-  void _retryStartup() {
-    setState(() => _startupError = null);
-    unawaited(_initializeStartup());
+        ),
+      );
+    } catch (error) {
+      debugPrint('Startup audio notification service unavailable: $error');
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final dependencies = _dependencies;
-    if (dependencies != null) {
-      return KaMusicApp(
-        client: dependencies.client,
-        api: dependencies.api,
-        audioHandler: dependencies.audioHandler,
-        themeController: dependencies.themeController,
-        updateService: _updateService,
-        startupUpdateCheck: _startupUpdateCheck,
-      );
-    }
-
-    return MaterialApp(
-      title: AppConfig.appName,
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      home: StartupLoadingScreen(
-        errorMessage: _startupError == null ? null : '启动初始化失败，请重试',
-        onRetry: _startupError == null ? null : _retryStartup,
-      ),
-    );
-  }
-}
-
-class _StartupDependencies {
-  const _StartupDependencies({
-    required this.client,
-    required this.api,
-    required this.audioHandler,
-    required this.themeController,
-  });
-
-  final ApiClient client;
-  final MusicApi api;
-  final MusicAudioHandler audioHandler;
-  final ThemeController themeController;
+  Widget build(BuildContext context) => KaMusicApp(
+    client: _client,
+    api: _api,
+    audioHandler: _audioHandler,
+    themeController: _theme,
+  );
 }
 
 class KaMusicApp extends StatefulWidget {
@@ -245,9 +179,9 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
   DateTime? _lastUpdateCheckAt;
   AppVersionInfo? _requiredUpdate;
   String? _forceUpdateError;
-  bool _checkingStartupUpdate = true;
   bool _checkingRequiredUpdate = false;
   bool _applicationInitialized = false;
+  late final Future<AppVersionInfo?> _startupUpdateCheck;
 
   @override
   void initState() {
@@ -255,6 +189,22 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _theme = widget.themeController;
     _updateService = widget.updateService ?? AppUpdateService();
+    final pendingCheck = Completer<AppVersionInfo?>();
+    _startupUpdateCheck = pendingCheck.future;
+    _initializeApplication();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        () async {
+          final version =
+              await (widget.startupUpdateCheck ??
+                  checkStartupUpdateFailOpen(_updateService));
+          pendingCheck.complete(version);
+        }().catchError((Object error) {
+          pendingCheck.complete(null);
+        }),
+      );
+    });
     unawaited(_checkStartupUpdate());
   }
 
@@ -262,8 +212,7 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
     _lastUpdateCheckAt = DateTime.now();
     AppVersionInfo? version;
     try {
-      version =
-          await (widget.startupUpdateCheck ?? _updateService.checkForUpdate());
+      version = await _startupUpdateCheck;
     } catch (error) {
       // An unavailable update source must not lock the user out of the app.
       debugPrint('Startup update check failed: $error');
@@ -272,12 +221,11 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
     if (version?.forceUpdate == true) {
       setState(() {
         _requiredUpdate = version;
-        _checkingStartupUpdate = false;
       });
+      Toast.navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      unawaited(_player.pause());
       return;
     }
-    setState(() => _checkingStartupUpdate = false);
-    _initializeApplication();
   }
 
   Future<void> _recheckRequiredUpdate() async {
@@ -336,6 +284,8 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
   /// 恢复上次的播放队列和进度。
   Future<void> _restorePlaybackState() async {
     await _player.restoreQueueState();
+    final update = await _startupUpdateCheck;
+    if (!mounted || update?.forceUpdate == true) return;
     // 开机自启播放（推荐歌单）开启时，不预加载上次的歌曲：首页的自动播放逻辑
     // 会用每日推荐歌单接管，避免恢复队列与自动播放竞争覆盖同一播放源。
     if (await PlayerController.isAutoPlayOnStartup()) {
@@ -452,9 +402,6 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
           home: AnimatedBuilder(
             animation: _theme,
             builder: (context, _) {
-              if (_checkingStartupUpdate) {
-                return const StartupLoadingScreen();
-              }
               final requiredUpdate = _requiredUpdate;
               if (requiredUpdate != null) {
                 return ForcedUpdatePage(
@@ -479,6 +426,7 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
                     downloads: _downloads,
                     theme: _theme,
                     localMusic: _localMusic,
+                    updateCheck: _startupUpdateCheck,
                   );
                 },
               );

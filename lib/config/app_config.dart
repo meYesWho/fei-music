@@ -4,8 +4,8 @@ class AppConfig {
   const AppConfig._();
 
   static const appName = '慧声飞扬';
-  static const appVersion = '9.1.0';
-  static const appVersionCode = '910';
+  static const appVersion = '9.1.1';
+  static const appVersionCode = '911';
   static const updatesEnabled = true;
   static const releasesRepository = 'meYesWho/fei-music-releases';
   static const updateManifestUrl =

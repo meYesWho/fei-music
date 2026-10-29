@@ -15,7 +15,11 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  ApiClient({http.Client? client}) : _client = client ?? http.Client();
+  ApiClient({http.Client? client, Future<void>? ready})
+    : _client = client ?? http.Client(),
+      _ready = ready;
+
+  final Future<void>? _ready;
 
   final http.Client _client;
   String? token;
@@ -31,9 +35,9 @@ class ApiClient {
   /// 直接请求外部 URI（不经过 AppConfig.apiUri），返回原始 JSON。
   /// 用于跨平台 API 调用（如网易云 API）。
   Future<dynamic> getRaw(Uri uri) {
-    return _sendWithRetry(() => _client.get(uri, headers: {
-          'Accept': 'application/json',
-        }));
+    return _sendWithRetry(
+      () => _client.get(uri, headers: {'Accept': 'application/json'}),
+    );
   }
 
   Future<dynamic> post(
@@ -77,6 +81,7 @@ class ApiClient {
     Future<http.Response> Function() request, {
     int maxRetries = 2,
   }) async {
+    await _ready;
     for (var attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         final response = await request();

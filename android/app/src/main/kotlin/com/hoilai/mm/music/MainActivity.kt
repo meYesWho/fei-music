@@ -84,6 +84,16 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        (application as? MusicApplication)?.onUiLaunchStarted()
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        (application as? MusicApplication)?.onFirstFlutterFrame()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
@@ -1030,6 +1040,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        (application as? MusicApplication)?.onUiLaunchEnded()
         releaseEqualizer()
         releaseBassBoost()
         if (superLyricRegistered) {

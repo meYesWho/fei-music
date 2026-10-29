@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../services/app_haptics.dart';
+import '../../models/app_version.dart';
 import '../design_tokens.dart';
 import '../widgets/app_settings_button.dart';
 import 'package:flutter/services.dart';
@@ -13,7 +14,8 @@ import '../../controllers/local_music_controller.dart';
 import '../../services/cache_service.dart';
 import '../../services/music_api.dart';
 import '../widgets/liquid_glass_ui.dart';
-import '../widgets/mini_player.dart';
+import '../widgets/music_navigation_sidebar.dart';
+import '../widgets/liquid_navigation_track.dart';
 import '../widgets/lazy_indexed_stack.dart';
 import '../widgets/artwork.dart';
 import '../widgets/car_left_player_panel.dart';
@@ -34,6 +36,7 @@ class AppShell extends StatefulWidget {
     required this.downloads,
     required this.theme,
     required this.localMusic,
+    this.updateCheck,
   });
 
   final MusicApi api;
@@ -43,6 +46,7 @@ class AppShell extends StatefulWidget {
   final DownloadController downloads;
   final ThemeController theme;
   final LocalMusicController localMusic;
+  final Future<AppVersionInfo?>? updateCheck;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -194,7 +198,6 @@ class _AppShellState extends State<AppShell>
   }
 
   Widget _buildShell(BuildContext context) {
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
     final colorScheme = Theme.of(context).colorScheme;
     final size = MediaQuery.sizeOf(context);
     final isLandscape = size.width > size.height;
@@ -256,6 +259,7 @@ class _AppShellState extends State<AppShell>
                         return MaterialPageRoute(
                           builder: (navContext) {
                             final homePage = HomePage(
+                              updateCheck: widget.updateCheck,
                               api: widget.api,
                               auth: widget.auth,
                               player: widget.player,
@@ -318,6 +322,7 @@ class _AppShellState extends State<AppShell>
     final portraitIndex = _getPortraitIndex();
 
     final homePage = HomePage(
+      updateCheck: widget.updateCheck,
       api: widget.api,
       auth: widget.auth,
       player: widget.player,
@@ -347,59 +352,20 @@ class _AppShellState extends State<AppShell>
 
     final pages = [homePage, libraryPage];
 
-    Widget mainContent = Stack(
-      children: [
-        Positioned.fill(
-          child: LazyIndexedStack(index: portraitIndex, children: pages),
-        ),
-        if (useNavRail)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: bottomInset + 16,
-            child: MiniPlayer(
-              player: widget.player,
-              auth: widget.auth,
-              onOpenPlayer: _openPlayer,
-            ),
-          ),
-      ],
+    Widget mainContent = LazyIndexedStack(
+      index: portraitIndex,
+      children: pages,
     );
 
     if (useNavRail) {
       mainContent = Row(
         children: [
-          NavigationRail(
-            selectedIndex: portraitIndex,
-            onDestinationSelected: _setPortraitIndex,
-            backgroundColor: colorScheme.surfaceContainerLow,
-            labelType: NavigationRailLabelType.all,
-            selectedIconTheme: IconThemeData(color: colorScheme.primary),
-            unselectedIconTheme: IconThemeData(
-              color: colorScheme.onSurfaceVariant,
-            ),
-            selectedLabelTextStyle: TextStyle(
-              color: colorScheme.primary,
-              fontWeight: FontWeight.w800,
-            ),
-            unselectedLabelTextStyle: TextStyle(
-              color: colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
-            destinations: const [
-              NavigationRailDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home_rounded),
-                label: Text('首页'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.person_outline_rounded),
-                selectedIcon: Icon(Icons.person_rounded),
-                label: Text('我的'),
-              ),
-            ],
+          MusicNavigationSidebar(
+            currentIndex: portraitIndex,
+            onSelected: _setPortraitIndex,
+            player: widget.player,
+            onOpenPlayer: _openPlayer,
           ),
-          const VerticalDivider(width: 1, thickness: 1),
           Expanded(child: mainContent),
         ],
       );
@@ -790,27 +756,31 @@ class _LiquidGlassBottomBar extends StatelessWidget {
                       width: 1.6,
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      _LiquidNavItem(
-                        icon: Icons.home_outlined,
-                        activeIcon: Icons.home_rounded,
-                        label: '首页',
-                        isSelected: currentIndex == 0,
-                        onTap: () => onTap(0),
-                      ),
-                      _CenterPlayerDisc(
-                        player: player,
-                        onOpenPlayer: onOpenPlayer,
-                      ),
-                      _LiquidNavItem(
-                        icon: Icons.person_outline_rounded,
-                        activeIcon: Icons.person_rounded,
-                        label: '我的',
-                        isSelected: currentIndex == 1,
-                        onTap: () => onTap(1),
-                      ),
-                    ],
+                  child: LiquidNavigationTrack(
+                    selectedIndex: currentIndex,
+                    effectsEnabled: ThemeController.instance.liquidGlassEnabled,
+                    child: Row(
+                      children: [
+                        _LiquidNavItem(
+                          icon: Icons.home_outlined,
+                          activeIcon: Icons.home_rounded,
+                          label: '首页',
+                          isSelected: currentIndex == 0,
+                          onTap: () => onTap(0),
+                        ),
+                        _CenterPlayerDisc(
+                          player: player,
+                          onOpenPlayer: onOpenPlayer,
+                        ),
+                        _LiquidNavItem(
+                          icon: Icons.person_outline_rounded,
+                          activeIcon: Icons.person_rounded,
+                          label: '我的',
+                          isSelected: currentIndex == 1,
+                          onTap: () => onTap(1),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

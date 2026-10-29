@@ -48,7 +48,8 @@ gradle.taskGraph.whenReady {
 
 android {
     namespace = "com.hoilai.mm.music"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android requires API 37; min/target SDK stay independent.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -95,13 +96,9 @@ android {
                 abiFilters.clear()
                 abiFilters.add("arm64-v8a")
             }
-            isMinifyEnabled = false
-            // Flutter Gradle 插件在 apply 阶段（早于本脚本体执行）会默认打开
-            // release.shrinkResources = true（见 FlutterPluginUtils.shouldShrinkResources，
-            // 无 -Pshrink 属性时恒为 true）。如果我们只关 minify 而不关 shrinkResources，
-            // AGP 配置期会直接报错：
-            //   "Removing unused resources requires unused code shrinking to be turned on"
-            // 因此必须成对显式关闭。
+            // Optimize native startup code and remove unused plugin classes.
+            isMinifyEnabled = true
+            // Keep resource packaging unchanged while measuring code optimization.
             isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -132,6 +129,7 @@ configurations.all {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     // SuperLyricApi（https://github.com/HChenX/SuperLyricApi 3.4）
     // AAR 通过 JitPack 发布。JitPack 是"首次请求时才在服务器端懒构建"，
     // 所以把该依赖标记为 `changing = true`，配合上面的

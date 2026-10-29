@@ -74,7 +74,7 @@ void main() {
   );
 
   testWidgets(
-    'keeps login and app content hidden until cold-start check ends',
+    'renders app immediately while update is pending, then enforces required update',
     (tester) async {
       final updateCheck = Completer<AppVersionInfo?>();
       final client = ApiClient();
@@ -90,7 +90,7 @@ void main() {
       );
 
       expect(find.byType(LoginPage), findsNothing);
-      expect(find.byType(AppShell), findsNothing);
+      expect(find.byType(AppShell), findsOneWidget);
 
       updateCheck.complete(
         AppVersionInfo(

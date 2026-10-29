@@ -343,10 +343,10 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     final theme = Theme.of(context);
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: _LoginPalette.cyan,
+          seedColor: _LoginPalette.primary,
           brightness: Brightness.light,
         ).copyWith(
-          primary: _LoginPalette.cyan,
+          primary: _LoginPalette.primary,
           onPrimary: Colors.white,
           surface: _LoginPalette.panel,
           onSurface: _LoginPalette.text,
@@ -361,10 +361,10 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.dark.copyWith(
           statusBarColor: Colors.transparent,
-          systemNavigationBarColor: _LoginPalette.navy,
+          systemNavigationBarColor: _LoginPalette.background,
         ),
         child: Scaffold(
-          backgroundColor: _LoginPalette.navy,
+          backgroundColor: _LoginPalette.background,
           body: Stack(
             children: [
               const Positioned.fill(child: _AuroraBackground()),
@@ -440,7 +440,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                           ),
                           const SizedBox(height: 24),
                           const Text(
-                            '与酷狗同步，请先注册酷狗账号，再使用酷狗账号登录。',
+                            '基于酷狗音乐二次开发。首次使用请先在酷狗音乐注册账号，再使用该账号登录。',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 12,
@@ -512,11 +512,11 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 }
 
 abstract final class _LoginPalette {
-  static const navy = Color(0xFFF5F9FF);
+  static const background = Color(0xFFF5F9FF);
   static const panel = Color(0xFFFFFFFF);
-  static const cyan = Color(0xFF087E9A);
+  static const primary = Color(0xFF087E9A);
   static const violet = Color(0xFF7164C6);
-  static const buttonCyan = Color(0xFFBCECEF);
+  static const buttonStart = Color(0xFFBCECEF);
   static const buttonViolet = Color(0xFFDCD5FA);
   static const text = Color(0xFF172E49);
   static const muted = Color(0xFF526781);
@@ -536,22 +536,15 @@ class _LoginHeader extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         ExcludeSemantics(
-          child: Container(
-            width: compact ? 52 : 64,
-            height: compact ? 52 : 64,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x182B5280),
-                  blurRadius: 24,
-                  offset: Offset(0, 8),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Image.asset('lib/assets/logo.png', fit: BoxFit.contain),
+          child: SizedBox.square(
+            dimension: compact ? 64 : 80,
+            child: ClipOval(
+              child: Image.asset(
+                'lib/assets/logo.png',
+                fit: BoxFit.contain,
+                cacheWidth: 240,
+                cacheHeight: 240,
+              ),
             ),
           ),
         ),
@@ -577,16 +570,6 @@ class _LoginHeader extends StatelessWidget {
             color: _LoginPalette.muted,
           ),
         ),
-        if (!compact) ...[
-          const SizedBox(height: 24),
-          ExcludeSemantics(
-            child: SizedBox(
-              width: expanded ? 280 : 160,
-              height: expanded ? 70 : 30,
-              child: CustomPaint(painter: _MusicWavePainter()),
-            ),
-          ),
-        ],
         if (expanded) ...[
           const SizedBox(height: 24),
           const Text(
@@ -601,34 +584,6 @@ class _LoginHeader extends StatelessWidget {
       ],
     );
   }
-}
-
-class _MusicWavePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 37; i++) {
-      final x = size.width * i / 36;
-      final envelope = math.sin(math.pi * i / 36);
-      final h =
-          (0.12 + .88 * (math.sin(i * .83).abs())) * envelope * size.height;
-      paint.color = Color.lerp(
-        _LoginPalette.cyan,
-        _LoginPalette.violet,
-        i / 36,
-      )!.withValues(alpha: .65);
-      canvas.drawLine(
-        Offset(x, (size.height - h) / 2),
-        Offset(x, (size.height + h) / 2),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_MusicWavePainter oldDelegate) => false;
 }
 
 class _AuroraBackground extends StatefulWidget {
@@ -701,7 +656,7 @@ class _AuroraPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final phase = motion.value * math.pi * 2;
     final bounds = Offset.zero & size;
-    canvas.drawRect(bounds, Paint()..color = _LoginPalette.navy);
+    canvas.drawRect(bounds, Paint()..color = _LoginPalette.background);
     void glow(Offset center, double width, double height, Color color) {
       canvas.save();
       canvas.translate(center.dx, center.dy);
@@ -737,6 +692,12 @@ class _AuroraPainter extends CustomPainter {
       size.height * .65,
       const Color(0xFF885CF6),
     );
+    glow(
+      Offset(size.width * (.6 + .08 * math.sin(phase)), size.height * .08),
+      size.width * .8,
+      size.height * .45,
+      const Color(0xFF71B7F3),
+    );
     final path = Path();
     for (var i = 0; i <= 60; i++) {
       final t = i / 60;
@@ -755,8 +716,8 @@ class _AuroraPainter extends CustomPainter {
         ..strokeWidth = 1
         ..shader = LinearGradient(
           colors: [
-            _LoginPalette.cyan.withValues(alpha: 0),
-            _LoginPalette.cyan.withValues(alpha: .18),
+            _LoginPalette.primary.withValues(alpha: 0),
+            _LoginPalette.primary.withValues(alpha: .18),
             _LoginPalette.violet.withValues(alpha: .12),
             _LoginPalette.violet.withValues(alpha: 0),
           ],
@@ -1184,12 +1145,12 @@ class _PrimaryLoginButton extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
         gradient: const LinearGradient(
-          colors: [_LoginPalette.buttonCyan, _LoginPalette.buttonViolet],
+          colors: [_LoginPalette.buttonStart, _LoginPalette.buttonViolet],
         ),
         boxShadow: [
           if (!isLoading)
             BoxShadow(
-              color: _LoginPalette.cyan.withValues(alpha: .16),
+              color: _LoginPalette.primary.withValues(alpha: .16),
               blurRadius: 20,
               offset: const Offset(0, 6),
             ),
@@ -1257,7 +1218,7 @@ class _LoginTabBar extends StatelessWidget {
                         ? _LoginPalette.text
                         : scheme.onSurfaceVariant,
                     backgroundColor: entry.$1 == selectedIndex
-                        ? _LoginPalette.buttonCyan
+                        ? _LoginPalette.buttonStart
                         : Colors.transparent,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),

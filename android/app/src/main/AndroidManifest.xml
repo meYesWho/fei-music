@@ -15,7 +15,7 @@
 
     <application
         android:label="慧声飞扬"
-        android:name="${applicationName}"
+        android:name=".MusicApplication"
         android:usesCleartextTraffic="true"
         android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher">

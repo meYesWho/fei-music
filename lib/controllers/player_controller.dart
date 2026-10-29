@@ -6,7 +6,6 @@ import 'dart:math' as math;
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -132,15 +131,9 @@ class PlayerController extends ChangeNotifier {
       _syncBluetoothLyricsFromPosition();
       // position 高频变化仅推送到 positionNotifier，避免全量广播触发整页 rebuild
     });
-    // Send timing anchors; Android animates karaoke progress at display refresh.
-    SchedulerBinding.instance.addPersistentFrameCallback((_) {
-      if (_shouldShowDesktopLyrics &&
-          isPlaying &&
-          lyrics.isNotEmpty &&
-          !_isScrubbing) {
-        _syncDesktopKaraokeProgress();
-      }
-    });
+    // The position stream sends timing anchors. Android's Choreographer
+    // interpolates them at display refresh, so app frames need no platform call
+    // (or permanent callback retaining this controller after disposal).
     _durationSub = audioPlayer.durationStream.listen((value) {
       duration = value ?? Duration.zero;
       notifyListeners();

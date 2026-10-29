@@ -501,70 +501,91 @@ class _LandscapePlayerContent extends StatelessWidget {
                       Expanded(
                         child: LayoutBuilder(
                           builder: (context, leftConstraints) {
-                            final shortLayout = leftConstraints.maxHeight < 520;
                             final contentWidth = math.min(
                               leftConstraints.maxWidth,
-                              leftConstraints.maxHeight < 300 ? 320.0 : 420.0,
+                              560.0,
                             );
-                            final controlsHeight =
-                                78 *
-                                _largePosterControlsLayout(contentWidth).scale;
-                            // 歌曲信息只保留在顶部；短屏将封面与快捷操作并排。
-                            final artworkHeight = math.max(
-                              64.0,
-                              leftConstraints.maxHeight - controlsHeight - 84,
+                            final controlsWidth = math.min(contentWidth, 440.0);
+                            final controlsHeight = math.max(
+                              48.0,
+                              78 *
+                                  _largePosterControlsLayout(
+                                    controlsWidth,
+                                  ).scale,
                             );
-                            final artworkSize = shortLayout
-                                ? math.min(
-                                    contentWidth * .42,
-                                    math.min(156.0, artworkHeight),
-                                  )
-                                : math.min(
-                                    contentWidth * .76,
-                                    (leftConstraints.maxHeight -
-                                            controlsHeight -
-                                            180)
-                                        .clamp(140.0, 320.0),
-                                  );
-                            final artwork = SizedBox.square(
-                              dimension: artworkSize,
-                              child: _LandscapeArtworkShowcase(
-                                player: player,
-                                song: song,
-                                compact: shortLayout,
-                              ),
+                            final textScale = MediaQuery.textScalerOf(context);
+                            final dockHeight =
+                                controlsHeight +
+                                48 +
+                                textScale.scale(12) * 1.5 +
+                                12;
+                            final minimumHeight = dockHeight + 48;
+                            final contentHeight = math.max(
+                              leftConstraints.maxHeight,
+                              minimumHeight,
                             );
                             final actions = _PosterActions(
                               player: player,
                               auth: auth,
                               song: song,
                             );
-                            return Center(
-                              child: SizedBox(
-                                width: contentWidth,
-                                child: SingleChildScrollView(
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      minHeight: leftConstraints.maxHeight,
-                                    ),
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        if (shortLayout)
-                                          Row(
+                            final content = SizedBox(
+                              width: contentWidth,
+                              height: contentHeight,
+                              child: Column(
+                                children: [
+                                  Expanded(
+                                    child: LayoutBuilder(
+                                      builder: (context, artworkConstraints) {
+                                        final sideActions =
+                                            artworkConstraints.maxHeight < 250;
+                                        final artworkSize = math.min(
+                                          sideActions
+                                              ? contentWidth * .46
+                                              : contentWidth * .92,
+                                          math.max(
+                                            0.0,
+                                            artworkConstraints.maxHeight -
+                                                (sideActions ? 12 : 64),
+                                          ),
+                                        );
+                                        final artwork = SizedBox.square(
+                                          dimension: artworkSize,
+                                          child: _LandscapeArtworkShowcase(
+                                            player: player,
+                                            song: song,
+                                            compact: sideActions,
+                                          ),
+                                        );
+                                        if (sideActions) {
+                                          return Row(
                                             children: [
-                                              artwork,
-                                              const SizedBox(width: 16),
+                                              Expanded(
+                                                child: Center(child: artwork),
+                                              ),
+                                              const SizedBox(width: 12),
                                               Expanded(child: actions),
                                             ],
-                                          )
-                                        else ...[
-                                          artwork,
-                                          const SizedBox(height: 16),
-                                          actions,
-                                        ],
-                                        SizedBox(height: shortLayout ? 8 : 12),
+                                          );
+                                        }
+                                        return Column(
+                                          children: [
+                                            Expanded(
+                                              child: Center(child: artwork),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            actions,
+                                            const SizedBox(height: 8),
+                                          ],
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: controlsWidth,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
                                         _Progress(
                                           player: player,
                                           bright: true,
@@ -573,7 +594,7 @@ class _LandscapePlayerContent extends StatelessWidget {
                                             song: song,
                                           ),
                                         ),
-                                        SizedBox(height: shortLayout ? 4 : 8),
+                                        const SizedBox(height: 4),
                                         _Controls(
                                           player: player,
                                           bright: true,
@@ -582,12 +603,21 @@ class _LandscapePlayerContent extends StatelessWidget {
                                           largePlaybackButtons: true,
                                           onQueue: onQueue,
                                         ),
-                                        SizedBox(height: shortLayout ? 0 : 10),
+                                        const SizedBox(height: 8),
                                       ],
                                     ),
                                   ),
-                                ),
+                                ],
                               ),
+                            );
+                            return Align(
+                              alignment: Alignment.bottomCenter,
+                              child: leftConstraints.maxHeight < minimumHeight
+                                  ? SingleChildScrollView(
+                                      reverse: true,
+                                      child: content,
+                                    )
+                                  : content,
                             );
                           },
                         ),

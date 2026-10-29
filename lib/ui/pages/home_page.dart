@@ -47,6 +47,7 @@ class HomePage extends StatefulWidget {
     required this.localMusic,
     this.sectionIndex = 0,
     this.onTabSwitch,
+    this.updateCheck,
   });
 
   final MusicApi api;
@@ -56,6 +57,7 @@ class HomePage extends StatefulWidget {
   final ThemeController theme;
   final DownloadController downloads;
   final LocalMusicController localMusic;
+  final Future<AppVersionInfo?>? updateCheck;
   final int sectionIndex;
   final ValueChanged<int>? onTabSwitch;
 
@@ -173,6 +175,8 @@ class _HomePageState extends State<HomePage> {
   /// 避免开关尚未从磁盘读出时被误判为关闭。
   Future<void> _checkAndAutoPlay(_HomeData data) async {
     if (_hasAutoPlayed) return;
+    final update = await widget.updateCheck;
+    if (!mounted || update?.forceUpdate == true) return;
     // 等待播放器设置恢复完成（含开机自启开关），最多兜底 2 秒，
     // 防止 SharedPreferences 异常时永久挂起。
     await Future.any([
@@ -352,12 +356,15 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _checkForUpdates() async {
     try {
-      final version = await _updateService.checkForUpdate();
+      final version =
+          await (widget.updateCheck ?? _updateService.checkForUpdate());
       if (!mounted || version == null) {
         return;
       }
 
       if (version.forceUpdate) {
+        // The application-level gate owns forced updates, including pushed routes.
+        if (widget.updateCheck != null) return;
         if (_autoUpdateDialogShown) {
           return;
         }

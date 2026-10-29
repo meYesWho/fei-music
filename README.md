@@ -13,7 +13,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Flutter-3.11+-02569B?logo=flutter&logoColor=white" alt="Flutter" />
   <img src="https://img.shields.io/badge/Dart-3.11+-0175C2?logo=dart&logoColor=white" alt="Dart" />
-  <img src="https://img.shields.io/badge/Version-9.1.0-4CAF50" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-9.1.1-4CAF50" alt="Version" />
 </p>
 
 <p align="center">
@@ -39,17 +39,27 @@
 
 ## 📸 预览
 
-<!-- TODO: 截图占位 — 请替换为实际截图 -->
+以下为 Android 模拟器运行当前页面的截图，按手机、平板与车机尺寸渲染；采集时通过真实接口播放周杰伦《晴天》，使用真实封面与同步歌词。
 
-## 功能截图
+| 手机首页 | 手机播放 | 手机歌词 |
+|:-------:|:-------:|:-------:|
+| ![手机首页](screenshots/home.png) | ![手机播放](screenshots/phone-player.png) | ![手机歌词](screenshots/phone-lyrics.png) |
 
-| 首页推荐 | 播放器 | 歌词 |
-|:-------:|:------:|:----:|
-| ![首页](screenshots/home.jpg) | ![播放器](screenshots/player.jpg) | ![歌词](screenshots/lrc.jpg) |
+| 我的 · 彩色入口 | 设置 | 极光登录 |
+|:--------------:|:----:|:--------:|
+| ![我的](screenshots/library.png) | ![设置](screenshots/settings.png) | ![登录](screenshots/login.png) |
 
-| 个人库 | 搜索页 | 歌单详情 |
-|:------:|:------:|:--------:|
-| ![我的](screenshots/library.jpg) | ![搜索](screenshots/search.jpg) | ![歌单](screenshots/playlist.jpg) |
+### 平板歌词播放
+
+![平板歌词播放](screenshots/tablet-lyrics.png)
+
+### 1024 × 634 横屏播放
+
+![横屏播放](screenshots/tablet-reference.png)
+
+### 车机首页
+
+![车机首页](screenshots/car-home.png)
 
 
 ---
@@ -307,6 +317,7 @@ lib/
 | 9.0.2 / v9.0.2 | 9.0.2+902 | 902 |
 | 9.0.9 / v9.0.9 | 9.0.9+909 | 909 |
 | 9.1.0 / v9.1.0 | 9.1.0+910 | 910 |
+| 9.1.1 / v9.1.1 | 9.1.1+911 | 911 |
 
 发布前同步修改 `pubspec.yaml`、`lib/config/app_config.dart` 的 `appVersion` 和 `appVersionCode`。版本号统一使用 `major.minor.patch` 格式，Android 系统版本名称与应用内显示保持一致。
 

@@ -49,10 +49,10 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   // 折叠状态管理（改 tab 为折叠）
-  bool _expandedCreated = true;
-  bool _expandedCollected = true;
+  bool _expandedCreated = false;
+  bool _expandedCollected = false;
   bool _expandedAlbums = false;
-  bool _expandedCloud = true;
+  bool _expandedCloud = false;
 
   // 歌单排序模式
   _PlaylistSortMode _sortMode = _PlaylistSortMode.defaultOrder;
@@ -693,31 +693,32 @@ class _LibraryQuickGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final tiles = [
       _QuickHubTile(
         icon: Icons.favorite_border_rounded,
-        color: Theme.of(context).colorScheme.primary,
+        color: isDark ? const Color(0xFFFF93B7) : const Color(0xFFE65F91),
         title: '我喜欢',
         subtitle: '${auth.likedCount} 首收藏',
         onTap: onOpenLiked,
       ),
       _QuickHubTile(
         icon: Icons.history_rounded,
-        color: Theme.of(context).colorScheme.primary,
+        color: isDark ? const Color(0xFFF0B575) : const Color(0xFFC57A32),
         title: '最近播放',
         subtitle: '重温心动旋律',
         onTap: onOpenRecent,
       ),
       _QuickHubTile(
         icon: Icons.library_music_outlined,
-        color: Theme.of(context).colorScheme.primary,
+        color: isDark ? const Color(0xFF88B9F1) : const Color(0xFF4B85C9),
         title: '本地音乐',
         subtitle: '${localMusic.songs.length} 首歌曲',
         onTap: onOpenLocal,
       ),
       _QuickHubTile(
         icon: Icons.download_outlined,
-        color: Theme.of(context).colorScheme.primary,
+        color: isDark ? const Color(0xFF79C9AD) : const Color(0xFF388C78),
         title: '已下载',
         subtitle: '${downloads.downloadedSongs.length} 首歌曲',
         onTap: onOpenDownloads,
