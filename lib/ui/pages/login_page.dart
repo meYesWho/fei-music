@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../design_tokens.dart';
 import 'package:flutter/services.dart';
 
 import '../../controllers/auth_controller.dart';
+import '../../services/app_haptics.dart';
 import '../../models/music_models.dart';
 import '../../services/music_api.dart';
 import '../widgets/toast.dart';
@@ -338,195 +340,433 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      backgroundColor: colorScheme.surfaceContainer,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 900;
-            final form = ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!wide) ...[
-                    _LoginHeader(colorScheme: colorScheme),
-                    const SizedBox(height: 40),
-                  ] else ...[
-                    Text(
-                      '欢迎回来',
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                        color: colorScheme.onSurface,
-                        letterSpacing: -.8,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '登录，开启属于你的音乐时刻',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-                  ],
-                  _LoginTabBar(
-                    selectedIndex: _tabIndex,
-                    onChanged: (i) {
-                      setState(() => _tabIndex = i);
-                      if (i == 1) _loadQrCode();
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                  if (_tabIndex == 0)
-                    _LoginForm(
-                      auth: widget.auth,
-                      codeController: _codeController,
-                      codeFocus: _codeFocus,
-                      codeSeconds: _codeSeconds,
-                      errorText: _localError ?? widget.auth.errorMessage,
-                      mobileController: _mobileController,
-                      mobileFocus: _mobileFocus,
-                      onLogin: _login,
-                      onSendCode: _sendCode,
-                    )
-                  else
-                    _QrLoginForm(
-                      qrCode: _qrCode,
-                      isLoading: _qrLoading,
-                      statusText: _qrStatusText,
-                      isExpired: _qrExpired,
-                      onRefresh: _loadQrCode,
-                    ),
-                  const SizedBox(height: 28),
-                  Text(
-                    '好音乐，值得每一次相遇',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    '与酷狗同步，请先注册酷狗账号，再使用酷狗账号登录。',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11,
-                      height: 1.45,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '本项目仅供学习交流使用，请勿用于商业用途。',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11,
-                      height: 1.45,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            );
-            return SingleChildScrollView(
-              padding: EdgeInsets.symmetric(
-                horizontal: wide ? 56 : 24,
-                vertical: 32,
-              ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: (constraints.maxHeight - 64).clamp(
-                    0,
-                    double.infinity,
-                  ),
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1120),
-                    child: wide
-                        ? Row(
-                            children: [
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(right: 64),
-                                  child: _LoginHeader(
-                                    colorScheme: colorScheme,
-                                    expanded: true,
+    final theme = Theme.of(context);
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: _LoginPalette.cyan,
+          brightness: Brightness.light,
+        ).copyWith(
+          primary: _LoginPalette.cyan,
+          onPrimary: Colors.white,
+          surface: _LoginPalette.panel,
+          onSurface: _LoginPalette.text,
+          onSurfaceVariant: _LoginPalette.muted,
+          surfaceContainer: const Color(0xFFF0F5FF),
+          surfaceContainerHighest: const Color(0xFFE6EDF8),
+          outlineVariant: const Color(0xFFBBC9DC),
+          error: const Color(0xFFB32643),
+        );
+    return Theme(
+      data: theme.copyWith(colorScheme: scheme, brightness: Brightness.light),
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: _LoginPalette.navy,
+        ),
+        child: Scaffold(
+          backgroundColor: _LoginPalette.navy,
+          body: Stack(
+            children: [
+              const Positioned.fill(child: _AuroraBackground()),
+              SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final wide = constraints.maxWidth >= 860;
+                    final compact = constraints.maxHeight < 650;
+                    final gutter = constraints.maxWidth < 380 ? 20.0 : 28.0;
+                    final form = ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (!wide) ...[
+                            _LoginHeader(compact: compact),
+                            SizedBox(height: compact ? 24 : 36),
+                          ],
+                          Container(
+                            padding: EdgeInsets.all(
+                              constraints.maxWidth < 380 ? 18 : 24,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _LoginPalette.panel.withValues(alpha: .88),
+                              borderRadius: BorderRadius.circular(28),
+                              border: Border.all(
+                                color: const Color(0xFFD6E2F0),
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x122B5280),
+                                  blurRadius: 36,
+                                  offset: Offset(0, 16),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _LoginTabBar(
+                                  selectedIndex: _tabIndex,
+                                  onChanged: (i) {
+                                    setState(() => _tabIndex = i);
+                                    if (i == 1) _loadQrCode();
+                                  },
+                                ),
+                                const SizedBox(height: 24),
+                                if (_tabIndex == 0)
+                                  _LoginForm(
+                                    auth: widget.auth,
+                                    codeController: _codeController,
+                                    codeFocus: _codeFocus,
+                                    codeSeconds: _codeSeconds,
+                                    errorText:
+                                        _localError ?? widget.auth.errorMessage,
+                                    mobileController: _mobileController,
+                                    mobileFocus: _mobileFocus,
+                                    onLogin: _login,
+                                    onSendCode: _sendCode,
+                                  )
+                                else
+                                  _QrLoginForm(
+                                    qrCode: _qrCode,
+                                    isLoading: _qrLoading,
+                                    statusText: _qrStatusText,
+                                    isExpired: _qrExpired,
+                                    onRefresh: _loadQrCode,
                                   ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Align(
-                                  alignment: Alignment.centerRight,
-                                  child: form,
-                                ),
-                              ),
-                            ],
-                          )
-                        : form,
-                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          const Text(
+                            '与酷狗同步，请先注册酷狗账号，再使用酷狗账号登录。',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.65,
+                              color: _LoginPalette.muted,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            '本项目仅供学习交流使用，请勿用于商业用途。',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.65,
+                              color: _LoginPalette.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                    return SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: wide ? 56 : gutter,
+                        vertical: compact ? 24 : 40,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: math.max(
+                            0,
+                            constraints.maxHeight - (compact ? 48 : 80),
+                          ),
+                        ),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1100),
+                            child: wide
+                                ? Row(
+                                    children: [
+                                      const Expanded(
+                                        child: Padding(
+                                          padding: EdgeInsets.only(right: 56),
+                                          child: _LoginHeader(expanded: true),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Align(
+                                          alignment: Alignment.centerRight,
+                                          child: form,
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : form,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
-            );
-          },
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _LoginHeader extends StatelessWidget {
-  const _LoginHeader({required this.colorScheme, this.expanded = false});
+abstract final class _LoginPalette {
+  static const navy = Color(0xFFF5F9FF);
+  static const panel = Color(0xFFFFFFFF);
+  static const cyan = Color(0xFF087E9A);
+  static const violet = Color(0xFF7164C6);
+  static const buttonCyan = Color(0xFFBCECEF);
+  static const buttonViolet = Color(0xFFDCD5FA);
+  static const text = Color(0xFF172E49);
+  static const muted = Color(0xFF526781);
+}
 
-  final ColorScheme colorScheme;
+class _LoginHeader extends StatelessWidget {
+  const _LoginHeader({this.expanded = false, this.compact = false});
   final bool expanded;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: expanded
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          '让喜欢的音乐，\n陪你每一刻。',
-          style: TextStyle(
-            fontSize: expanded ? 48 : 34,
-            height: 1.3,
-            color: colorScheme.onSurface,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -1.5,
-          ),
-        ),
-        if (expanded) ...[
-          const SizedBox(height: 48),
-          Container(
-            width: 40,
-            height: 3,
+        ExcludeSemantics(
+          child: Container(
+            width: compact ? 52 : 64,
+            height: compact ? 52 : 64,
             decoration: BoxDecoration(
-              color: colorScheme.primary,
-              borderRadius: BorderRadius.circular(3),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x182B5280),
+                  blurRadius: 24,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Image.asset('lib/assets/logo.png', fit: BoxFit.contain),
             ),
           ),
-          const SizedBox(height: 16),
-          Text(
+        ),
+        SizedBox(height: compact ? 16 : 20),
+        Text(
+          '慧声飞扬',
+          textAlign: expanded ? TextAlign.left : TextAlign.center,
+          style: TextStyle(
+            fontSize: expanded ? 48 : 34,
+            height: 1.2,
+            letterSpacing: 3,
+            color: _LoginPalette.text,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '让喜欢的音乐，陪你每一刻。',
+          textAlign: expanded ? TextAlign.left : TextAlign.center,
+          style: TextStyle(
+            fontSize: expanded ? 20 : 14,
+            height: 1.6,
+            color: _LoginPalette.muted,
+          ),
+        ),
+        if (!compact) ...[
+          const SizedBox(height: 24),
+          ExcludeSemantics(
+            child: SizedBox(
+              width: expanded ? 280 : 160,
+              height: expanded ? 70 : 30,
+              child: CustomPaint(painter: _MusicWavePainter()),
+            ),
+          ),
+        ],
+        if (expanded) ...[
+          const SizedBox(height: 24),
+          const Text(
             'YOUR MUSIC. YOUR MOMENT.',
             style: TextStyle(
-              color: colorScheme.onSurfaceVariant,
               fontSize: 11,
-              fontWeight: FontWeight.w600,
               letterSpacing: 2,
+              color: _LoginPalette.muted,
             ),
           ),
         ],
       ],
     );
   }
+}
+
+class _MusicWavePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 37; i++) {
+      final x = size.width * i / 36;
+      final envelope = math.sin(math.pi * i / 36);
+      final h =
+          (0.12 + .88 * (math.sin(i * .83).abs())) * envelope * size.height;
+      paint.color = Color.lerp(
+        _LoginPalette.cyan,
+        _LoginPalette.violet,
+        i / 36,
+      )!.withValues(alpha: .65);
+      canvas.drawLine(
+        Offset(x, (size.height - h) / 2),
+        Offset(x, (size.height + h) / 2),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MusicWavePainter oldDelegate) => false;
+}
+
+class _AuroraBackground extends StatefulWidget {
+  const _AuroraBackground();
+  @override
+  State<_AuroraBackground> createState() => _AuroraBackgroundState();
+}
+
+class _AuroraBackgroundState extends State<_AuroraBackground>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final AnimationController _motion = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 24),
+  );
+  bool _foreground = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncMotion();
+  }
+
+  void _syncMotion() {
+    final active =
+        _foreground &&
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    if (active) {
+      if (!_motion.isAnimating) _motion.repeat();
+    } else {
+      _motion.stop();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _syncMotion();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: RepaintBoundary(
+      child: CustomPaint(painter: _AuroraPainter(_motion)),
+    ),
+  );
+}
+
+class _AuroraPainter extends CustomPainter {
+  _AuroraPainter(this.motion) : super(repaint: motion);
+  final Animation<double> motion;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final phase = motion.value * math.pi * 2;
+    final bounds = Offset.zero & size;
+    canvas.drawRect(bounds, Paint()..color = _LoginPalette.navy);
+    void glow(Offset center, double width, double height, Color color) {
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.scale(width, height);
+      canvas.drawCircle(
+        Offset.zero,
+        1,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              color.withValues(alpha: .28),
+              color.withValues(alpha: .09),
+              color.withValues(alpha: 0),
+            ],
+            stops: const [0, .5, 1],
+          ).createShader(const Rect.fromLTWH(-1, -1, 2, 2)),
+      );
+      canvas.restore();
+    }
+
+    glow(
+      Offset(size.width * (.12 + .1 * math.sin(phase)), size.height * .2),
+      size.width * .85,
+      size.height * .5,
+      const Color(0xFF24D9D3),
+    );
+    glow(
+      Offset(
+        size.width * (.94 + .08 * math.cos(phase)),
+        size.height * (.6 + .08 * math.sin(phase)),
+      ),
+      size.width * .75,
+      size.height * .65,
+      const Color(0xFF885CF6),
+    );
+    final path = Path();
+    for (var i = 0; i <= 60; i++) {
+      final t = i / 60;
+      final x = size.width * t;
+      final y = size.height * (.28 + .075 * math.sin(t * 5 + phase));
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..shader = LinearGradient(
+          colors: [
+            _LoginPalette.cyan.withValues(alpha: 0),
+            _LoginPalette.cyan.withValues(alpha: .18),
+            _LoginPalette.violet.withValues(alpha: .12),
+            _LoginPalette.violet.withValues(alpha: 0),
+          ],
+        ).createShader(bounds),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_AuroraPainter oldDelegate) =>
+      oldDelegate.motion != motion;
 }
 
 class _LoginForm extends StatelessWidget {
@@ -558,88 +798,90 @@ class _LoginForm extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final isBusy = auth.isLoading;
     final canSendCode = !isBusy && codeSeconds == 0;
+    void activateLogin() {
+      if (isBusy) return;
+      unawaited(AppHaptics.lightImpact());
+      onLogin();
+    }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(AppRadius.xxl),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: .5),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _LoginTextField(
+          controller: mobileController,
+          focusNode: mobileFocus,
+          icon: Icons.phone_iphone_rounded,
+          hintText: '手机号',
+          keyboardType: TextInputType.phone,
+          textInputAction: TextInputAction.next,
+          enabled: !isBusy,
+          maxLength: 11,
+          autofillHints: const [AutofillHints.telephoneNumber],
+          onSubmitted: (_) => codeFocus.requestFocus(),
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '登录你的音乐世界',
-              style: textTheme.titleLarge?.copyWith(
-                color: colorScheme.onSurface,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 18),
-            _LoginTextField(
-              controller: mobileController,
-              focusNode: mobileFocus,
-              icon: Icons.phone_iphone_rounded,
-              hintText: '手机号',
-              keyboardType: TextInputType.phone,
-              textInputAction: TextInputAction.next,
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final stacked =
+                constraints.maxWidth /
+                    MediaQuery.textScalerOf(context).scale(1) <
+                270;
+            final code = _LoginTextField(
+              controller: codeController,
+              focusNode: codeFocus,
+              icon: Icons.password_rounded,
+              hintText: '验证码',
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
               enabled: !isBusy,
-              maxLength: 11,
-              autofillHints: const [AutofillHints.telephoneNumber],
-              onSubmitted: (_) => codeFocus.requestFocus(),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _LoginTextField(
-                    controller: codeController,
-                    focusNode: codeFocus,
-                    icon: Icons.password_rounded,
-                    hintText: '验证码',
-                    keyboardType: TextInputType.number,
-                    textInputAction: TextInputAction.done,
-                    enabled: !isBusy,
-                    maxLength: 8,
-                    autofillHints: const [AutofillHints.oneTimeCode],
-                    onSubmitted: (_) => onLogin(),
+              maxLength: 8,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              onSubmitted: (_) => activateLogin(),
+            );
+            final send = _CodeButton(
+              enabled: canSendCode,
+              label: codeSeconds > 0 ? '${codeSeconds}s' : '获取验证码',
+              onTap: onSendCode,
+            );
+            return stacked
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      code,
+                      const SizedBox(height: 8),
+                      Align(alignment: Alignment.centerRight, child: send),
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: code),
+                      const SizedBox(width: 10),
+                      send,
+                    ],
+                  );
+          },
+        ),
+        const SizedBox(height: 18),
+        _PrimaryLoginButton(isLoading: isBusy, onTap: activateLogin),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: errorText == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  key: ValueKey(errorText),
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Text(
+                    errorText!,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.error,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                _CodeButton(
-                  enabled: canSendCode,
-                  label: codeSeconds > 0 ? '${codeSeconds}s' : '获取验证码',
-                  onTap: onSendCode,
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            _PrimaryLoginButton(isLoading: isBusy, onTap: onLogin),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              child: errorText == null
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      key: ValueKey(errorText),
-                      padding: const EdgeInsets.only(top: 14),
-                      child: Text(
-                        errorText!,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colorScheme.error,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-            ),
-          ],
         ),
-      ),
+      ],
     );
   }
 }
@@ -711,7 +953,10 @@ class _AccountOptionTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.xl),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.xl),
-        onTap: () => Navigator.of(context).pop(account),
+        onTap: () {
+          unawaited(AppHaptics.selectionClick());
+          Navigator.of(context).pop(account);
+        },
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
@@ -867,9 +1112,11 @@ class _LoginTextField extends StatelessWidget {
                     errorBorder: InputBorder.none,
                     focusedErrorBorder: InputBorder.none,
                     isDense: true,
-                    contentPadding: EdgeInsets.zero,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 16),
                     labelText: hintText,
                     hintText: hintText,
+                    labelStyle: TextStyle(color: colorScheme.onSurfaceVariant),
+                    floatingLabelStyle: TextStyle(color: colorScheme.primary),
                     hintStyle: TextStyle(
                       color: colorScheme.onSurfaceVariant,
                       fontWeight: FontWeight.w700,
@@ -911,7 +1158,12 @@ class _CodeButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
           ),
         ),
-        onPressed: enabled ? onTap : null,
+        onPressed: enabled
+            ? () {
+                unawaited(AppHaptics.lightImpact());
+                onTap();
+              }
+            : null,
         child: Text(
           label,
           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
@@ -928,21 +1180,46 @@ class _PrimaryLoginButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(56),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
-      onPressed: isLoading ? null : onTap,
-      child: isLoading
-          ? const SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : const Text(
-              '登录',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: const LinearGradient(
+          colors: [_LoginPalette.buttonCyan, _LoginPalette.buttonViolet],
+        ),
+        boxShadow: [
+          if (!isLoading)
+            BoxShadow(
+              color: _LoginPalette.cyan.withValues(alpha: .16),
+              blurRadius: 20,
+              offset: const Offset(0, 6),
             ),
+        ],
+      ),
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: Colors.transparent,
+          foregroundColor: _LoginPalette.text,
+          disabledBackgroundColor: const Color(0xFFBBC9DC),
+          minimumSize: const Size.fromHeight(56),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+        onPressed: isLoading ? null : onTap,
+        child: isLoading
+            ? const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: _LoginPalette.text,
+                ),
+              )
+            : const Text(
+                '登录',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+      ),
     );
   }
 }
@@ -968,14 +1245,19 @@ class _LoginTabBar extends StatelessWidget {
               child: Semantics(
                 selected: entry.$1 == selectedIndex,
                 child: TextButton(
-                  onPressed: () => onChanged(entry.$1),
+                  onPressed: () {
+                    if (entry.$1 != selectedIndex) {
+                      unawaited(AppHaptics.selectionClick());
+                    }
+                    onChanged(entry.$1);
+                  },
                   style: TextButton.styleFrom(
                     minimumSize: const Size(48, 48),
                     foregroundColor: entry.$1 == selectedIndex
-                        ? scheme.onSurface
+                        ? _LoginPalette.text
                         : scheme.onSurfaceVariant,
                     backgroundColor: entry.$1 == selectedIndex
-                        ? scheme.surface
+                        ? _LoginPalette.buttonCyan
                         : Colors.transparent,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -1062,6 +1344,7 @@ class _QrLoginForm extends StatelessWidget {
             const SizedBox(height: 24),
             Text(
               statusText,
+              textAlign: TextAlign.center,
               style: textTheme.bodyMedium?.copyWith(
                 color: isExpired
                     ? colorScheme.error
@@ -1071,26 +1354,14 @@ class _QrLoginForm extends StatelessWidget {
             ),
             if (isExpired) ...[
               const SizedBox(height: 20),
-              GestureDetector(
-                onTap: onRefresh,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary,
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                  ),
-                  child: Text(
-                    '刷新二维码',
-                    style: TextStyle(
-                      color: colorScheme.onPrimary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
+              FilledButton.icon(
+                onPressed: () {
+                  unawaited(AppHaptics.lightImpact());
+                  onRefresh();
+                },
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('刷新二维码'),
+                style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),
               ),
             ],
           ],

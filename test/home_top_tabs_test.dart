@@ -29,7 +29,7 @@ void main() {
         ),
       );
 
-      expect(tester.getSize(find.byType(HomeTopTabs)), const Size(208, 48));
+      expect(tester.getSize(find.byType(HomeTopTabs)), const Size(184, 48));
       for (final label in ['推荐', '电台']) {
         final target = find.ancestor(
           of: find.text(label),
@@ -68,7 +68,7 @@ void main() {
           ),
         );
 
-        expect(tester.getSize(find.byType(HomeTopTabs)).width, 208);
+        expect(tester.getSize(find.byType(HomeTopTabs)).width, 184);
         expect(
           tester.getSize(find.byType(HomeTopTabs)).height,
           greaterThan(48),

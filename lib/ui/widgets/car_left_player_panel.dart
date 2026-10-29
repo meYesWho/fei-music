@@ -5,6 +5,7 @@ import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart';
 import 'car_panel_lyrics.dart';
+import 'song_action_sheets.dart';
 import 'marquee_text.dart';
 import 'playback_queue_sheet.dart';
 import 'player_artwork_background.dart';
@@ -166,7 +167,7 @@ class CarLeftPlayerPanel extends StatelessWidget {
                                           tooltip: liked ? '取消收藏' : '收藏',
                                           onPressed:
                                               song.source == SongSource.kugou
-                                              ? () => auth.toggleLike(song)
+                                              ? () => toggleSongLikeWithFeedback(auth: auth, song: song)
                                               : null,
                                           icon: Icon(
                                             liked

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/app_haptics.dart';
 
 import '../design_tokens.dart';
 import 'liquid_glass_ui.dart';
@@ -12,13 +13,28 @@ class SettingsSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-          color: Theme.of(context).colorScheme.primary,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.8,
-        ),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 14,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primary,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: Theme.of(context).colorScheme.primary,
+                fontWeight: FontWeight.w800,
+                letterSpacing: .6,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -32,7 +48,7 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LiquidGlassCard(
-      borderRadius: AppRadius.lg,
+      borderRadius: AppRadius.xxl,
       padding: EdgeInsets.zero,
       enableTouchFlex: false,
       child: Column(children: children),
@@ -64,13 +80,26 @@ class SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return InkWell(
-      onTap: onTap,
+      onTap: onTap == null
+          ? null
+          : () {
+              AppHaptics.lightImpact();
+              onTap!();
+            },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            SizedBox(
-              width: 32,
+            Container(
+              width: 38,
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: (iconColor ?? colorScheme.primary).withValues(
+                  alpha: .09,
+                ),
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: loading
                   ? SizedBox.square(
                       dimension: 20,
@@ -131,6 +160,7 @@ class SettingsSwitchTile extends StatelessWidget {
     required this.onChanged,
     this.iconColor,
     this.subtitle,
+    this.enableHaptics = true,
   });
 
   final IconData icon;
@@ -139,6 +169,7 @@ class SettingsSwitchTile extends StatelessWidget {
   final String? subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
+  final bool enableHaptics;
 
   @override
   Widget build(BuildContext context) {
@@ -147,8 +178,14 @@ class SettingsSwitchTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(
         children: [
-          SizedBox(
-            width: 32,
+          Container(
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: (iconColor ?? colorScheme.primary).withValues(alpha: .09),
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Icon(
               icon,
               size: 22,
@@ -178,7 +215,13 @@ class SettingsSwitchTile extends StatelessWidget {
               ],
             ),
           ),
-          Switch(value: value, onChanged: onChanged),
+          Switch(
+            value: value,
+            onChanged: (value) {
+              if (enableHaptics) AppHaptics.selectionClick();
+              onChanged(value);
+            },
+          ),
         ],
       ),
     );

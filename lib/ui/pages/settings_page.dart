@@ -9,13 +9,14 @@ import '../../controllers/player_controller.dart';
 import '../../controllers/theme_controller.dart';
 import '../../controllers/local_music_controller.dart';
 import '../../services/cache_service.dart';
+import '../../services/app_haptics.dart';
 import '../../services/music_api.dart';
 import '../widgets/audio_effects_sheet.dart';
 import '../widgets/audio_quality_sheet.dart';
 import '../widgets/toast.dart';
 import 'about_page.dart';
 import 'audio_interruption_settings_page.dart';
-import 'desktop_lyrics_settings_page.dart';
+import 'lyrics_settings_page.dart';
 import 'playback_settings_page.dart';
 import 'playback_panel_settings_page.dart';
 import 'account_settings_page.dart';
@@ -58,7 +59,13 @@ class SettingsPage extends StatelessWidget {
             title: const Text('设置'),
           ),
           body: AnimatedBuilder(
-            animation: Listenable.merge([auth, player, ?localMusic, theme]),
+            animation: Listenable.merge([
+              auth,
+              player,
+              ?localMusic,
+              theme,
+              AppHaptics.instance,
+            ]),
             builder: (context, _) {
               return AdaptiveContentPadding(
                 child: ListView(
@@ -83,6 +90,43 @@ class SettingsPage extends StatelessWidget {
                               ),
                             ),
                           ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    const SettingsSectionHeader(title: '常用'),
+                    const SizedBox(height: 8),
+                    SettingsCard(
+                      children: [
+                        SettingsTile(
+                          icon: Icons.lyrics_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '歌词',
+                          subtitle: '显示效果、切换动画、蓝牙歌词与桌面歌词',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  LyricsSettingsPage(player: player),
+                            ),
+                          ),
+                        ),
+                        const SettingsDivider(),
+                        SettingsTile(
+                          icon: Icons.high_quality_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '默认音质',
+                          subtitle: player.audioQuality.label,
+                          onTap: () => _selectDefaultAudioQuality(context),
+                        ),
+                        const SettingsDivider(),
+                        SettingsSwitchTile(
+                          icon: Icons.vibration_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '触感反馈',
+                          subtitle: '点击按钮时提供轻微振动（手机支持时生效）',
+                          value: AppHaptics.instance.enabled,
+                          enableHaptics: false,
+                          onChanged: AppHaptics.instance.setEnabled,
                         ),
                       ],
                     ),
@@ -160,7 +204,7 @@ class SettingsPage extends StatelessWidget {
                           icon: Icons.play_circle_outline_rounded,
                           iconColor: colorScheme.primary,
                           title: '播放页',
-                          subtitle: '音量均衡、智能音质、自动播放与歌词显示',
+                          subtitle: '音量均衡、智能音质、自动播放与屏幕常亮',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) =>
@@ -168,25 +212,6 @@ class SettingsPage extends StatelessWidget {
                             ),
                           ),
                         ),
-                        SettingsDivider(),
-                        SettingsTile(
-                          icon: Icons.high_quality_rounded,
-                          iconColor: colorScheme.primary,
-                          title: '默认音质',
-                          subtitle: player.audioQuality.label,
-                          onTap: () => _selectDefaultAudioQuality(context),
-                        ),
-                        if (player.isBluetoothLyricsSupported) ...[
-                          SettingsDivider(),
-                          SettingsSwitchTile(
-                            icon: Icons.directions_car_rounded,
-                            iconColor: colorScheme.primary,
-                            title: '车载蓝牙歌词',
-                            subtitle: '将实时歌词推送到车机或第三方车载歌词 App 显示',
-                            value: player.bluetoothLyricsEnabled,
-                            onChanged: player.setBluetoothLyricsEnabled,
-                          ),
-                        ],
                         SettingsDivider(),
                         SettingsTile(
                           icon: Icons.graphic_eq_rounded,
@@ -210,37 +235,6 @@ class SettingsPage extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (player.isDesktopLyricsSupported) ...[
-                          SettingsDivider(),
-                          SettingsSwitchTile(
-                            icon: Icons.lyrics_rounded,
-                            iconColor: colorScheme.primary,
-                            title: '桌面歌词',
-                            subtitle: '在其他应用上方显示歌词悬浮窗',
-                            value: player.desktopLyricsEnabled,
-                            onChanged: (value) async {
-                              await player.setDesktopLyricsEnabled(value);
-                              if (!player.desktopLyricsEnabled && value) {
-                                Toast.error('需要悬浮窗权限才能使用桌面歌词');
-                              }
-                            },
-                          ),
-                          if (player.desktopLyricsEnabled) ...[
-                            SettingsDivider(),
-                            SettingsTile(
-                              icon: Icons.tune_rounded,
-                              iconColor: colorScheme.primary,
-                              title: '歌词设置',
-                              subtitle: '透明度、颜色、锁定位置等',
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      DesktopLyricsSettingsPage(player: player),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
                       ],
                     ),
                     const SizedBox(height: 24),

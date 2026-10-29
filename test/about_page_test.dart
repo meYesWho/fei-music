@@ -56,9 +56,9 @@ void main() {
       expect(find.text('微信 asd626062'), findsOneWidget);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
       await tester.pumpAndSettle();
-      expect(find.text('v9.0.9'), findsOneWidget);
+      expect(find.text('v9.1.0'), findsOneWidget);
       expect(find.text('当前版本'), findsOneWidget);
-      expect(find.text('2026-10-28'), findsOneWidget);
+      expect(find.text('2026-10-29'), findsOneWidget);
       expect(find.text('优化「我的」页面资料区与歌单列表对齐。'), findsNothing);
       await tester.ensureVisible(find.text('v9.0.5'));
       await tester.pumpAndSettle();

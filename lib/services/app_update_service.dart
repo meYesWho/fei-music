@@ -24,27 +24,61 @@ class AppUpdateService {
 
     AppVersionInfo latest;
     try {
-      latest = _parseManifest(
-        await _get(
-          Uri.parse(AppConfig.updateManifestUrl),
-          timeout: const Duration(seconds: 6),
-        ),
-      );
-    } on Exception catch (error) {
-      debugPrint('Primary update manifest unavailable: $error');
-      try {
-        // The official asset API bypasses github.com's download redirects,
-        // while still reading the same published manifest (including forceUpdate).
-        latest = await _readManifestFromReleaseApi();
-      } on TimeoutException {
-        throw const AppUpdateException('连接 GitHub 更新源超时，请检查网络能否访问 GitHub 后重试');
-      } on http.ClientException {
-        throw const AppUpdateException('无法连接 GitHub 更新源，请检查网络后重试');
-      } on FormatException {
-        throw const AppUpdateException('GitHub 更新信息无效，请稍后重试');
-      }
+      latest = await _readFirstAvailableManifest();
+    } on TimeoutException {
+      throw const AppUpdateException('连接 GitHub 更新源超时，请检查网络能否访问 GitHub 后重试');
+    } on http.ClientException {
+      throw const AppUpdateException('无法连接 GitHub 更新源，请检查网络后重试');
+    } on FormatException {
+      throw const AppUpdateException('GitHub 更新信息无效，请稍后重试');
     }
     return latest.isNewerThanCurrent ? latest : null;
+  }
+
+  // Give the direct download a short head start. A slow redirect must not
+  // prevent the official asset API from reaching the startup update gate.
+  Future<AppVersionInfo> _readFirstAvailableManifest() async {
+    final result = Completer<AppVersionInfo>();
+    Timer? backupTimer;
+    var backupStarted = false;
+    var failures = 0;
+
+    Future<void> accept(Future<AppVersionInfo> Function() read) async {
+      try {
+        final manifest = await read();
+        if (!result.isCompleted) result.complete(manifest);
+      } catch (error, stack) {
+        failures++;
+        if (failures == 2 && !result.isCompleted) {
+          result.completeError(error, stack);
+        }
+      }
+    }
+
+    void startBackup() {
+      if (backupStarted || result.isCompleted) return;
+      backupStarted = true;
+      unawaited(accept(_readManifestFromReleaseApi));
+    }
+
+    backupTimer = Timer(const Duration(milliseconds: 250), startBackup);
+    unawaited(
+      accept(() async {
+        try {
+          return _parseManifest(
+            await _get(Uri.parse(AppConfig.updateManifestUrl)),
+          );
+        } catch (_) {
+          startBackup();
+          rethrow;
+        }
+      }),
+    );
+    try {
+      return await result.future;
+    } finally {
+      backupTimer.cancel();
+    }
   }
 
   Future<http.Response> _get(

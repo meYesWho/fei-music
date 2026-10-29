@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../design_tokens.dart';
+
 class StartupLoadingScreen extends StatefulWidget {
   const StartupLoadingScreen({super.key, this.errorMessage, this.onRetry});
 
@@ -57,75 +59,96 @@ class _StartupLoadingScreenState extends State<StartupLoadingScreen>
 
   @override
   Widget build(BuildContext context) {
-    const ink = Color(0xFF172629);
-    const mutedInk = Color(0xFF53666A);
-    const accent = Color(0xFF15867E);
+    const ink = Color(0xFF292438);
+    const mutedInk = Color(0xFF696176);
+    const accent = AppPalette.lavender;
     final errorMessage = widget.errorMessage;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F7F5),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: math.max(0, constraints.maxHeight - 48),
-              ),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 80,
-                      height: 80,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF172F31),
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.graphic_eq_rounded,
-                        color: Color(0xFFB7F1D7),
-                        size: 42,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      '慧声飞扬',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(color: ink, fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 10),
-                    if (errorMessage == null) ...[
-                      Text(
-                        '正在准备播放体验',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodyMedium?.copyWith(color: mutedInk),
-                      ),
-                      const SizedBox(height: 22),
-                      _buildAudioMark(accent),
-                    ] else ...[
-                      Text(
-                        errorMessage,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodyMedium?.copyWith(color: mutedInk),
-                      ),
-                      if (widget.onRetry != null) ...[
-                        const SizedBox(height: 20),
-                        FilledButton.icon(
-                          onPressed: widget.onRetry,
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('重试'),
+      backgroundColor: const Color(0xFFFAF7FF),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, -.35),
+            radius: 1.15,
+            colors: [Color(0xFFEAE1FA), Color(0xFFF7F2FF), Color(0xFFFCFAFF)],
+            stops: [0, .52, 1],
+          ),
+        ),
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: math.max(0, constraints.maxHeight - 48),
+                ),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 104,
+                        height: 104,
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: .75),
+                          borderRadius: BorderRadius.circular(32),
+                          border: Border.all(color: Colors.white, width: 1.5),
+                          boxShadow: [
+                            BoxShadow(
+                              color: accent.withValues(alpha: .18),
+                              blurRadius: 36,
+                              offset: const Offset(0, 12),
+                            ),
+                          ],
                         ),
+                        alignment: Alignment.center,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(26),
+                          child: Image.asset(
+                            'lib/assets/logo.png',
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Text(
+                        '慧声飞扬',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(color: ink, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 10),
+                      if (errorMessage == null) ...[
+                        Text(
+                          '正在准备播放体验',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodyMedium?.copyWith(color: mutedInk),
+                        ),
+                        const SizedBox(height: 22),
+                        _buildAudioMark(accent),
+                      ] else ...[
+                        Text(
+                          errorMessage,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodyMedium?.copyWith(color: mutedInk),
+                        ),
+                        if (widget.onRetry != null) ...[
+                          const SizedBox(height: 20),
+                          FilledButton.icon(
+                            onPressed: widget.onRetry,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('重试'),
+                          ),
+                        ],
                       ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

@@ -13,7 +13,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Flutter-3.11+-02569B?logo=flutter&logoColor=white" alt="Flutter" />
   <img src="https://img.shields.io/badge/Dart-3.11+-0175C2?logo=dart&logoColor=white" alt="Dart" />
-  <img src="https://img.shields.io/badge/Version-9.0.9-4CAF50" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-9.1.0-4CAF50" alt="Version" />
 </p>
 
 <p align="center">
@@ -306,6 +306,7 @@ lib/
 | 9.0.1 / v9.0.1 | 9.0.1+901 | 901 |
 | 9.0.2 / v9.0.2 | 9.0.2+902 | 902 |
 | 9.0.9 / v9.0.9 | 9.0.9+909 | 909 |
+| 9.1.0 / v9.1.0 | 9.1.0+910 | 910 |
 
 发布前同步修改 `pubspec.yaml`、`lib/config/app_config.dart` 的 `appVersion` 和 `appVersionCode`。版本号统一使用 `major.minor.patch` 格式，Android 系统版本名称与应用内显示保持一致。
 

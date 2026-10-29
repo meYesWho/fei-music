@@ -10,7 +10,9 @@ import 'package:flutter/scheduler.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/lyric_switch_animation.dart';
 import '../core/shuffle_cycle.dart';
+import '../core/lyric_timing.dart';
 import '../models/music_models.dart';
 import '../services/audio_effects_service.dart';
 import '../services/cache_service.dart';
@@ -64,6 +66,8 @@ class PlayerController extends ChangeNotifier {
       'settings.bluetooth_lyrics_enabled';
   static const _keepScreenOnSettingKey = 'settings.keep_screen_on';
   static const _lyricBlurSettingKey = 'settings.lyric_blur_enabled';
+  static const _lyricSwitchAnimationSettingKey =
+      'settings.lyric_switch_animation';
   static const _lyricPlaybackControlsSettingKey =
       'settings.lyric_playback_controls_enabled';
   static const _queueKey = 'playback.queue';
@@ -260,6 +264,8 @@ class PlayerController extends ChangeNotifier {
   bool addListeningTimeEnabled = true;
   bool keepScreenOnEnabled = false;
   bool lyricBlurEnabled = false;
+  LyricSwitchAnimationPreset lyricSwitchAnimationPreset =
+      LyricSwitchAnimationPreset.gentle;
   bool lyricPlaybackControlsEnabled = true;
   AudioQuality audioQuality = AudioQuality.high;
 
@@ -358,20 +364,7 @@ class PlayerController extends ChangeNotifier {
     return queue.indexWhere((item) => item.hash == song.hash);
   }
 
-  int get activeLyricIndex {
-    if (lyrics.isEmpty) {
-      return -1;
-    }
-    var index = 0;
-    for (var i = 0; i < lyrics.length; i++) {
-      if (smoothPosition >= lyrics[i].time) {
-        index = i;
-      } else {
-        break;
-      }
-    }
-    return index;
-  }
+  int get activeLyricIndex => activeLyricIndexAt(lyrics, smoothPosition);
 
   String get playbackModeLabel {
     return switch (playbackMode) {
@@ -434,6 +427,19 @@ class PlayerController extends ChangeNotifier {
     lyricBlurEnabled = enabled;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_lyricBlurSettingKey, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setLyricSwitchAnimationPreset(
+    LyricSwitchAnimationPreset preset,
+  ) async {
+    if (lyricSwitchAnimationPreset == preset) return;
+    lyricSwitchAnimationPreset = preset;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _lyricSwitchAnimationSettingKey,
+      preset.storageValue,
+    );
     notifyListeners();
   }
 
@@ -1929,6 +1935,9 @@ class PlayerController extends ChangeNotifier {
         prefs.getBool(_keepScreenOnSettingKey) ?? keepScreenOnEnabled;
     lyricBlurEnabled =
         prefs.getBool(_lyricBlurSettingKey) ?? lyricBlurEnabled;
+    lyricSwitchAnimationPreset = LyricSwitchAnimationPreset.fromStorage(
+      prefs.getString(_lyricSwitchAnimationSettingKey),
+    );
     lyricPlaybackControlsEnabled =
         prefs.getBool(_lyricPlaybackControlsSettingKey) ??
         lyricPlaybackControlsEnabled;

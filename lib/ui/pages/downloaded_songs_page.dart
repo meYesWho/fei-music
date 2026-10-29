@@ -14,6 +14,7 @@ import '../adaptive_layout.dart';
 import '../widgets/liquid_glass_ui.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/status_bar_overlay.dart';
+import '../widgets/song_action_sheets.dart';
 
 /// 已下载歌曲与播放缓存管理页。
 class DownloadedSongsPage extends StatefulWidget {
@@ -430,7 +431,11 @@ class _FailedRow extends StatelessWidget {
             tooltip: '重新下载',
             icon: const Icon(Icons.refresh_rounded),
             color: colorScheme.primary,
-            onPressed: () => downloads.download(song, entry.quality),
+            onPressed: () => downloadSongWithFeedback(
+              downloads: downloads,
+              song: song,
+              quality: entry.quality,
+            ),
           ),
           IconButton(
             tooltip: '移除',

@@ -556,10 +556,19 @@ class _UserProfileHeader extends StatelessWidget {
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: scheme.surface,
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: .4),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [scheme.primaryContainer, scheme.surface],
               ),
+              border: Border.all(color: scheme.primary.withValues(alpha: .22)),
+              boxShadow: [
+                BoxShadow(
+                  color: scheme.primary.withValues(alpha: .12),
+                  blurRadius: 18,
+                  offset: const Offset(0, 5),
+                ),
+              ],
             ),
             child: ClipOval(
               child: avatar?.isNotEmpty == true
@@ -687,28 +696,28 @@ class _LibraryQuickGrid extends StatelessWidget {
     final tiles = [
       _QuickHubTile(
         icon: Icons.favorite_border_rounded,
-        color: const Color(0xFFE94B68),
+        color: Theme.of(context).colorScheme.primary,
         title: '我喜欢',
         subtitle: '${auth.likedCount} 首收藏',
         onTap: onOpenLiked,
       ),
       _QuickHubTile(
         icon: Icons.history_rounded,
-        color: const Color(0xFF7B61FF),
+        color: Theme.of(context).colorScheme.primary,
         title: '最近播放',
         subtitle: '重温心动旋律',
         onTap: onOpenRecent,
       ),
       _QuickHubTile(
         icon: Icons.library_music_outlined,
-        color: const Color(0xFF1C9B78),
+        color: Theme.of(context).colorScheme.primary,
         title: '本地音乐',
         subtitle: '${localMusic.songs.length} 首歌曲',
         onTap: onOpenLocal,
       ),
       _QuickHubTile(
         icon: Icons.download_outlined,
-        color: const Color(0xFFE08A2E),
+        color: Theme.of(context).colorScheme.primary,
         title: '已下载',
         subtitle: '${downloads.downloadedSongs.length} 首歌曲',
         onTap: onOpenDownloads,
@@ -747,43 +756,56 @@ class _QuickHubTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surface,
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-          child: Row(
-            children: [
-              Icon(icon, color: color, size: 24),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 11,
-                        height: 1.4,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+    return LiquidGlassCard(
+      borderRadius: 22,
+      padding: EdgeInsets.zero,
+      enableTouchFlex: false,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(icon, color: color, size: 23),
                 ),
-              ),
-            ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.4,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

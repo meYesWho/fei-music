@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import '../ui/design_tokens.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -44,7 +46,10 @@ class ThemeController extends ChangeNotifier {
   static const double carModeFontScaleFactor = 1.12;
 
   /// 预设种子色列表。
+  static const defaultSeedColor = AppPalette.lavender;
+
   static const presetColors = <_PresetColor>[
+    _PresetColor(name: '淡紫极光', color: defaultSeedColor),
     _PresetColor(name: '经典蓝', color: Color(0xFF1478FF)),
     _PresetColor(name: '酷狗红', color: Color(0xFFFF2D55)),
     _PresetColor(name: '清新绿', color: Color(0xFF24C768)),
@@ -55,7 +60,7 @@ class ThemeController extends ChangeNotifier {
     _PresetColor(name: '石墨灰', color: Color(0xFF64748B)),
   ];
 
-  Color _seedColor = const Color(0xFF1478FF);
+  Color _seedColor = defaultSeedColor;
   ThemeMode _themeMode = ThemeMode.system;
   bool _backgroundEnabled = false;
   String? _backgroundImagePath;
@@ -105,7 +110,7 @@ class ThemeController extends ChangeNotifier {
   bool get liquidGlassEnabled => _liquidGlassEnabled;
 
   /// 是否使用了非默认种子色。
-  bool get hasCustomSeedColor => _seedColor != const Color(0xFF1478FF);
+  bool get hasCustomSeedColor => _seedColor != defaultSeedColor;
 
   /// 检测是否为 Android Automotive 车机并缓存结果。
   /// 设备类型不变，启动时调用一次即可。须在 [load] 之前调用，

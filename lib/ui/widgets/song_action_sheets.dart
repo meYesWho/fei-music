@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../design_tokens.dart';
 
 import '../../controllers/auth_controller.dart';
+import '../../controllers/download_controller.dart';
+import '../../services/app_haptics.dart';
 import '../../controllers/player_controller.dart';
 import '../../controllers/theme_controller.dart';
 import '../../models/music_models.dart';
@@ -34,7 +36,8 @@ Future<void> showSongActionSheet({
   required Song song,
   required List<SongSheetAction> actions,
 }) {
-  final isLandscape = MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
+  final isLandscape =
+      MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
   // 左侧滑入弹窗是车机专属交互，普通横屏用标准底部弹窗。
   final isCarMode = isLandscape && ThemeController.instance.carModeEnabled;
 
@@ -68,10 +71,13 @@ Future<void> showSongActionSheet({
       },
       transitionBuilder: (context, animation, secondaryAnimation, child) {
         return SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(-1.0, 0.0),
-            end: Offset.zero,
-          ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+          position:
+              Tween<Offset>(
+                begin: const Offset(-1.0, 0.0),
+                end: Offset.zero,
+              ).animate(
+                CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+              ),
           child: child,
         );
       },
@@ -143,16 +149,21 @@ Future<void> showSongActionSheet({
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                for (var row = 0;
-                                    row * 3 < gridActions.length;
-                                    row++)
+                                for (
+                                  var row = 0;
+                                  row * 3 < gridActions.length;
+                                  row++
+                                )
                                   Row(
                                     children: [
                                       for (var col = 0; col < 3; col++)
                                         Expanded(
-                                          child: row * 3 + col < gridActions.length
+                                          child:
+                                              row * 3 + col < gridActions.length
                                               ? _GridItem(
-                                                  action: gridActions[row * 3 + col],
+                                                  action:
+                                                      gridActions[row * 3 +
+                                                          col],
                                                 )
                                               : const SizedBox.shrink(),
                                         ),
@@ -165,9 +176,11 @@ Future<void> showSongActionSheet({
                         if (gridActions.isNotEmpty && listActions.isNotEmpty)
                           const Divider(height: 1, indent: 16, endIndent: 16),
                         // List actions
-                        for (var index = 0;
-                            index < listActions.length;
-                            index++) ...[
+                        for (
+                          var index = 0;
+                          index < listActions.length;
+                          index++
+                        ) ...[
                           _SongActionTile(action: listActions[index]),
                           if (index != listActions.length - 1)
                             const Divider(height: 1, indent: 58),
@@ -226,23 +239,110 @@ class _GridItem extends StatelessWidget {
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: color,
               fontWeight: FontWeight.w600,
-                fontSize: 12,
+              fontSize: 12,
+            ),
+          ),
+          if (action.subtitle != null)
+            Text(
+              action.subtitle!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontSize: 10,
               ),
             ),
-            if (action.subtitle != null)
-              Text(
-                action.subtitle!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontSize: 10,
-                ),
-              ),
-          ],
-        ),
+        ],
+      ),
     );
+  }
+}
+
+final Map<AuthController, Set<String>> _pendingLikes = {};
+
+Future<void> toggleSongLikeWithFeedback({
+  required AuthController auth,
+  required Song song,
+}) async {
+  if (song.source != SongSource.kugou) {
+    Toast.info('当前音源暂不支持收藏');
+    return;
+  }
+  if (!auth.isLoggedIn) {
+    Toast.info('请先登录后收藏歌曲');
+    return;
+  }
+  if (auth.likedPlaylist == null) {
+    Toast.info('收藏歌单尚未准备好，请稍后重试');
+    return;
+  }
+  final pending = _pendingLikes.putIfAbsent(auth, () => <String>{});
+  if (!pending.add(song.hash)) return;
+  AppHaptics.lightImpact();
+  final wasLiked = auth.isLiked(song);
+  try {
+    await auth.toggleLike(song);
+    if (auth.isLiked(song) == wasLiked) {
+      Toast.error('收藏状态未更新，请重试');
+      return;
+    }
+    Toast.success(wasLiked ? '已取消收藏' : '已收藏');
+  } catch (_) {
+    Toast.error(wasLiked ? '取消收藏失败，请重试' : '收藏失败，请重试');
+  } finally {
+    pending.remove(song.hash);
+    if (pending.isEmpty) _pendingLikes.remove(auth);
+  }
+}
+
+Future<void> downloadSongWithFeedback({
+  required DownloadController? downloads,
+  required Song song,
+  required AudioQuality quality,
+}) async {
+  AppHaptics.lightImpact();
+  if (song.source == SongSource.local ||
+      downloads?.isDownloaded(song) == true) {
+    Toast.info('歌曲已保存在本地');
+    return;
+  }
+  if (downloads == null) {
+    Toast.info('下载服务正在准备，请稍后重试');
+    return;
+  }
+  if (downloads.entryFor(song)?.status == DownloadStatus.downloading) {
+    Toast.info('歌曲正在下载中');
+    return;
+  }
+  if (song.source != SongSource.kugou) {
+    Toast.info('当前音源暂不支持下载');
+    return;
+  }
+  var canceled = false;
+  void trackCancellation() {
+    if (downloads.entryFor(song) == null) canceled = true;
+  }
+
+  downloads.addListener(trackCancellation);
+  try {
+    // download registers the entry synchronously before resolving the URL.
+    final operation = downloads.download(song, quality);
+    if (downloads.entryFor(song)?.status == DownloadStatus.downloading) {
+      Toast.info('已加入下载队列');
+    }
+    await operation;
+    if (canceled) return;
+    final result = downloads.entryFor(song);
+    if (result?.status == DownloadStatus.downloaded) {
+      Toast.success('下载完成：${song.title}');
+    } else if (result?.status == DownloadStatus.failed) {
+      Toast.error('下载失败，请重试：${song.title}');
+    }
+  } catch (_) {
+    if (!canceled) Toast.error('下载失败，请重试：${song.title}');
+  } finally {
+    downloads.removeListener(trackCancellation);
   }
 }
 
@@ -251,6 +351,16 @@ Future<void> showAddToPlaylistSheet({
   required AuthController auth,
   required Song song,
 }) async {
+  if (!context.mounted) return;
+  AppHaptics.lightImpact();
+  if (!auth.isLoggedIn) {
+    Toast.info('请先登录后添加到歌单');
+    return;
+  }
+  if (song.source != SongSource.kugou) {
+    Toast.info('当前音源暂不支持添加到歌单');
+    return;
+  }
   final playlists = auth.createdPlaylists
       .where((playlist) => playlist.listId?.isNotEmpty == true)
       .toList();
@@ -308,7 +418,10 @@ Future<void> showAddToPlaylistSheet({
                             overflow: TextOverflow.ellipsis,
                           ),
                           subtitle: Text('${playlist.songCount ?? 0} 首歌'),
-                          onTap: () => Navigator.of(context).pop(playlist),
+                          onTap: () {
+                            AppHaptics.lightImpact();
+                            Navigator.of(context).pop(playlist);
+                          },
                         );
                       },
                     ),
@@ -330,7 +443,7 @@ Future<void> showAddToPlaylistSheet({
     }
     Toast.success('已添加到 ${picked.title}');
   } catch (error) {
-    Toast.error('添加失败：$error');
+    Toast.error('添加失败，请重试');
   }
 }
 
@@ -343,7 +456,7 @@ Future<void> addSongToQueueWithFeedback({
     final added = await player.addToQueue(song);
     Toast.show(added ? '已设为下一首播放' : '当前歌曲已在播放中');
   } catch (error) {
-    Toast.error('添加失败：$error');
+    Toast.error('添加失败，请重试');
   }
 }
 
@@ -391,7 +504,8 @@ Widget _buildCarActionDialogContent(
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.close_rounded),
                 style: IconButton.styleFrom(
-                  backgroundColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  backgroundColor: colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.5),
                 ),
               ),
               const SizedBox(width: 12),

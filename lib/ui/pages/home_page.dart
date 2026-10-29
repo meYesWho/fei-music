@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../services/app_haptics.dart';
 import '../widgets/liquid_glass_ui.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_section.dart';
@@ -11,12 +11,14 @@ import '../design_tokens.dart';
 import '../widgets/app_settings_button.dart';
 
 import '../../config/app_config.dart';
+import '../../core/startup_trace.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../models/app_version.dart';
 import '../../models/music_models.dart';
 import '../../services/app_update_service.dart';
 import '../../services/cache_service.dart';
+import '../../services/cached_section_loader.dart';
 import '../../services/music_api.dart';
 import '../widgets/app_update_widgets.dart';
 import '../widgets/artwork.dart';
@@ -67,6 +69,18 @@ class _HomePageState extends State<HomePage> {
 
   final _scrollController = ScrollController();
   Future<_HomeData>? _future;
+  StreamSubscription<Map<String, dynamic>>? _feedSubscription;
+  int _feedGeneration = 0;
+  Completer<_HomeData>? _feedFirst;
+
+  void _cancelFeed() {
+    final first = _feedFirst;
+    if (first != null && !first.isCompleted) {
+      first.completeError(StateError('首页加载已取消'));
+    }
+    unawaited(_feedSubscription?.cancel());
+  }
+
   late final AppUpdateService _updateService;
   AppVersionInfo? _availableUpdate;
   var _sectionIndex = 0;
@@ -97,10 +111,9 @@ class _HomePageState extends State<HomePage> {
       unawaited(_checkAndAutoPlay(cached));
       // 有缓存数据，立即显示并后台静默刷新
       _silentRefresh();
-    } else if (!widget.auth.isRestoring) {
-      _future = _load();
     } else {
-      _tryRestoreFromCache();
+      // Always restore disk cache, including when local login is already ready.
+      _future = _load();
     }
     widget.auth.addListener(_handleAuthChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -122,6 +135,8 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _feedGeneration++;
+    _cancelFeed();
     _scrollController.dispose();
     widget.auth.removeListener(_handleAuthChanged);
     super.dispose();
@@ -209,100 +224,90 @@ class _HomePageState extends State<HomePage> {
   /// 然后后台请求最新数据，成功后更新 UI，失败则保持缓存数据。
   Future<void> _silentRefresh() async {
     try {
-      final results = await Future.wait([
-        widget.api.dailyRecommend(),
-        widget.api.recommendedPlaylists(),
-        widget.api.albumShop(),
-        widget.api.topSongs(),
-        widget.api.topAlbums(pageSize: 10),
-        widget.api.recommendedSongCards(),
-      ]);
-      if (!mounted) return;
-      final data = _HomeData(
-        daily: results[0] as DailyRecommend,
-        playlists: results[1] as List<PlaylistSummary>,
-        albums: results[2] as List<AlbumShopItem>,
-        topSongs: results[3] as List<Song>,
-        topAlbums: results[4] as List<TopAlbumItem>,
-        recommendedSongCards: results[5] as List<RecommendedSongCard>,
-      );
-      _cachedData = data;
-      // 先触发自启播放，避免缓存写入失败（磁盘异常等）连带影响自动播放。
-      unawaited(_checkAndAutoPlay(data));
-      await widget.cache.write('cache_home', {
-        'daily': data.daily.toCache(),
-        'playlists': data.playlists.map((p) => p.toCache()).toList(),
-        'albums': data.albums.map((a) => a.toCache()).toList(),
-        'topSongs': data.topSongs.map((song) => song.toCache()).toList(),
-        'topAlbums': data.topAlbums.map(_topAlbumToCache).toList(),
-        'recommendedSongCards': data.recommendedSongCards
-            .map((card) => card.toCache())
-            .toList(),
-      });
-      if (!mounted) return;
-      setState(() {
-        _future = Future.value(data);
-      });
+      await _load(restoreCache: false);
     } catch (_) {
-      // 静默刷新失败，保持缓存数据不变
+      // Keep the visible cached content on network failure.
     }
   }
 
-  Future<_HomeData> _load() async {
-    final results = await Future.wait([
-      widget.api.dailyRecommend(),
-      widget.api.recommendedPlaylists(),
-      widget.api.albumShop(),
-      widget.api.topSongs(),
-      widget.api.topAlbums(pageSize: 10),
-      widget.api.recommendedSongCards(),
-    ]);
-    final data = _HomeData(
-      daily: results[0] as DailyRecommend,
-      playlists: results[1] as List<PlaylistSummary>,
-      albums: results[2] as List<AlbumShopItem>,
-      topSongs: results[3] as List<Song>,
-      topAlbums: results[4] as List<TopAlbumItem>,
-      recommendedSongCards: results[5] as List<RecommendedSongCard>,
-    );
-    _cachedData = data;
-    // 先触发自启播放，避免缓存写入失败（磁盘异常等）连带影响自动播放。
-    unawaited(_checkAndAutoPlay(data));
-    await widget.cache.write('cache_home', {
-      'daily': data.daily.toCache(),
-      'playlists': data.playlists.map((p) => p.toCache()).toList(),
-      'albums': data.albums.map((a) => a.toCache()).toList(),
-      'topSongs': data.topSongs.map((song) => song.toCache()).toList(),
-      'topAlbums': data.topAlbums.map(_topAlbumToCache).toList(),
-      'recommendedSongCards': data.recommendedSongCards
-          .map((card) => card.toCache())
-          .toList(),
-    });
-    return data;
-  }
+  Map<String, dynamic> _homeDataToCache(_HomeData data) => {
+    'daily': data.daily.toCache(),
+    'playlists': data.playlists.map((p) => p.toCache()).toList(),
+    'albums': data.albums.map((a) => a.toCache()).toList(),
+    'topSongs': data.topSongs.map((song) => song.toCache()).toList(),
+    'topAlbums': data.topAlbums.map(_topAlbumToCache).toList(),
+    'recommendedSongCards': data.recommendedSongCards
+        .map((card) => card.toCache())
+        .toList(),
+  };
 
-  Future<void> _tryRestoreFromCache() async {
-    final cached = await widget.cache.read<Map<String, dynamic>>(
-      'cache_home',
-      decode: (json) => json,
-      ttl: AppConfig.homeCacheTtl,
+  Future<_HomeData> _load({bool restoreCache = true}) {
+    final generation = ++_feedGeneration;
+    _cancelFeed();
+    final first = Completer<_HomeData>();
+    _feedFirst = first;
+    unawaited(
+      traceStartup(
+        'first homepage content',
+        () => first.future,
+      ).then<void>((_) {}, onError: (Object _) {}),
     );
-    if (!mounted || _future != null) return;
-    if (cached != null) {
-      final data = _homeDataFromCache(cached.data);
-      _cachedData = data;
-      unawaited(_checkAndAutoPlay(data));
-      setState(() {
-        _future = Future.value(data);
-      });
-      // 缓存数据已显示，后台静默刷新
-      _silentRefresh();
-    } else {
-      // 无缓存数据，直接从网络加载
-      setState(() {
-        _future = _load();
-      });
-    }
+    final empty = _HomeData(
+      daily: const DailyRecommend(title: '每日推荐', songs: []),
+      playlists: const [],
+      albums: const [],
+    );
+    final loader = CachedSectionLoader(
+      cache: widget.cache,
+      key: 'cache_home',
+      validateCached: _homeDataFromCache,
+      defaults: _homeDataToCache(_cachedData ?? empty),
+      sources: {
+        'daily': () async => (await widget.api.dailyRecommend()).toCache(),
+        'playlists': () async => (await widget.api.recommendedPlaylists())
+            .map((item) => item.toCache())
+            .toList(),
+        'albums': () async => (await widget.api.albumShop())
+            .map((item) => item.toCache())
+            .toList(),
+        'topSongs': () async => (await widget.api.topSongs())
+            .map((item) => item.toCache())
+            .toList(),
+        'topAlbums': () async => (await widget.api.topAlbums(
+          pageSize: 10,
+        )).map(_topAlbumToCache).toList(),
+        'recommendedSongCards': () async =>
+            (await widget.api.recommendedSongCards())
+                .map((item) => item.toCache())
+                .toList(),
+      },
+    );
+    _feedSubscription = loader
+        .load(restoreCache: restoreCache)
+        .listen(
+          (json) {
+            if (!mounted || generation != _feedGeneration) return;
+            late final _HomeData data;
+            try {
+              data = _homeDataFromCache(json);
+            } catch (error, stack) {
+              if (!first.isCompleted) first.completeError(error, stack);
+              return;
+            }
+            setState(() => _cachedData = data);
+            if (data.daily.songs.isNotEmpty) unawaited(_checkAndAutoPlay(data));
+            if (!first.isCompleted) first.complete(data);
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!first.isCompleted) first.completeError(error, stack);
+          },
+          onDone: () {
+            if (!first.isCompleted) {
+              first.completeError(StateError('首页暂时没有可用数据'));
+            }
+          },
+        );
+    return first.future;
   }
 
   _HomeData _homeDataFromCache(Map<String, dynamic> json) {
@@ -613,7 +618,7 @@ class _HomePageState extends State<HomePage> {
           child: FutureBuilder<_HomeData>(
             future: _future,
             builder: (context, snapshot) {
-              final data = snapshot.data ?? _cachedData;
+              final data = _cachedData ?? snapshot.data;
               return RefreshIndicator(
                 onRefresh: _refresh,
                 child: CustomScrollView(
@@ -648,7 +653,7 @@ class _HomePageState extends State<HomePage> {
                               if (_sectionIndex == value &&
                                   _scrollController.hasClients &&
                                   _scrollController.offset > 0) {
-                                HapticFeedback.lightImpact();
+                                AppHaptics.lightImpact();
                                 _scrollController.animateTo(
                                   0.0,
                                   duration: const Duration(milliseconds: 380),
@@ -703,7 +708,10 @@ class _HomePageState extends State<HomePage> {
                                     isLiked: (song) =>
                                         widget.auth.isLiked(song),
                                     onLikeTap: (song) =>
-                                        widget.auth.toggleLike(song),
+                                        toggleSongLikeWithFeedback(
+                                          auth: widget.auth,
+                                          song: song,
+                                        ),
                                     auth: widget.auth,
                                     player: widget.player,
                                     onViewArtist: _openArtist,
@@ -945,9 +953,11 @@ class _SmartSearch extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Material(
-      color: colorScheme.surfaceContainerHighest,
+      color: colorScheme.surface.withValues(alpha: .86),
+      elevation: 0,
+      shadowColor: colorScheme.primary.withValues(alpha: .06),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(22),
         side: BorderSide(color: colorScheme.primary.withValues(alpha: .35)),
       ),
       clipBehavior: Clip.antiAlias,
@@ -1524,9 +1534,10 @@ class _HomeSongRow extends StatelessWidget {
                                   player.downloadController!.isDownloaded(song)
                                   ? '已下载'
                                   : '下载',
-                              onTap: () => player.downloadController!.download(
-                                song,
-                                player.audioQuality,
+                              onTap: () => downloadSongWithFeedback(
+                                downloads: player.downloadController,
+                                song: song,
+                                quality: player.audioQuality,
                               ),
                             ),
                         ],
@@ -1852,6 +1863,22 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
+        Container(
+          width: 4,
+          height: 18,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Theme.of(context).colorScheme.primary,
+                Theme.of(context).colorScheme.primaryContainer,
+              ],
+            ),
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+        const SizedBox(width: 8),
         Expanded(
           child: Text(
             title,

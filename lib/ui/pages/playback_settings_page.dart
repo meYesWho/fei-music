@@ -82,7 +82,7 @@ class PlaybackSettingsPage extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 24),
-                  const SettingsSectionHeader(title: '页面与歌词'),
+                  const SettingsSectionHeader(title: '页面'),
                   const SizedBox(height: 8),
                   SettingsCard(
                     children: [
@@ -93,24 +93,6 @@ class PlaybackSettingsPage extends StatelessWidget {
                         subtitle: '开启后全屏播放页保持常亮，关闭后跟随系统自动休眠',
                         value: player.keepScreenOnEnabled,
                         onChanged: player.setKeepScreenOnEnabled,
-                      ),
-                      const SettingsDivider(),
-                      SettingsSwitchTile(
-                        icon: Icons.blur_on_rounded,
-                        iconColor: colorScheme.primary,
-                        title: '歌词非高亮行高斯模糊',
-                        subtitle: '全屏歌词非当前行呈现景深模糊效果（默认关闭，若卡顿建议关闭）',
-                        value: player.lyricBlurEnabled,
-                        onChanged: player.setLyricBlurEnabled,
-                      ),
-                      const SettingsDivider(),
-                      SettingsSwitchTile(
-                        icon: Icons.play_circle_outline_rounded,
-                        iconColor: colorScheme.primary,
-                        title: '歌词页播放控制',
-                        subtitle: '在歌词页显示进度条和播放按钮，关闭后专注看歌词',
-                        value: player.lyricPlaybackControlsEnabled,
-                        onChanged: player.setLyricPlaybackControlsEnabled,
                       ),
                     ],
                   ),

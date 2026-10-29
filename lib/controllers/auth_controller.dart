@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -29,6 +30,20 @@ class AuthController extends ChangeNotifier {
   late final VipBackgroundTask _vipBackgroundTask = VipBackgroundTask(_api);
 
   VipBackgroundTask get vipClaim => _vipBackgroundTask;
+
+  int _sessionGeneration = 0;
+  bool _disposed = false;
+
+  bool _isCurrentSession(int generation) =>
+      !_disposed && generation == _sessionGeneration;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _sessionGeneration++;
+    _vipBackgroundTask.onClaimSuccess = null;
+    super.dispose();
+  }
 
   bool isRestoring = true;
   bool isLoading = false;
@@ -103,9 +118,11 @@ class AuthController extends ChangeNotifier {
       try {
         final songs = await _api.playlistSongs(id, fetchAll: true);
         for (final song in songs) {
-          final sameHash = sourceHash.isNotEmpty &&
+          final sameHash =
+              sourceHash.isNotEmpty &&
               song.hash.trim().toLowerCase() == sourceHash;
-          final sameId = sourceHash.isEmpty &&
+          final sameId =
+              sourceHash.isEmpty &&
               (song.id == sourceSong.id || song.albumAudioId == sourceSong.id);
           if ((sameHash || sameId) && song.id.isNotEmpty) {
             return song;
@@ -251,8 +268,10 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> restore() async {
+    final generation = ++_sessionGeneration;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!_isCurrentSession(generation)) return;
       final storedUserId = prefs.getString(_userIdKey);
       final restored = LoginSession(
         userId: storedUserId,
@@ -268,33 +287,18 @@ class AuthController extends ChangeNotifier {
       session = restored;
       _api.setSession(restored);
 
-      try {
-        final refreshed = await _api.refreshToken(current: restored);
-        if (_hasMismatchedUserId(storedUserId, refreshed.userId)) {
-          await _clearSession();
-          return;
-        }
-        session = refreshed;
-        _api.setSession(refreshed);
-        await prefs.setString(_tokenKey, refreshed.token ?? '');
-        await prefs.setString(_t1Key, refreshed.t1 ?? '');
-        if (refreshed.userId != null &&
-            refreshed.userId!.isNotEmpty &&
-            refreshed.userId != '0') {
-          await prefs.setString(_userIdKey, refreshed.userId!);
-        }
-      } catch (_) {
-        // /login/token failed, continue with stored token
-      }
-
-      playlists = await _loadCachedPlaylists();
-      await _loadLikedHashes();
+      final cachedPlaylists = await _loadCachedPlaylists();
+      if (!_isCurrentSession(generation)) return;
+      playlists = cachedPlaylists;
+      await _loadLikedHashes(generation: generation);
+      if (!_isCurrentSession(generation)) return;
       // 先读缓存的用户信息，静默刷新由 refreshProfile 完成
       final cachedProfile = await _cacheService.read<UserProfile>(
         _userCacheKey,
         decode: UserProfile.fromCache,
         ttl: AppConfig.userProfileTtl,
       );
+      if (!_isCurrentSession(generation)) return;
       if (cachedProfile != null) {
         profile = cachedProfile.data;
       }
@@ -303,19 +307,53 @@ class AuthController extends ChangeNotifier {
         decode: UserVipInfo.fromJson,
         ttl: AppConfig.userProfileTtl,
       );
+      if (!_isCurrentSession(generation)) return;
       if (cachedVip != null) {
         vipInfo = cachedVip.data;
       }
-      // 缓存数据已就绪，立即通知 UI 显示，API 刷新在后台进行
-      isRestoring = false;
-      notifyListeners();
-      await refreshProfile(silent: true);
-      _vipBackgroundTask.schedule(session);
+      // Entry depends only on local state; network validation continues after it.
+      unawaited(_refreshRestoredSession(restored, generation));
     } catch (error) {
-      errorMessage = error.toString();
+      if (_isCurrentSession(generation)) errorMessage = error.toString();
     } finally {
-      isRestoring = false;
-      notifyListeners();
+      if (_isCurrentSession(generation)) {
+        isRestoring = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _refreshRestoredSession(
+    LoginSession restored,
+    int generation,
+  ) async {
+    try {
+      try {
+        final refreshed = await _api.refreshToken(current: restored);
+        if (!_isCurrentSession(generation)) return;
+        if (_hasMismatchedUserId(restored.userId, refreshed.userId)) {
+          await _clearSession();
+          return;
+        }
+        session = refreshed;
+        _api.setSession(refreshed);
+        final prefs = await SharedPreferences.getInstance();
+        if (!_isCurrentSession(generation)) return;
+        await prefs.setString(_tokenKey, refreshed.token ?? '');
+        if (!_isCurrentSession(generation)) return;
+        await prefs.setString(_t1Key, refreshed.t1 ?? '');
+        if (!_isCurrentSession(generation)) return;
+        if (refreshed.userId?.isNotEmpty == true && refreshed.userId != '0') {
+          await prefs.setString(_userIdKey, refreshed.userId!);
+        }
+      } catch (_) {
+        // Offline entry keeps the locally restored credentials and caches.
+      }
+      if (!_isCurrentSession(generation)) return;
+      await refreshProfile(silent: true);
+      if (_isCurrentSession(generation)) _vipBackgroundTask.schedule(session);
+    } catch (_) {
+      // Background validation must never prevent local entry.
     }
   }
 
@@ -370,6 +408,7 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> loginWithSession(LoginSession session) async {
+    _sessionGeneration++;
     await _run(() async {
       this.session = session;
       _api.setSession(session);
@@ -429,6 +468,7 @@ class AuthController extends ChangeNotifier {
     String code, {
     String? userId,
   }) async {
+    _sessionGeneration++;
     PhoneLoginResult? result;
     await _run(() async {
       _api.setSession(null);
@@ -459,8 +499,10 @@ class AuthController extends ChangeNotifier {
 
   Future<void> refreshVipInfo() async {
     if (!isLoggedIn) return;
+    final generation = _sessionGeneration;
     try {
       final latestVip = await _api.vipDetail();
+      if (!_isCurrentSession(generation)) return;
       vipInfo = latestVip;
       if (latestVip.userId != null &&
           latestVip.userId!.isNotEmpty &&
@@ -477,28 +519,42 @@ class AuthController extends ChangeNotifier {
           avatarUrl: session?.avatarUrl,
         );
         final prefs = await SharedPreferences.getInstance();
+        if (!_isCurrentSession(generation)) return;
         await prefs.setString(_userIdKey, latestVip.userId!);
       }
+      if (!_isCurrentSession(generation)) return;
       await _cacheService.write(_vipCacheKey, latestVip.toCache());
-      notifyListeners();
+      if (_isCurrentSession(generation)) notifyListeners();
     } catch (_) {
       // 静默忽略 VIP 查询异常，不影响主资料加载
     }
   }
 
   Future<void> refreshProfile({bool silent = false}) async {
-    await _run(() async {
-      profile = await _api.userDetail();
-      if (profile != null) {
-        await _cacheService.write(_userCacheKey, profile!.toCache());
-      }
-      await refreshVipInfo();
-      playlists = await _loadUserPlaylistsWithCache();
-      await _syncLikedSongs();
-    }, silent: silent);
+    final generation = _sessionGeneration;
+    await _run(
+      () async {
+        final latestProfile = await _api.userDetail();
+        if (!_isCurrentSession(generation)) return;
+        profile = latestProfile;
+        await _cacheService.write(_userCacheKey, latestProfile.toCache());
+        if (!_isCurrentSession(generation)) return;
+        await refreshVipInfo();
+        if (!_isCurrentSession(generation)) return;
+        final latestPlaylists = await _loadUserPlaylistsWithCache(
+          generation: generation,
+        );
+        if (!_isCurrentSession(generation)) return;
+        playlists = latestPlaylists;
+        await _syncLikedSongs(generation: generation);
+      },
+      silent: silent,
+      generation: generation,
+    );
   }
 
   Future<void> logout() async {
+    _sessionGeneration++;
     await _run(() async {
       try {
         await _api.logout();
@@ -523,29 +579,33 @@ class AuthController extends ChangeNotifier {
     });
   }
 
-  Future<void> _syncLikedSongs() async {
+  Future<void> _syncLikedSongs({int? generation}) async {
     final playlist = likedPlaylist;
     if (playlist == null) return;
 
     try {
       final songs = await _api.playlistSongs(playlist.id, fetchAll: true);
+      if (generation != null && !_isCurrentSession(generation)) return;
       _likedHashes.clear();
       for (final song in songs) {
         _likedHashes.add(song.hash);
       }
-      await _persistLikedHashes();
+      await _persistLikedHashes(generation: generation);
     } catch (_) {
-      await _loadLikedHashes();
+      if (generation != null && !_isCurrentSession(generation)) return;
+      await _loadLikedHashes(generation: generation);
     }
   }
 
-  Future<void> _persistLikedHashes() async {
+  Future<void> _persistLikedHashes({int? generation}) async {
     final prefs = await SharedPreferences.getInstance();
+    if (generation != null && !_isCurrentSession(generation)) return;
     await prefs.setString(_likedHashesKey, jsonEncode(_likedHashes.toList()));
   }
 
-  Future<void> _loadLikedHashes() async {
+  Future<void> _loadLikedHashes({int? generation}) async {
     final prefs = await SharedPreferences.getInstance();
+    if (generation != null && !_isCurrentSession(generation)) return;
     final raw = prefs.getString(_likedHashesKey);
     if (raw == null || raw.isEmpty) return;
     try {
@@ -556,27 +616,36 @@ class AuthController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<List<PlaylistSummary>> _loadUserPlaylistsWithCache() async {
+  Future<List<PlaylistSummary>> _loadUserPlaylistsWithCache({
+    int? generation,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
+    if (generation != null && !_isCurrentSession(generation)) return const [];
     final fetched = await _api.userPlaylists(pageSize: 100);
+    if (generation != null && !_isCurrentSession(generation)) return const [];
 
     if (fetched.isNotEmpty) {
       await prefs.setInt(_playlistEmptyCountKey, 0);
-      await _saveCachedPlaylists(fetched);
+      if (generation != null && !_isCurrentSession(generation)) return const [];
+      await _saveCachedPlaylists(fetched, generation: generation);
       return fetched;
     }
 
     final emptyCount = (prefs.getInt(_playlistEmptyCountKey) ?? 0) + 1;
     await prefs.setInt(_playlistEmptyCountKey, emptyCount);
 
+    if (generation != null && !_isCurrentSession(generation)) return const [];
     final cached = await _loadCachedPlaylists();
+    if (generation != null && !_isCurrentSession(generation)) return const [];
     if (cached.isNotEmpty && emptyCount < 2) {
       return cached;
     }
 
     // 清理旧 key 与 CacheService 索引
+    final cacheKeyV2 = _playlistCacheKeyV2;
     await prefs.remove(_playlistCacheKey);
-    await _cacheService.remove(_playlistCacheKeyV2);
+    if (generation != null && !_isCurrentSession(generation)) return const [];
+    await _cacheService.remove(cacheKeyV2);
     return const [];
   }
 
@@ -615,14 +684,19 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  Future<void> _saveCachedPlaylists(List<PlaylistSummary> playlists) async {
+  Future<void> _saveCachedPlaylists(
+    List<PlaylistSummary> playlists, {
+    int? generation,
+  }) async {
+    final legacyKey = _playlistCacheKey;
     // 双写：CacheService（统一管理）+ 旧 key（兼容）
     await _cacheService.write(_playlistCacheKeyV2, {
       'playlists': playlists.map((p) => p.toCache()).toList(),
     });
     final prefs = await SharedPreferences.getInstance();
+    if (generation != null && !_isCurrentSession(generation)) return;
     await prefs.setString(
-      _playlistCacheKey,
+      legacyKey,
       jsonEncode(playlists.map((playlist) => playlist.toCache()).toList()),
     );
   }
@@ -643,7 +717,11 @@ class AuthController extends ChangeNotifier {
       'cache_user_playlists_${session?.userId ?? 'default'}';
 
   Future<void> _clearSession() async {
+    final generation = ++_sessionGeneration;
+    final cacheKey = _playlistCacheKey;
+    final emptyCountKey = _playlistEmptyCountKey;
     final prefs = await SharedPreferences.getInstance();
+    if (!_isCurrentSession(generation)) return;
     session = null;
     profile = null;
     vipInfo = null;
@@ -652,17 +730,19 @@ class AuthController extends ChangeNotifier {
     _api.setSession(null);
     await prefs.remove(_tokenKey);
     await prefs.remove(_t1Key);
+    await prefs.remove(_sessionIdKey);
     await prefs.remove(_userIdKey);
-    await prefs.remove(_playlistCacheKey);
-    await prefs.remove(_playlistEmptyCountKey);
+    await prefs.remove(cacheKey);
+    await prefs.remove(emptyCountKey);
     await prefs.remove(_likedHashesKey);
     await _cacheService.clearUserCache(null);
-    notifyListeners();
+    if (_isCurrentSession(generation)) notifyListeners();
   }
 
   Future<void> _run(
     Future<void> Function() action, {
     bool silent = false,
+    int? generation,
   }) async {
     if (!silent) {
       isLoading = true;
@@ -672,12 +752,18 @@ class AuthController extends ChangeNotifier {
 
     try {
       await action();
-      errorMessage = null;
+      if (generation == null || _isCurrentSession(generation)) {
+        errorMessage = null;
+      }
     } catch (error) {
-      errorMessage = _errorText(error);
+      if (generation == null || _isCurrentSession(generation)) {
+        errorMessage = _errorText(error);
+      }
     } finally {
-      isLoading = false;
-      notifyListeners();
+      if (!_disposed && (generation == null || _isCurrentSession(generation))) {
+        isLoading = false;
+        notifyListeners();
+      }
     }
   }
 

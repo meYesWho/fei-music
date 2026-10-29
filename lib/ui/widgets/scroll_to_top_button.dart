@@ -1,7 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../services/app_haptics.dart';
 
 /// 全局通用的液态玻璃快速返回顶部按钮。
 ///
@@ -86,7 +86,7 @@ class _ScrollToTopButtonState extends State<ScrollToTopButton> {
   }
 
   void _scrollToTop() {
-    HapticFeedback.lightImpact();
+    AppHaptics.lightImpact();
     widget.onScrollToTop?.call();
     if (widget.controller.hasClients) {
       widget.controller.animateTo(

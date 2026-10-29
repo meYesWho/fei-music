@@ -13,7 +13,9 @@ import 'controllers/local_music_controller.dart';
 import 'controllers/theme_controller.dart';
 import 'models/app_version.dart';
 import 'core/api_client.dart';
+import 'core/startup_trace.dart';
 import 'services/cache_service.dart';
+import 'services/app_haptics.dart';
 import 'services/device_info_service.dart';
 import 'services/download_service.dart';
 import 'services/music_audio_handler.dart';
@@ -82,7 +84,10 @@ class _StartupAppState extends State<_StartupApp> {
   }
 
   Future<AppVersionInfo?> _checkUpdatesFailOpen() async {
-    return checkStartupUpdateFailOpen(_updateService);
+    return traceStartup(
+      'update gate',
+      () => checkStartupUpdateFailOpen(_updateService),
+    );
   }
 
   Future<void> _initializeStartup() async {
@@ -102,9 +107,10 @@ class _StartupAppState extends State<_StartupApp> {
 
   Future<_StartupDependencies> _loadStartupDependencies() async {
     final initialized = await Future.wait<Object?>([
-      _loadCustomBaseUrl(),
-      _loadAudioHandler(),
-      _loadThemeController(),
+      traceStartup('configuration', _loadCustomBaseUrl),
+      traceStartup('native audio service', _loadAudioHandler),
+      traceStartup('theme', _loadThemeController),
+      traceStartup('haptic settings', AppHaptics.instance.initialize),
     ]);
 
     final client = ApiClient();
@@ -180,6 +186,7 @@ class _StartupAppState extends State<_StartupApp> {
     return MaterialApp(
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
       home: StartupLoadingScreen(
         errorMessage: _startupError == null ? null : '启动初始化失败，请重试',
         onRetry: _startupError == null ? null : _retryStartup,

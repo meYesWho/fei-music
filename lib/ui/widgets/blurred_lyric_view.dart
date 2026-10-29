@@ -16,6 +16,8 @@ import 'package:flutter_lyric/widgets/mixins/lyric_mask_mixin.dart';
 import 'package:flutter_lyric/widgets/mixins/lyric_scroll_mixin.dart';
 import 'package:flutter_lyric/widgets/mixins/lyric_touch_mixin.dart';
 
+import '../../core/lyric_switch_animation.dart';
+
 /// 在 flutter_lyric 的基础上给非当前行增加随距离递增的高斯模糊。
 class BlurredLyricView extends StatefulWidget {
   const BlurredLyricView({
@@ -26,12 +28,14 @@ class BlurredLyricView extends StatefulWidget {
     this.style,
     this.maxBlurSigma = 6.0,
     this.blurStep = 1.4,
+    this.animationPreset = LyricSwitchAnimationPreset.gentle,
   });
 
   final LyricController controller;
   final double? width;
   final double? height;
   final LyricStyle? style;
+  final LyricSwitchAnimationPreset animationPreset;
 
   /// 距离当前行最远时的最大模糊强度。
   final double maxBlurSigma;
@@ -128,6 +132,7 @@ class _BlurredLyricViewState extends State<BlurredLyricView>
                           switchState: switchState,
                           maxBlurSigma: widget.maxBlurSigma,
                           blurStep: widget.blurStep,
+                          animationPreset: widget.animationPreset,
                         ),
                         size: lyricSize,
                       );
@@ -158,13 +163,71 @@ class _BlurredLyricPainter extends LyricPainter {
     required super.style,
     required this.maxBlurSigma,
     required this.blurStep,
+    required this.animationPreset,
   });
 
   final double maxBlurSigma;
   final double blurStep;
+  final LyricSwitchAnimationPreset animationPreset;
+
+  @override
+  double handleSwitchAnimation(
+    Canvas canvas,
+    LineMetrics metric,
+    int index,
+    LyricLineSwitchState switchState,
+    TextPainter painter,
+    Size size,
+  ) {
+    if (animationPreset.hasLineTransform) return 0;
+    return super.handleSwitchAnimation(
+      canvas,
+      metric,
+      index,
+      switchState,
+      painter,
+      size,
+    );
+  }
 
   @override
   void drawLine(
+    Canvas canvas,
+    LineMetrics metric,
+    Size size,
+    int index,
+    bool isInAnchorArea,
+  ) {
+    // Transform the whole line so translations and word highlights stay attached.
+    canvas.save();
+    if (style.enableSwitchAnimation &&
+        animationPreset.hasLineTransform &&
+        !isSelecting) {
+      final entering = index == switchState.enterIndex;
+      final exiting = index == switchState.exitIndex;
+      if (entering || exiting) {
+        final progress = entering
+            ? switchState.enterAnimationValue
+            : switchState.exitAnimationValue;
+        canvas.transform(
+          animationPreset
+              .lineTransform(
+                progress,
+                entering: entering,
+                size: Size(
+                  size.width,
+                  layout.getLineHeight(index == playIndex, index),
+                ),
+              )
+              .storage,
+        );
+      }
+    }
+    _drawBlurredLine(canvas, metric, size, index, isInAnchorArea);
+    canvas.restore();
+  }
+
+  void _drawBlurredLine(
     Canvas canvas,
     LineMetrics metric,
     Size size,
@@ -195,6 +258,8 @@ class _BlurredLyricPainter extends LyricPainter {
   bool shouldRepaint(covariant _BlurredLyricPainter oldDelegate) {
     return super.shouldRepaint(oldDelegate) ||
         oldDelegate.maxBlurSigma != maxBlurSigma ||
-        oldDelegate.blurStep != blurStep;
+        oldDelegate.blurStep != blurStep ||
+        oldDelegate.animationPreset != animationPreset ||
+        oldDelegate.style != style;
   }
 }

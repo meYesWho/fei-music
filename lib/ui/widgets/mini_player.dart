@@ -1,7 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../services/app_haptics.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
@@ -178,9 +178,12 @@ class _MiniPlayerState extends State<MiniPlayer>
                     ),
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: widget.onOpenPlayer ?? () => _openPlayerByRoute(context),
+                      onTap: () {
+                        AppHaptics.lightImpact();
+                        (widget.onOpenPlayer ?? () => _openPlayerByRoute(context))();
+                      },
                       onLongPress: () {
-                        HapticFeedback.lightImpact();
+                        AppHaptics.lightImpact();
                         widget.player.togglePlay();
                       },
                       child: Center(

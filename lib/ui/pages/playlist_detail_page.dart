@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../services/app_haptics.dart';
 import '../widgets/liquid_glass_ui.dart';
 import '../widgets/app_section.dart';
 import '../widgets/app_feedback.dart';
@@ -390,7 +391,14 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       if (result.failed > 0) {
         parts.add('失败 ${result.failed} 首');
       }
-      Toast.success(parts.join('，'));
+      final message = parts.join('，');
+      if (result.enqueued > 0) {
+        Toast.success(message);
+      } else if (result.failed > 0) {
+        Toast.error(message);
+      } else {
+        Toast.info(message);
+      }
     } catch (_) {
       Toast.error('加入下载队列失败');
     } finally {
@@ -1172,7 +1180,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                         onTap: () {
                           if (_scrollController.hasClients &&
                               _scrollController.offset > 0) {
-                            HapticFeedback.lightImpact();
+                            AppHaptics.lightImpact();
                             _scrollController.animateTo(
                               0.0,
                               duration: const Duration(milliseconds: 380),
@@ -2120,9 +2128,10 @@ class _SongRow extends StatelessWidget {
                               title: player.downloadController!.isDownloaded(song)
                                   ? '已下载'
                                   : '下载',
-                              onTap: () => player.downloadController!.download(
-                                song,
-                                player.audioQuality,
+                              onTap: () => downloadSongWithFeedback(
+                                downloads: player.downloadController,
+                                song: song,
+                                quality: player.audioQuality,
                               ),
                             ),
                         ],

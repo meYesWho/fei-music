@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../controllers/player_controller.dart';
+import '../../services/app_haptics.dart';
 import '../design_tokens.dart';
 import 'song_artwork.dart';
 import 'toast.dart';
@@ -178,6 +179,7 @@ class _PlaybackQueuePanelState extends State<_PlaybackQueuePanel> {
                                       queue.length > 1 &&
                                           player.currentSong != null
                                       ? () {
+                                          AppHaptics.lightImpact();
                                           final song = player.currentSong!;
                                           Navigator.of(context).pop();
                                           unawaited(
@@ -201,7 +203,10 @@ class _PlaybackQueuePanelState extends State<_PlaybackQueuePanel> {
                                   minWidth: 48,
                                   minHeight: 48,
                                 ),
-                                onPressed: () => Navigator.of(context).pop(),
+                                onPressed: () {
+                                  AppHaptics.lightImpact();
+                                  Navigator.of(context).pop();
+                                },
                                 icon: const Icon(Icons.close_rounded),
                               ),
                             ],
@@ -242,6 +247,7 @@ class _PlaybackQueuePanelState extends State<_PlaybackQueuePanel> {
                                             clipBehavior: Clip.antiAlias,
                                             child: InkWell(
                                               onTap: () {
+                                                AppHaptics.selectionClick();
                                                 Navigator.of(context).pop();
                                                 unawaited(
                                                   player.playSong(

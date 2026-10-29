@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../design_tokens.dart';
 import '../../controllers/theme_controller.dart';
+import '../../services/app_haptics.dart';
 
 /// 全局流体极光氛围底层背景（iOS 26 Ambient Mesh Background）。
 /// 采用全屏平滑弥散光晕，消除任何高度截断与局部断层。
@@ -21,14 +22,18 @@ class LiquidGlassBackground extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
-    final baseBgColor = isDark ? const Color(0xFF090B10) : const Color(0xFFF3F7FC);
-    final primaryOrbColor = colorScheme.primary.withValues(alpha: isDark ? 0.18 : 0.08);
-    final secondaryOrbColor = colorScheme.secondary.withValues(alpha: isDark ? 0.12 : 0.05);
+    final baseBgColor = isDark
+        ? const Color(0xFF090B10)
+        : Color.lerp(Colors.white, colorScheme.primary, .055)!;
+    final primaryOrbColor = colorScheme.primary.withValues(
+      alpha: isDark ? 0.18 : 0.15,
+    );
+    final secondaryOrbColor = colorScheme.secondary.withValues(
+      alpha: isDark ? 0.12 : 0.08,
+    );
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: baseBgColor,
-      ),
+      decoration: BoxDecoration(color: baseBgColor),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -149,15 +154,17 @@ class _LiquidGlassCardState extends State<LiquidGlassCard> {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final effectiveBgColor = widget.backgroundColor ??
+    final effectiveBgColor =
+        widget.backgroundColor ??
         (isDark
             ? colorScheme.surfaceContainerHighest.withValues(alpha: .38)
-            : Colors.white.withValues(alpha: .75));
+            : Colors.white.withValues(alpha: .82));
 
-    final effectiveBorderColor = widget.borderColor ??
+    final effectiveBorderColor =
+        widget.borderColor ??
         (isDark
             ? Colors.white.withValues(alpha: .14)
-            : Colors.white.withValues(alpha: .90));
+            : Color.lerp(Colors.white, colorScheme.primary, .16)!);
 
     Widget cardBody = Container(
       width: widget.width,
@@ -171,7 +178,10 @@ class _LiquidGlassCardState extends State<LiquidGlassCard> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(widget.borderRadius),
-          onTap: widget.onTap,
+          onTap: () {
+            AppHaptics.lightImpact();
+            widget.onTap!();
+          },
           splashColor: colorScheme.primary.withValues(alpha: .12),
           highlightColor: colorScheme.primary.withValues(alpha: .06),
           child: cardBody,
@@ -183,11 +193,15 @@ class _LiquidGlassCardState extends State<LiquidGlassCard> {
     final hasBlur = isLiquidGlass && widget.blurSigma > 0;
     final cardDecoration = BoxDecoration(
       color: effectiveBgColor,
+      gradient: !isDark && widget.backgroundColor == null
+          ? LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Colors.white.withValues(alpha: .94), effectiveBgColor],
+            )
+          : null,
       borderRadius: BorderRadius.circular(widget.borderRadius),
-      border: Border.all(
-        color: effectiveBorderColor,
-        width: 1.1,
-      ),
+      border: Border.all(color: effectiveBorderColor, width: 1.1),
     );
 
     final Widget innerContent = DecoratedBox(
@@ -203,9 +217,9 @@ class _LiquidGlassCardState extends State<LiquidGlassCard> {
           BoxShadow(
             color: isDark
                 ? Colors.black.withValues(alpha: .22)
-                : const Color(0x0A000000),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
+                : colorScheme.primary.withValues(alpha: .08),
+            blurRadius: 24,
+            offset: const Offset(0, 7),
           ),
         ],
       ),
@@ -279,26 +293,26 @@ class _LiquidGlassCapsuleState extends State<LiquidGlassCapsule> {
     final effectiveBgColor = widget.isActive
         ? effectiveActiveColor.withValues(alpha: isDark ? .35 : .22)
         : (isDark
-            ? colorScheme.surfaceContainerHighest.withValues(alpha: .38)
-            : Colors.white.withValues(alpha: .82));
+              ? colorScheme.surfaceContainerHighest.withValues(alpha: .38)
+              : Colors.white.withValues(alpha: .82));
 
     final effectiveBorderColor = widget.isActive
         ? effectiveActiveColor.withValues(alpha: .70)
         : (isDark
-            ? Colors.white.withValues(alpha: .16)
-            : Colors.white.withValues(alpha: .92));
+              ? Colors.white.withValues(alpha: .16)
+              : Colors.white.withValues(alpha: .92));
 
-    Widget content = Padding(
-      padding: widget.padding,
-      child: widget.child,
-    );
+    Widget content = Padding(padding: widget.padding, child: widget.child);
 
     if (widget.onTap != null) {
       content = Material(
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(100),
-          onTap: widget.onTap,
+          onTap: () {
+            AppHaptics.lightImpact();
+            widget.onTap!();
+          },
           splashColor: effectiveActiveColor.withValues(alpha: .15),
           highlightColor: effectiveActiveColor.withValues(alpha: .08),
           child: content,
@@ -398,27 +412,18 @@ class LiquidGlassTile extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          if (leading != null) ...[
-            leading!,
-            const SizedBox(width: 12),
-          ],
+          if (leading != null) ...[leading!, const SizedBox(width: 12)],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 title,
-                if (subtitle != null) ...[
-                  const SizedBox(height: 3),
-                  subtitle!,
-                ],
+                if (subtitle != null) ...[const SizedBox(height: 3), subtitle!],
               ],
             ),
           ),
-          if (trailing != null) ...[
-            const SizedBox(width: 10),
-            trailing!,
-          ],
+          if (trailing != null) ...[const SizedBox(width: 10), trailing!],
         ],
       ),
     );
@@ -447,9 +452,7 @@ class LiquidGlassSheetContainer extends StatelessWidget {
     return Container(
       constraints: constraints,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(borderRadius),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(borderRadius)),
         boxShadow: [
           BoxShadow(
             color: isDark
@@ -461,9 +464,7 @@ class LiquidGlassSheetContainer extends StatelessWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(borderRadius),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(borderRadius)),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
           child: DecoratedBox(

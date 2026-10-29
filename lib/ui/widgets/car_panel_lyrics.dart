@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_lyric/flutter_lyric.dart';
 
+import '../../core/lyric_switch_animation.dart';
 import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart' as models;
 import '../../services/lyric_converter.dart';
+import 'blurred_lyric_view.dart';
 
 /// Uses the same timed lyric renderer as the full player, sized for a sidebar.
 class CarPanelLyrics extends StatefulWidget {
@@ -23,10 +25,12 @@ class _CarPanelLyricsState extends State<CarPanelLyrics>
   late final Ticker _ticker;
   List<models.LyricLine> _lyrics = const [];
   bool _preparing = false;
+  late LyricSwitchAnimationPreset _lastAnimationPreset;
 
   @override
   void initState() {
     super.initState();
+    _lastAnimationPreset = widget.player.lyricSwitchAnimationPreset;
     _ticker = createTicker((_) => _updateProgress());
     _listen(widget.player);
     _syncPlayer();
@@ -54,12 +58,18 @@ class _CarPanelLyricsState extends State<CarPanelLyrics>
 
   void _syncPlayer() {
     final player = widget.player;
+    final lyricsChanged = !listEquals(_lyrics, player.lyrics);
     final changed =
-        !listEquals(_lyrics, player.lyrics) || _preparing != player.isPreparing;
+        lyricsChanged ||
+        _preparing != player.isPreparing ||
+        _lastAnimationPreset != player.lyricSwitchAnimationPreset;
     if (changed) {
       _lyrics = List.of(player.lyrics);
       _preparing = player.isPreparing;
-      _controller.loadLyricModel(convertToFlutterLyricModel(_lyrics));
+      _lastAnimationPreset = player.lyricSwitchAnimationPreset;
+      if (lyricsChanged) {
+        _controller.loadLyricModel(convertToFlutterLyricModel(_lyrics));
+      }
       setState(() {});
     }
     final shouldTick =
@@ -102,35 +112,40 @@ class _CarPanelLyricsState extends State<CarPanelLyrics>
     }
     final scale = MediaQuery.textScalerOf(context);
     return ExcludeSemantics(
-      child: LyricView(
+      child: BlurredLyricView(
         controller: _controller,
-        style: LyricStyles.default1.copyWith(
-          textStyle: theme.textTheme.titleMedium!.copyWith(
-            fontSize: scale.scale(17),
-            height: 1.3,
-            color: colors.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
+        maxBlurSigma: 0,
+        animationPreset: widget.player.lyricSwitchAnimationPreset,
+        style: widget.player.lyricSwitchAnimationPreset.applyTo(
+          LyricStyles.default1.copyWith(
+            textStyle: theme.textTheme.titleMedium!.copyWith(
+              fontSize: scale.scale(17),
+              height: 1.3,
+              color: colors.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+            activeStyle: theme.textTheme.titleLarge!.copyWith(
+              fontSize: scale.scale(21),
+              height: 1.3,
+              color: colors.onSurface,
+              fontWeight: FontWeight.w800,
+            ),
+            translationStyle: theme.textTheme.bodyMedium!.copyWith(
+              fontSize: scale.scale(13),
+              height: 1.3,
+              color: colors.onSurfaceVariant,
+            ),
+            activeHighlightColor: colors.primary,
+            lineGap: 12,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 12,
+            ),
+            fadeRange: FadeRange(top: 16, bottom: 16),
+            textAlign: TextAlign.left,
+            contentAlignment: CrossAxisAlignment.start,
           ),
-          activeStyle: theme.textTheme.titleLarge!.copyWith(
-            fontSize: scale.scale(21),
-            height: 1.3,
-            color: colors.onSurface,
-            fontWeight: FontWeight.w800,
-          ),
-          translationStyle: theme.textTheme.bodyMedium!.copyWith(
-            fontSize: scale.scale(13),
-            height: 1.3,
-            color: colors.onSurfaceVariant,
-          ),
-          activeHighlightColor: colors.primary,
-          lineGap: 12,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 20,
-            vertical: 12,
-          ),
-          fadeRange: FadeRange(top: 16, bottom: 16),
-          textAlign: TextAlign.left,
-          contentAlignment: CrossAxisAlignment.start,
+          reduceMotion: MediaQuery.disableAnimationsOf(context),
         ),
       ),
     );

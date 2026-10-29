@@ -6,47 +6,63 @@ class AppTheme {
   static const blue = Color(0xFF1478FF);
   static const musicRed = Color(0xFFFF2D55);
 
-  static ThemeData light({Color? seedColor, bool transparentBackground = false}) {
-    return _theme(Brightness.light,
-        seedColor: seedColor ?? blue,
-        transparentBackground: transparentBackground);
+  static ThemeData light({
+    Color? seedColor,
+    bool transparentBackground = false,
+  }) {
+    return _theme(
+      Brightness.light,
+      seedColor: seedColor ?? AppPalette.lavender,
+      transparentBackground: transparentBackground,
+    );
   }
 
-  static ThemeData dark({Color? seedColor, bool transparentBackground = false}) {
-    return _theme(Brightness.dark,
-        seedColor: seedColor ?? blue,
-        transparentBackground: transparentBackground);
+  static ThemeData dark({
+    Color? seedColor,
+    bool transparentBackground = false,
+  }) {
+    return _theme(
+      Brightness.dark,
+      seedColor: seedColor ?? AppPalette.lavender,
+      transparentBackground: transparentBackground,
+    );
   }
 
   static ThemeData _theme(
     Brightness brightness, {
-    Color seedColor = blue,
+    Color seedColor = AppPalette.lavender,
     bool transparentBackground = false,
   }) {
     final isDark = brightness == Brightness.dark;
-    final scheme = ColorScheme.fromSeed(seedColor: seedColor, brightness: brightness)
-        .copyWith(
-          primary: isDark ? _lighten(seedColor, 0.18) : seedColor,
-          secondary: musicRed,
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: seedColor,
+          brightness: brightness,
+        ).copyWith(
+          primary: isDark
+              ? _lighten(seedColor, 0.30)
+              : Color.lerp(seedColor, Colors.black, .12)!,
+          onPrimary: isDark ? const Color(0xFF241A39) : Colors.white,
+          secondary: Color.lerp(seedColor, musicRed, .24)!,
           tertiary: const Color(0xFF24C768),
-          surface: isDark ? const Color(0xFF0B0C10) : Colors.white,
+          surface: isDark ? const Color(0xFF0B0C10) : const Color(0xFFFFFDFF),
           surfaceContainerLowest: isDark
               ? const Color(0xFF06070A)
               : Colors.white,
           surfaceContainer: isDark
               ? const Color(0xFF151820)
-              : const Color(0xFFF4F7FB),
+              : Color.lerp(Colors.white, seedColor, .07)!,
           surfaceContainerHighest: isDark
               ? const Color(0xFF202430)
-              : const Color(0xFFEFF5FF),
-          onSurface: isDark ? Colors.white : const Color(0xFF080B12),
+              : Color.lerp(Colors.white, seedColor, .13)!,
+          onSurface: isDark ? Colors.white : const Color(0xFF292438),
           onSurfaceVariant: isDark
               ? const Color(0xFFB0B8C6)
-              : const Color(0xFF6F7785),
+              : const Color(0xFF696176),
           outline: isDark ? const Color(0xFF4D5668) : const Color(0xFFD2DAE7),
           outlineVariant: isDark
               ? const Color(0xFF303747)
-              : const Color(0xFFE7EDF7),
+              : Color.lerp(Colors.white, seedColor, .20)!,
         );
 
     return ThemeData(
@@ -54,7 +70,9 @@ class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: transparentBackground
           ? Colors.transparent
-          : (isDark ? const Color(0xFF06070A) : Colors.white),
+          : (isDark
+                ? const Color(0xFF06070A)
+                : Color.lerp(Colors.white, seedColor, .045)),
       textTheme: const TextTheme(
         labelSmall: TextStyle(fontSize: 10, height: 1.2),
         bodySmall: TextStyle(fontSize: 12, height: 1.3),
@@ -62,12 +80,36 @@ class AppTheme {
         bodyMedium: TextStyle(fontSize: 14, height: 1.4),
         labelLarge: TextStyle(fontSize: 14, height: 1.4),
         bodyLarge: TextStyle(fontSize: 16, height: 1.4),
-        titleSmall: TextStyle(fontSize: 16, height: 1.4, fontWeight: FontWeight.w600),
-        titleMedium: TextStyle(fontSize: 18, height: 1.4, fontWeight: FontWeight.w600),
-        titleLarge: TextStyle(fontSize: 20, height: 1.4, fontWeight: FontWeight.w700),
-        headlineSmall: TextStyle(fontSize: 20, height: 1.4, fontWeight: FontWeight.w700),
-        headlineMedium: TextStyle(fontSize: 22, height: 1.4, fontWeight: FontWeight.w700),
-        displaySmall: TextStyle(fontSize: 22, height: 1.4, fontWeight: FontWeight.w700),
+        titleSmall: TextStyle(
+          fontSize: 16,
+          height: 1.4,
+          fontWeight: FontWeight.w600,
+        ),
+        titleMedium: TextStyle(
+          fontSize: 18,
+          height: 1.4,
+          fontWeight: FontWeight.w600,
+        ),
+        titleLarge: TextStyle(
+          fontSize: 20,
+          height: 1.4,
+          fontWeight: FontWeight.w700,
+        ),
+        headlineSmall: TextStyle(
+          fontSize: 20,
+          height: 1.4,
+          fontWeight: FontWeight.w700,
+        ),
+        headlineMedium: TextStyle(
+          fontSize: 22,
+          height: 1.4,
+          fontWeight: FontWeight.w700,
+        ),
+        displaySmall: TextStyle(
+          fontSize: 22,
+          height: 1.4,
+          fontWeight: FontWeight.w700,
+        ),
       ),
       fontFamilyFallback: const [
         'SF Pro Display',
@@ -93,8 +135,9 @@ class AppTheme {
           // Android：描述【前景】图标/文字明暗（与上者相反）
           statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
           systemNavigationBarColor: scheme.surface,
-          systemNavigationBarIconBrightness:
-              isDark ? Brightness.light : Brightness.dark,
+          systemNavigationBarIconBrightness: isDark
+              ? Brightness.light
+              : Brightness.dark,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
@@ -107,13 +150,27 @@ class AppTheme {
         margin: EdgeInsets.zero,
         color: scheme.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, 44),
           textStyle: const TextStyle(fontWeight: FontWeight.w800),
           shape: const StadiumBorder(),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? scheme.onPrimaryContainer
+              : null,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? scheme.primaryContainer
+              : null,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(

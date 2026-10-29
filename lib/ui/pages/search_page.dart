@@ -926,7 +926,7 @@ class _SearchPageState extends State<SearchPage> {
       songs: bucket.songs,
       onPlay: (song) => widget.player.playSong(song, queue: bucket.songs),
       isLiked: (song) => widget.auth.isLiked(song),
-      onLikeTap: (song) => widget.auth.toggleLike(song),
+      onLikeTap: (song) => toggleSongLikeWithFeedback(auth: widget.auth, song: song),
       auth: widget.auth,
       player: widget.player,
       onViewArtist: _openArtist,
@@ -1858,8 +1858,11 @@ class _SearchResults extends StatelessWidget {
                                               .isDownloaded(song)
                                           ? '已下载'
                                           : '下载',
-                                      onTap: () => player.downloadController!
-                                          .download(song, player.audioQuality),
+                                      onTap: () => downloadSongWithFeedback(
+                                        downloads: player.downloadController,
+                                        song: song,
+                                        quality: player.audioQuality,
+                                      ),
                                     ),
                                 ],
                               );

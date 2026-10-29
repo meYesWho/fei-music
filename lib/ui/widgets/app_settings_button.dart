@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/app_haptics.dart';
 
 /// A single settings entry style for phone, tablet, and car layouts.
 class AppSettingsButton extends StatelessWidget {
@@ -11,7 +12,10 @@ class AppSettingsButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return IconButton.filledTonal(
       tooltip: '设置',
-      onPressed: onPressed,
+      onPressed: () {
+        AppHaptics.lightImpact();
+        onPressed();
+      },
       style: IconButton.styleFrom(
         foregroundColor: scheme.primary,
         backgroundColor: scheme.primaryContainer.withValues(alpha: .58),

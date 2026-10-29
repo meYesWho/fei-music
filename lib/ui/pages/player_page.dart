@@ -17,8 +17,11 @@ import '../../controllers/auth_controller.dart';
 import '../../controllers/download_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../controllers/theme_controller.dart';
+import '../../core/lyric_switch_animation.dart';
+import '../../core/lyric_timing.dart';
 import '../../models/music_models.dart';
 import '../../services/lyric_converter.dart';
+import '../../services/app_haptics.dart';
 import '../widgets/audio_effects_sheet.dart';
 import '../widgets/audio_quality_sheet.dart';
 import '../widgets/blurred_lyric_view.dart';
@@ -33,6 +36,14 @@ import '../widgets/clickable_artist_text.dart';
 import 'comment_page.dart';
 import 'song_detail_page.dart';
 import 'desktop_lyrics_settings_page.dart';
+
+VoidCallback? _playerHapticAction(VoidCallback? action) {
+  if (action == null) return null;
+  return () {
+    AppHaptics.lightImpact();
+    action();
+  };
+}
 
 class PlayerPage extends StatefulWidget {
   const PlayerPage({
@@ -173,6 +184,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   onTap: () {
+                    AppHaptics.selectionClick();
                     Navigator.of(context).pop();
                     widget.player.playSong(
                       song,
@@ -644,7 +656,7 @@ class _LandscapeHeader extends StatelessWidget {
                 tooltip: '返回',
                 size: compact ? 38 : 44,
                 iconSize: compact ? 30 : 34,
-                onPressed: onClose,
+                onPressed: _playerHapticAction(onClose),
                 icon: Icons.keyboard_arrow_left_rounded,
               ),
               SizedBox(width: compact ? 10 : 18),
@@ -686,7 +698,7 @@ class _LandscapeHeader extends StatelessWidget {
                 size: compact ? 38 : 44,
                 iconSize: compact ? 22 : 24,
                 onPressed: song.source == SongSource.kugou
-                    ? () => auth.toggleLike(song)
+                    ? () => toggleSongLikeWithFeedback(auth: auth, song: song)
                     : null,
                 icon: liked
                     ? Icons.favorite_rounded
@@ -697,7 +709,7 @@ class _LandscapeHeader extends StatelessWidget {
                 tooltip: '更多',
                 size: compact ? 38 : 44,
                 iconSize: compact ? 22 : 24,
-                onPressed: () => _showMoreSheet(context),
+                onPressed: _playerHapticAction(() => _showMoreSheet(context)),
                 icon: Icons.more_horiz_rounded,
               ),
             ],
@@ -751,7 +763,7 @@ class _LandscapeHeaderButton extends StatelessWidget {
             iconSize: iconSize,
             padding: EdgeInsets.zero,
             constraints: BoxConstraints.tightFor(width: size, height: size),
-            onPressed: onPressed,
+            onPressed: _playerHapticAction(onPressed),
             icon: Icon(icon),
           ),
         ),
@@ -869,6 +881,8 @@ class _LandscapeLyricPanelState extends State<_LandscapeLyricPanel> {
   List<LyricLine> _loadedLyrics = const [];
   /// 上次的准备状态快照：isPreparing 变化时也要刷新（"正在准备音乐..."->"暂无歌词"）。
   bool _lastPreparing = false;
+  LyricSwitchAnimationPreset _lastLyricAnimationPreset =
+      LyricSwitchAnimationPreset.gentle;
   double _lyricScale = 1.0;
   late _LyricDisplayMode _displayMode;
 
@@ -877,6 +891,7 @@ class _LandscapeLyricPanelState extends State<_LandscapeLyricPanel> {
     super.initState();
     _loadedLyrics = widget.lyrics;
     _lastPreparing = widget.player.isPreparing;
+    _lastLyricAnimationPreset = widget.player.lyricSwitchAnimationPreset;
     _displayMode = _initialDisplayMode(_loadedLyrics);
     _loadLyricScale();
     _lyricController = LyricController();
@@ -962,6 +977,7 @@ class _LandscapeLyricPanelState extends State<_LandscapeLyricPanel> {
                           onPressed: _lyricScale <= 0.7
                               ? null
                               : () {
+                                  AppHaptics.selectionClick();
                                   _setLyricScale(_lyricScale - 0.1);
                                   setSheetState(() {});
                                 },
@@ -982,6 +998,7 @@ class _LandscapeLyricPanelState extends State<_LandscapeLyricPanel> {
                           onPressed: _lyricScale >= 1.6
                               ? null
                               : () {
+                                  AppHaptics.selectionClick();
                                   _setLyricScale(_lyricScale + 0.1);
                                   setSheetState(() {});
                                 },
@@ -991,6 +1008,7 @@ class _LandscapeLyricPanelState extends State<_LandscapeLyricPanel> {
                           onPressed: (_lyricScale - 1).abs() < 0.01
                               ? null
                               : () {
+                                  AppHaptics.selectionClick();
                                   _setLyricScale(1);
                                   setSheetState(() {});
                                 },
@@ -1011,6 +1029,7 @@ class _LandscapeLyricPanelState extends State<_LandscapeLyricPanel> {
                               label: Text(_lyricDisplayModeLabel(mode)),
                               selected: displayMode == mode,
                               onSelected: (_) {
+                                AppHaptics.selectionClick();
                                 setState(() {
                                   _displayMode = mode;
                                   _syncLyrics();
@@ -1065,14 +1084,20 @@ class _LandscapeLyricPanelState extends State<_LandscapeLyricPanel> {
   void _onPlayerChanged() {
     if (!mounted) return;
     final current = List.of(widget.player.lyrics);
-    final changed = !listEquals(current, _loadedLyrics) ||
-        _lastPreparing != widget.player.isPreparing;
+    final lyricsChanged = !listEquals(current, _loadedLyrics);
+    final preparingChanged = _lastPreparing != widget.player.isPreparing;
+    final animationChanged =
+        _lastLyricAnimationPreset != widget.player.lyricSwitchAnimationPreset;
+    final changed = lyricsChanged || preparingChanged || animationChanged;
     if (changed) {
       _loadedLyrics = current;
       _lastPreparing = widget.player.isPreparing;
-      _displayMode = _normalizeDisplayMode(_loadedLyrics, _displayMode);
+      _lastLyricAnimationPreset = widget.player.lyricSwitchAnimationPreset;
+      if (lyricsChanged || preparingChanged) {
+        _displayMode = _normalizeDisplayMode(_loadedLyrics, _displayMode);
+      }
       setState(() {
-        _syncLyrics();
+        if (lyricsChanged || preparingChanged) _syncLyrics();
         _syncTicker();
       });
       return;
@@ -1138,36 +1163,43 @@ class _LandscapeLyricPanelState extends State<_LandscapeLyricPanel> {
       children: [
         ExcludeSemantics(
           // 歌词视图高频更新会触发 Windows AXTree 竞态崩溃，排除语义树
-          child: LyricView(
+          child: BlurredLyricView(
             controller: _lyricController,
-            style: LyricStyles.default1.copyWith(
-              textStyle: Theme.of(context).textTheme.titleLarge!.copyWith(
-                color: Colors.white.withValues(alpha: .34),
-                fontSize: inactiveFontSize,
-                height: 1.18,
-                fontWeight: FontWeight.w800,
+            maxBlurSigma: 0,
+            animationPreset: widget.player.lyricSwitchAnimationPreset,
+            style: widget.player.lyricSwitchAnimationPreset.applyTo(
+              LyricStyles.default1.copyWith(
+                textStyle: Theme.of(context).textTheme.titleLarge!.copyWith(
+                  color: Colors.white.withValues(alpha: .34),
+                  fontSize: inactiveFontSize,
+                  height: 1.18,
+                  fontWeight: FontWeight.w800,
+                ),
+                activeStyle: Theme.of(context).textTheme.headlineMedium!
+                    .copyWith(
+                      color: Colors.white.withValues(alpha: .34),
+                      fontSize: fontSize,
+                      height: 1.18,
+                      fontWeight: FontWeight.w900,
+                    ),
+                translationStyle: Theme.of(context).textTheme.bodyMedium!
+                    .copyWith(
+                      color: Colors.white.withValues(alpha: .42),
+                      fontSize: translationFontSize,
+                      height: 1.24,
+                      fontWeight: FontWeight.w700,
+                    ),
+                lineGap: widget.compact ? 18 : 26,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: widget.compact ? 8 : 16,
+                  vertical: widget.compact ? 20 : 40,
+                ),
+                fadeRange: FadeRange(top: 32, bottom: 32),
+                textAlign: TextAlign.left,
+                contentAlignment: CrossAxisAlignment.start,
+                activeHighlightColor: Colors.white,
               ),
-              activeStyle: Theme.of(context).textTheme.headlineMedium!.copyWith(
-                color: Colors.white.withValues(alpha: .34),
-                fontSize: fontSize,
-                height: 1.18,
-                fontWeight: FontWeight.w900,
-              ),
-              translationStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                color: Colors.white.withValues(alpha: .42),
-                fontSize: translationFontSize,
-                height: 1.24,
-                fontWeight: FontWeight.w700,
-              ),
-              lineGap: widget.compact ? 18 : 26,
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: widget.compact ? 8 : 16,
-                vertical: widget.compact ? 20 : 40,
-              ),
-              fadeRange: FadeRange(top: 32, bottom: 32),
-              textAlign: TextAlign.left,
-              contentAlignment: CrossAxisAlignment.start,
-              activeHighlightColor: Colors.white,
+              reduceMotion: MediaQuery.disableAnimationsOf(context),
             ),
           ),
         ),
@@ -1213,7 +1245,7 @@ class _TopBar extends StatelessWidget {
               if (compact)
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: onClose,
+                  onTap: _playerHapticAction(onClose),
                   child: const SizedBox.square(
                     dimension: 30,
                     child: Icon(
@@ -1227,7 +1259,7 @@ class _TopBar extends StatelessWidget {
                 IconButton(
                   tooltip: '返回',
                   color: Colors.white,
-                  onPressed: onClose,
+                  onPressed: _playerHapticAction(onClose),
                   icon: const Icon(Icons.keyboard_arrow_down_rounded),
                 ),
               SizedBox(width: compact ? 2 : 4),
@@ -1269,7 +1301,7 @@ class _TopBar extends StatelessWidget {
                 size: buttonSize,
                 visualSize: compact ? 30 : 34,
                 onPressed: song.source == SongSource.kugou
-                    ? () => auth.toggleLike(song)
+                    ? () => toggleSongLikeWithFeedback(auth: auth, song: song)
                     : null,
                 icon: liked
                     ? Icons.favorite_rounded
@@ -1280,7 +1312,7 @@ class _TopBar extends StatelessWidget {
                 tooltip: '更多',
                 size: buttonSize,
                 visualSize: compact ? 30 : 34,
-                onPressed: () => _showMoreSheet(context),
+                onPressed: _playerHapticAction(() => _showMoreSheet(context)),
                 icon: Icons.more_horiz_rounded,
               ),
             ],
@@ -1635,19 +1667,6 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
   }
 }
 
-int _activeLyricIndexFor(List<LyricLine> lyrics, Duration position) {
-  if (lyrics.isEmpty) return -1;
-  var index = 0;
-  for (var i = 0; i < lyrics.length; i++) {
-    if (position >= lyrics[i].time) {
-      index = i;
-    } else {
-      break;
-    }
-  }
-  return index;
-}
-
 ({double current, double next, double height}) _posterLyricLayout(
   BuildContext context, {
   required bool compact,
@@ -1693,6 +1712,7 @@ class _PosterLyricPreviewState extends State<_PosterLyricPreview> {
   int _currentIndex = -1;
   List<LyricLine> _lastLyrics = const [];
   bool _lastIsPreparing = false;
+  late LyricSwitchAnimationPreset _lastAnimationPreset;
 
   @override
   void initState() {
@@ -1700,7 +1720,8 @@ class _PosterLyricPreviewState extends State<_PosterLyricPreview> {
     _positionNotifier.value = widget.player.smoothPosition;
     _lastLyrics = widget.player.lyrics;
     _lastIsPreparing = widget.player.isPreparing;
-    _currentIndex = _activeLyricIndexFor(_lastLyrics, _positionNotifier.value);
+    _lastAnimationPreset = widget.player.lyricSwitchAnimationPreset;
+    _currentIndex = activeLyricIndexAt(_lastLyrics, _positionNotifier.value);
     _ticker = Ticker(_onTick);
     widget.player.addListener(_syncTicker);
     _syncTicker();
@@ -1730,11 +1751,14 @@ class _PosterLyricPreviewState extends State<_PosterLyricPreview> {
   void _syncTicker() {
     final lyricsChanged = !identical(widget.player.lyrics, _lastLyrics);
     final preparingChanged = widget.player.isPreparing != _lastIsPreparing;
-    if (lyricsChanged || preparingChanged) {
+    final animationChanged =
+        widget.player.lyricSwitchAnimationPreset != _lastAnimationPreset;
+    if (lyricsChanged || preparingChanged || animationChanged) {
       _lastLyrics = widget.player.lyrics;
       _lastIsPreparing = widget.player.isPreparing;
+      _lastAnimationPreset = widget.player.lyricSwitchAnimationPreset;
       _positionNotifier.value = widget.player.smoothPosition;
-      _currentIndex = _activeLyricIndexFor(
+      _currentIndex = activeLyricIndexAt(
         _lastLyrics,
         _positionNotifier.value,
       );
@@ -1762,7 +1786,7 @@ class _PosterLyricPreviewState extends State<_PosterLyricPreview> {
     if (lyrics.isEmpty) return;
     final newPos = widget.player.smoothPosition;
     _positionNotifier.value = newPos;
-    final newIndex = _activeLyricIndexFor(lyrics, newPos);
+    final newIndex = activeLyricIndexAt(lyrics, newPos);
     // 只有换行时才调用 setState 重建组件树，避免卡拉OK逐字进度每帧全量 rebuild
     if (newIndex != _currentIndex) {
       setState(() {
@@ -1795,7 +1819,7 @@ class _PosterLyricPreviewState extends State<_PosterLyricPreview> {
 
     final index = _currentIndex >= 0 && _currentIndex < lyrics.length
         ? _currentIndex
-        : _activeLyricIndexFor(lyrics, _positionNotifier.value);
+        : activeLyricIndexAt(lyrics, _positionNotifier.value);
     final current = lyrics[index];
     final next = index + 1 < lyrics.length ? lyrics[index + 1] : null;
     final currentStyle = Theme.of(context).textTheme.titleLarge!.copyWith(
@@ -1816,9 +1840,23 @@ class _PosterLyricPreviewState extends State<_PosterLyricPreview> {
       child: SizedBox(
         height: layout.height,
         child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 260),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeOutCubic,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : widget.player.lyricSwitchAnimationPreset.enterDuration,
+          reverseDuration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : widget.player.lyricSwitchAnimationPreset.exitDuration,
+          switchInCurve: widget.player.lyricSwitchAnimationPreset.enterCurve,
+          switchOutCurve: widget.player.lyricSwitchAnimationPreset.exitCurve,
+          transitionBuilder: (child, animation) {
+            if (widget.player.lyricSwitchAnimationPreset ==
+                    LyricSwitchAnimationPreset.disabled ||
+                MediaQuery.disableAnimationsOf(context)) {
+              return child;
+            }
+            return widget.player.lyricSwitchAnimationPreset
+                .buildPreviewTransition(child, animation);
+          },
           child: Column(
             key: ValueKey(current.time.inMilliseconds),
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1998,6 +2036,8 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
   double _lyricScale = 1.0;
 
   bool _lastLyricBlurEnabled = false;
+  LyricSwitchAnimationPreset _lastLyricAnimationPreset =
+      LyricSwitchAnimationPreset.gentle;
   bool _lastIsPreparing = false;
   bool _lastPlaybackControlsEnabled = true;
 
@@ -2006,6 +2046,7 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
     super.initState();
     _lastLyrics = widget.player.lyrics;
     _lastLyricBlurEnabled = widget.player.lyricBlurEnabled;
+    _lastLyricAnimationPreset = widget.player.lyricSwitchAnimationPreset;
     _lastIsPreparing = widget.player.isPreparing;
     _lastPlaybackControlsEnabled = widget.player.lyricPlaybackControlsEnabled;
     _displayMode = _initialLyricDisplayMode(_lastLyrics);
@@ -2021,16 +2062,20 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
 
   void _onPlayerLyricsChanged() {
     final blurChanged = widget.player.lyricBlurEnabled != _lastLyricBlurEnabled;
+    final animationChanged =
+        widget.player.lyricSwitchAnimationPreset != _lastLyricAnimationPreset;
     final preparingChanged = widget.player.isPreparing != _lastIsPreparing;
     final controlsChanged =
         widget.player.lyricPlaybackControlsEnabled !=
         _lastPlaybackControlsEnabled;
     if (widget.player.lyrics != _lastLyrics ||
         blurChanged ||
+        animationChanged ||
         preparingChanged ||
         controlsChanged) {
       _lastLyrics = widget.player.lyrics;
       _lastLyricBlurEnabled = widget.player.lyricBlurEnabled;
+      _lastLyricAnimationPreset = widget.player.lyricSwitchAnimationPreset;
       _lastIsPreparing = widget.player.isPreparing;
       _lastPlaybackControlsEnabled = widget.player.lyricPlaybackControlsEnabled;
       setState(() {
@@ -2064,6 +2109,7 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
       widget.player.addListener(_onPlayerLyricsChanged);
       _lastLyrics = widget.player.lyrics;
       _lastLyricBlurEnabled = widget.player.lyricBlurEnabled;
+      _lastLyricAnimationPreset = widget.player.lyricSwitchAnimationPreset;
       _lastIsPreparing = widget.player.isPreparing;
       _lastPlaybackControlsEnabled = widget.player.lyricPlaybackControlsEnabled;
     }
@@ -2137,6 +2183,7 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
                           onPressed: _lyricScale <= 0.7
                               ? null
                               : () {
+                                  AppHaptics.selectionClick();
                                   _setLyricScale(_lyricScale - 0.1);
                                   setSheetState(() {});
                                 },
@@ -2157,6 +2204,7 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
                           onPressed: _lyricScale >= 1.6
                               ? null
                               : () {
+                                  AppHaptics.selectionClick();
                                   _setLyricScale(_lyricScale + 0.1);
                                   setSheetState(() {});
                                 },
@@ -2166,6 +2214,7 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
                           onPressed: (_lyricScale - 1).abs() < 0.01
                               ? null
                               : () {
+                                  AppHaptics.selectionClick();
                                   _setLyricScale(1);
                                   setSheetState(() {});
                                 },
@@ -2186,6 +2235,7 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
                               label: Text(_lyricDisplayModeLabel(mode)),
                               selected: displayMode == mode,
                               onSelected: (_) {
+                                AppHaptics.selectionClick();
                                 setState(() => _displayMode = mode);
                                 setSheetState(() {});
                               },
@@ -2199,7 +2249,10 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
                       title: const Text('歌词页播放控制'),
                       subtitle: const Text('显示进度条和播放按钮，也可在设置中调整'),
                       value: widget.player.lyricPlaybackControlsEnabled,
-                      onChanged: widget.player.setLyricPlaybackControlsEnabled,
+                      onChanged: (value) {
+                        AppHaptics.selectionClick();
+                        widget.player.setLyricPlaybackControlsEnabled(value);
+                      },
                     ),
                   ],
                 );
@@ -2307,7 +2360,7 @@ class _ProgressCommentButton extends StatelessWidget {
       padding: EdgeInsets.zero,
       iconSize: 16,
       color: Colors.white.withValues(alpha: .60),
-      onPressed: () => openCommentPage(context, song),
+      onPressed: _playerHapticAction(() => openCommentPage(context, song)),
       icon: const Icon(Icons.comment_outlined),
     );
   }
@@ -2449,42 +2502,45 @@ class _LyricViewportState extends State<_LyricViewport> {
     final inactiveFontSize = 30.0 * scale * baseScale;
     final subtitleFontSize = 20.0 * scale * baseScale;
 
-    final lyricStyle = LyricStyles.default1.copyWith(
-      textStyle: Theme.of(context).textTheme.headlineSmall!.copyWith(
-        color: Colors.white.withValues(alpha: .30),
-        fontSize: inactiveFontSize,
-        height: 1.24,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.5,
+    final lyricStyle = widget.player.lyricSwitchAnimationPreset.applyTo(
+      LyricStyles.default1.copyWith(
+        textStyle: Theme.of(context).textTheme.headlineSmall!.copyWith(
+          color: Colors.white.withValues(alpha: .30),
+          fontSize: inactiveFontSize,
+          height: 1.24,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.5,
+        ),
+        activeStyle: Theme.of(context).textTheme.headlineMedium!.copyWith(
+          color: Colors.white.withValues(alpha: .34),
+          fontSize: mainFontSize,
+          height: 1.24,
+          fontWeight: FontWeight.w900,
+          letterSpacing: -0.5,
+        ),
+        translationStyle: Theme.of(context).textTheme.titleLarge!.copyWith(
+          color: Colors.white.withValues(alpha: .25),
+          fontSize: subtitleFontSize,
+          height: 1.3,
+          fontWeight: FontWeight.w500,
+        ),
+        translationActiveColor: Colors.white.withValues(alpha: .95),
+        lineGap: 16 * scale * baseScale,
+        translationLineGap: 6 * scale * baseScale,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: widget.compact ? 8 : 20,
+          vertical: 40 * scale * baseScale,
+        ),
+        anchorPosition: _lyricAnchorFraction,
+        activeAnchorPosition: _lyricAnchorFraction,
+        fadeRange: FadeRange(top: 40, bottom: 40),
+        textAlign: TextAlign.left,
+        contentAlignment: CrossAxisAlignment.start,
+        activeHighlightColor: Colors.white,
+        scrollDuration: const Duration(milliseconds: 480),
+        scrollCurve: const Cubic(0.16, 1.0, 0.3, 1.0),
       ),
-      activeStyle: Theme.of(context).textTheme.headlineMedium!.copyWith(
-        color: Colors.white.withValues(alpha: .34),
-        fontSize: mainFontSize,
-        height: 1.24,
-        fontWeight: FontWeight.w900,
-        letterSpacing: -0.5,
-      ),
-      translationStyle: Theme.of(context).textTheme.titleLarge!.copyWith(
-        color: Colors.white.withValues(alpha: .25),
-        fontSize: subtitleFontSize,
-        height: 1.3,
-        fontWeight: FontWeight.w500,
-      ),
-      translationActiveColor: Colors.white.withValues(alpha: .95),
-      lineGap: 16 * scale * baseScale,
-      translationLineGap: 6 * scale * baseScale,
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: widget.compact ? 8 : 20,
-        vertical: 40 * scale * baseScale,
-      ),
-      anchorPosition: _lyricAnchorFraction,
-      activeAnchorPosition: _lyricAnchorFraction,
-      fadeRange: FadeRange(top: 40, bottom: 40),
-      textAlign: TextAlign.left,
-      contentAlignment: CrossAxisAlignment.start,
-      activeHighlightColor: Colors.white,
-      scrollDuration: const Duration(milliseconds: 480),
-      scrollCurve: const Cubic(0.16, 1.0, 0.3, 1.0),
+      reduceMotion: MediaQuery.disableAnimationsOf(context),
     );
 
     final blurEnabled = widget.player.lyricBlurEnabled;
@@ -2496,6 +2552,7 @@ class _LyricViewportState extends State<_LyricViewport> {
       child: BlurredLyricView(
         controller: _lyricController,
         style: lyricStyle,
+        animationPreset: widget.player.lyricSwitchAnimationPreset,
         maxBlurSigma: maxBlurSigma,
         blurStep: blurStep,
       ),
@@ -3015,6 +3072,7 @@ class _ControlsState extends State<_Controls> {
                 iconSize: edgeIconSize,
                 padding: EdgeInsets.zero,
                 onPressed: () {
+                  AppHaptics.selectionClick();
                   widget.player.cyclePlaybackMode();
                   Toast.show(
                     '已切换到${widget.player.playbackModeLabel}',
@@ -3032,7 +3090,7 @@ class _ControlsState extends State<_Controls> {
                 color: color,
                 iconSize: skipIconSize,
                 padding: EdgeInsets.zero,
-                onPressed: widget.player.previous,
+                onPressed: _playerHapticAction(widget.player.previous),
                 icon: const Icon(Icons.skip_previous_rounded),
               ),
             ),
@@ -3049,7 +3107,7 @@ class _ControlsState extends State<_Controls> {
                   color: color,
                   iconSize: playIconSize,
                   padding: EdgeInsets.zero,
-                  onPressed: widget.player.togglePlay,
+                  onPressed: _playerHapticAction(widget.player.togglePlay),
                   icon: _isPreparing || _isBuffering
                       ? Stack(
                           alignment: Alignment.center,
@@ -3085,7 +3143,7 @@ class _ControlsState extends State<_Controls> {
                 color: color,
                 iconSize: skipIconSize,
                 padding: EdgeInsets.zero,
-                onPressed: widget.player.next,
+                onPressed: _playerHapticAction(widget.player.next),
                 icon: const Icon(Icons.skip_next_rounded),
               ),
             ),
@@ -3097,7 +3155,7 @@ class _ControlsState extends State<_Controls> {
                 color: color,
                 iconSize: edgeIconSize,
                 padding: EdgeInsets.zero,
-                onPressed: widget.onQueue,
+                onPressed: _playerHapticAction(widget.onQueue),
                 icon: const Icon(Icons.queue_music_rounded),
               ),
             ),
@@ -3145,7 +3203,7 @@ class _GlassIconButton extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkResponse(
-            onTap: onPressed,
+            onTap: _playerHapticAction(onPressed),
             radius: (buttonSize ?? 44) / 2,
             child: SizedBox.square(
               dimension: buttonSize ?? 44,
@@ -3181,7 +3239,7 @@ class _GlassIconButton extends StatelessWidget {
           shape: const CircleBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: onPressed,
+            onTap: _playerHapticAction(onPressed),
             customBorder: const CircleBorder(),
             child: SizedBox.square(
               dimension: buttonSize,
@@ -3204,7 +3262,7 @@ class _GlassIconButton extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: IconButton(
           color: iconColor,
-          onPressed: onPressed,
+          onPressed: _playerHapticAction(onPressed),
           icon: Icon(icon),
         ),
       ),
@@ -3332,32 +3390,11 @@ class _PosterActions extends StatelessWidget {
                                 : Icons.file_download_outlined,
                             size: 26,
                           ),
-                    onTap: () async {
-                      if (downloaded || song.source == SongSource.local) {
-                        Toast.show('歌曲已保存在本地');
-                        return;
-                      }
-                      if (downloading) {
-                        Toast.show('歌曲正在下载中');
-                        return;
-                      }
-                      if (downloads == null) {
-                        Toast.show('下载服务正在准备，请稍后重试');
-                        return;
-                      }
-                      if (song.source != SongSource.kugou) {
-                        Toast.show('当前音源暂不支持下载');
-                        return;
-                      }
-                      Toast.show('已加入下载队列');
-                      await downloads.download(song, player.audioQuality);
-                      final result = downloads.entryFor(song);
-                      if (result?.status == DownloadStatus.failed) {
-                        Toast.error('下载失败，请重试');
-                      } else if (result?.status == DownloadStatus.downloaded) {
-                        Toast.success('下载完成');
-                      }
-                    },
+                    onTap: () => downloadSongWithFeedback(
+                      downloads: downloads,
+                      song: song,
+                      quality: player.audioQuality,
+                    ),
                   ),
                 ),
               ],
@@ -3389,7 +3426,7 @@ class _PosterActionButton extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: onTap,
+            onTap: _playerHapticAction(onTap),
             borderRadius: BorderRadius.circular(AppRadius.sm),
             child: SizedBox(
               height: 48,

@@ -380,9 +380,10 @@ class _HistorySongRow extends StatelessWidget {
                             title: player.downloadController!.isDownloaded(song)
                                 ? '已下载'
                                 : '下载',
-                            onTap: () => player.downloadController!.download(
-                              song,
-                              player.audioQuality,
+                            onTap: () => downloadSongWithFeedback(
+                              downloads: player.downloadController,
+                              song: song,
+                              quality: player.audioQuality,
                             ),
                           ),
                       ],

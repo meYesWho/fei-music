@@ -39,6 +39,31 @@ class _MarqueeTextState extends State<MarqueeText> with WidgetsBindingObserver {
   bool _isDisposed = false;
   bool _isAnimating = false;
   double _maxScroll = 0.0;
+  bool _animationAllowed = false;
+  bool _appActive = true;
+  int _animationEpoch = 0;
+  Object? _measurementKey;
+  double _measuredTextWidth = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _updateAnimationPolicy();
+  }
+
+  void _updateAnimationPolicy() {
+    final allowed =
+        _appActive &&
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (_animationAllowed == allowed) return;
+    _animationAllowed = allowed;
+    if (!allowed) {
+      _stopAnimation();
+    } else if (_maxScroll > 0) {
+      _startAnimation(_maxScroll);
+    }
+  }
 
   @override
   void initState() {
@@ -49,19 +74,17 @@ class _MarqueeTextState extends State<MarqueeText> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      if (_maxScroll > 0 && !_isAnimating) {
-        _startAnimation(_maxScroll);
-      }
-    } else {
-      _stopAnimation();
-    }
+    _appActive = state == AppLifecycleState.resumed;
+    _updateAnimationPolicy();
   }
 
   @override
   void didUpdateWidget(covariant MarqueeText oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.text != widget.text) {
+    if (oldWidget.text != widget.text ||
+        oldWidget.style != widget.style ||
+        oldWidget.velocity != widget.velocity ||
+        oldWidget.pauseDuration != widget.pauseDuration) {
       _stopAnimation();
       _maxScroll = 0.0;
       if (_scrollController.hasClients) {
@@ -80,37 +103,53 @@ class _MarqueeTextState extends State<MarqueeText> with WidgetsBindingObserver {
   }
 
   void _stopAnimation() {
+    _animationEpoch++;
     _timer?.cancel();
     _timer = null;
     _isAnimating = false;
+    if (!_isDisposed && _scrollController.hasClients) {
+      _scrollController.jumpTo(_scrollController.offset);
+    }
   }
 
   void _startAnimation(double maxScroll) {
-    if (_isDisposed || maxScroll <= 0) return;
+    if (_isDisposed || !_animationAllowed || maxScroll <= 0) return;
     _maxScroll = maxScroll;
     if (_isAnimating) return;
     _isAnimating = true;
 
-    _scheduleScroll(toEnd: true);
+    _scheduleScroll(toEnd: true, epoch: _animationEpoch);
   }
 
-  void _scheduleScroll({required bool toEnd}) {
-    if (_isDisposed || !mounted) return;
+  void _scheduleScroll({required bool toEnd, required int epoch}) {
+    if (_isDisposed ||
+        !mounted ||
+        !_animationAllowed ||
+        epoch != _animationEpoch) {
+      return;
+    }
 
     _timer?.cancel();
     _timer = Timer(widget.pauseDuration, () async {
-      if (_isDisposed || !mounted || !_scrollController.hasClients) return;
+      if (_isDisposed ||
+          !mounted ||
+          !_animationAllowed ||
+          epoch != _animationEpoch ||
+          !_scrollController.hasClients) {
+        return;
+      }
 
       final current = _scrollController.offset;
       final target = toEnd ? _maxScroll : 0.0;
       final distance = (target - current).abs();
       if (distance < 1) {
-        _scheduleScroll(toEnd: !toEnd);
+        _scheduleScroll(toEnd: !toEnd, epoch: epoch);
         return;
       }
 
-      final durationMs =
-          ((distance / widget.velocity) * 1000).clamp(300, 30000).toInt();
+      final durationMs = ((distance / widget.velocity) * 1000)
+          .clamp(300, 30000)
+          .toInt();
       try {
         await _scrollController.animateTo(
           target,
@@ -119,33 +158,62 @@ class _MarqueeTextState extends State<MarqueeText> with WidgetsBindingObserver {
         );
       } catch (_) {}
 
-      if (_isDisposed || !mounted) return;
-      _scheduleScroll(toEnd: !toEnd);
+      if (_isDisposed ||
+          !mounted ||
+          epoch != _animationEpoch ||
+          !_animationAllowed) {
+        return;
+      }
+      _scheduleScroll(toEnd: !toEnd, epoch: epoch);
     });
   }
 
   @override
   Widget build(BuildContext context) {
     if (widget.text.isEmpty) {
+      _stopAnimation();
+      _maxScroll = 0;
       return const SizedBox.shrink();
     }
 
     final defaultStyle = DefaultTextStyle.of(context).style;
     final effectiveStyle = defaultStyle.merge(widget.style);
+    final textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final measurementKey = (
+      widget.text,
+      effectiveStyle,
+      textDirection,
+      textScaler,
+      locale,
+    );
+    if (_measurementKey != measurementKey) {
+      final painter = TextPainter(
+        text: TextSpan(text: widget.text, style: effectiveStyle),
+        textDirection: textDirection,
+        textScaler: textScaler,
+        locale: locale,
+        maxLines: 1,
+      );
+      try {
+        painter.layout();
+        _measuredTextWidth = painter.width;
+        _measurementKey = measurementKey;
+      } finally {
+        painter.dispose();
+      }
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final textPainter = TextPainter(
-          text: TextSpan(text: widget.text, style: effectiveStyle),
-          textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
-          maxLines: 1,
-        )..layout();
-
-        final textWidth = textPainter.width;
+        final textWidth = _measuredTextWidth;
         final maxWidth = constraints.maxWidth;
 
         // 空间充足或无约束时，作为普通文本静态渲染，不创建滚动与定时器
-        if (!maxWidth.isFinite || textWidth <= maxWidth) {
+        if (!maxWidth.isFinite ||
+            textWidth <= maxWidth ||
+            MediaQuery.disableAnimationsOf(context)) {
           _stopAnimation();
           return Text(
             widget.text,
