@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/app_config.dart';
@@ -12,6 +13,42 @@ class AppUpdateService {
   AppUpdateService({http.Client? client}) : _client = client;
 
   final http.Client? _client;
+
+  static const _requiredUpdateKey = 'updates.required_version';
+
+  Future<AppVersionInfo?> loadRequiredUpdate({int? currentVersionCode}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_requiredUpdateKey);
+    if (raw == null) return null;
+    final version = AppVersionInfo.fromJson(
+      jsonDecode(raw) as Map<String, dynamic>,
+    );
+    final installed =
+        currentVersionCode ?? normalizedVersionCode(AppConfig.appVersionCode);
+    if (version.versionCode <= installed) {
+      await prefs.remove(_requiredUpdateKey);
+      return null;
+    }
+    return version;
+  }
+
+  Future<void> rememberRequiredUpdate(AppVersionInfo version) async {
+    if (!version.forceUpdate || !version.isNewerThanCurrent) return;
+    final existing = await loadRequiredUpdate();
+    if (existing != null && existing.versionCode > version.versionCode) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _requiredUpdateKey,
+      jsonEncode({
+        'platform': version.platform,
+        'versionName': version.versionName,
+        'versionCode': version.versionCode,
+        'updateContent': version.updateContent,
+        'downloadUrl': version.downloadUrl,
+        'forceUpdate': true,
+      }),
+    );
+  }
 
   static bool get isSupportedPlatform {
     return !kIsWeb && defaultTargetPlatform == TargetPlatform.android;

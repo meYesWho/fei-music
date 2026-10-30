@@ -13,7 +13,7 @@ import 'package:kgka_music_hl/services/music_api.dart';
 import 'package:kgka_music_hl/services/login_failure.dart';
 import 'package:kgka_music_hl/ui/pages/login_page.dart';
 
-const guidance = '该账号尚未注册酷狗音乐。本软件基于酷狗音乐开发，请先前往酷狗音乐注册账号，再返回登录体验。';
+const guidance = '该账号尚未注册酷狗音乐。本软件基于酷狗音乐二次开发，请先前往酷狗音乐注册账号，再返回登录体验。';
 const failure = {
   'userid': null,
   'token': null,

@@ -34,14 +34,13 @@ Future<void> main() async {
   runApp(const _StartupApp());
 }
 
-bool shouldRecheckRequiredUpdateOnResume({
-  required bool updateRequired,
+bool shouldCheckUpdateOnResume({
   required bool checkInProgress,
   required DateTime? lastCheck,
   required DateTime now,
-  Duration cooldown = const Duration(seconds: 30),
+  Duration cooldown = AppConfig.updateCheckInterval,
 }) {
-  if (!updateRequired || checkInProgress) return false;
+  if (checkInProgress) return false;
   return lastCheck == null || now.difference(lastCheck) >= cooldown;
 }
 
@@ -210,22 +209,33 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
 
   Future<void> _checkStartupUpdate() async {
     _lastUpdateCheckAt = DateTime.now();
+    _checkingRequiredUpdate = true;
     AppVersionInfo? version;
     try {
+      final cached = await _updateService.loadRequiredUpdate();
+      if (!mounted) return;
+      if (cached != null) _enforceRequiredUpdate(cached);
       version = await _startupUpdateCheck;
     } catch (error) {
       // An unavailable update source must not lock the user out of the app.
       debugPrint('Startup update check failed: $error');
     }
     if (!mounted) return;
+    setState(() => _checkingRequiredUpdate = false);
     if (version?.forceUpdate == true) {
-      setState(() {
-        _requiredUpdate = version;
-      });
-      Toast.navigatorKey.currentState?.popUntil((route) => route.isFirst);
-      unawaited(_player.pause());
+      _enforceRequiredUpdate(version!);
+      await _updateService.rememberRequiredUpdate(version);
+    }
+  }
+
+  void _enforceRequiredUpdate(AppVersionInfo version) {
+    if (_requiredUpdate != null &&
+        _requiredUpdate!.versionCode > version.versionCode) {
       return;
     }
+    setState(() => _requiredUpdate = version);
+    Toast.navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    unawaited(_player.pause());
   }
 
   Future<void> _recheckRequiredUpdate() async {
@@ -239,11 +249,10 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
       final version = await _updateService.checkForUpdate();
       if (!mounted) return;
       if (version?.forceUpdate == true) {
-        setState(() => _requiredUpdate = version);
-      } else {
-        setState(() => _requiredUpdate = null);
-        _initializeApplication();
+        _enforceRequiredUpdate(version!);
+        await _updateService.rememberRequiredUpdate(version);
       }
+      // An already required version stays locked until a new binary is installed.
     } catch (error) {
       if (mounted) setState(() => _forceUpdateError = '检查失败：$error');
     } finally {
@@ -285,7 +294,9 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
   Future<void> _restorePlaybackState() async {
     await _player.restoreQueueState();
     final update = await _startupUpdateCheck;
-    if (!mounted || update?.forceUpdate == true) return;
+    if (!mounted || _requiredUpdate != null || update?.forceUpdate == true) {
+      return;
+    }
     // 开机自启播放（推荐歌单）开启时，不预加载上次的歌曲：首页的自动播放逻辑
     // 会用每日推荐歌单接管，避免恢复队列与自动播放竞争覆盖同一播放源。
     if (await PlayerController.isAutoPlayOnStartup()) {
@@ -343,8 +354,7 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed &&
-        shouldRecheckRequiredUpdateOnResume(
-          updateRequired: _requiredUpdate != null,
+        shouldCheckUpdateOnResume(
           checkInProgress: _checkingRequiredUpdate,
           lastCheck: _lastUpdateCheckAt,
           now: DateTime.now(),
