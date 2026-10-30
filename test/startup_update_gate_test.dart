@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgka_music_hl/core/api_client.dart';
-import 'package:kgka_music_hl/config/app_config.dart';
 import 'package:kgka_music_hl/controllers/theme_controller.dart';
 import 'package:kgka_music_hl/models/app_version.dart';
 import 'package:kgka_music_hl/services/app_update_service.dart';
@@ -29,54 +28,6 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
-
-  test(
-    'resume update checks run for normal sessions after the configured interval',
-    () {
-      final lastCheck = DateTime(2026, 10, 28, 12);
-      expect(
-        shouldCheckUpdateOnResume(
-          checkInProgress: false,
-          lastCheck: lastCheck,
-          now: lastCheck.add(const Duration(seconds: 10)),
-        ),
-        isFalse,
-      );
-      expect(
-        shouldCheckUpdateOnResume(
-          checkInProgress: false,
-          lastCheck: lastCheck,
-          now: lastCheck.add(AppConfig.updateCheckInterval),
-        ),
-        isTrue,
-      );
-      expect(
-        shouldCheckUpdateOnResume(
-          checkInProgress: false,
-          lastCheck: null,
-          now: lastCheck,
-        ),
-        isTrue,
-      );
-      expect(
-        shouldCheckUpdateOnResume(
-          checkInProgress: false,
-          lastCheck: lastCheck,
-          now: lastCheck.add(const Duration(seconds: 20)),
-          cooldown: const Duration(seconds: 15),
-        ),
-        isTrue,
-      );
-      expect(
-        shouldCheckUpdateOnResume(
-          checkInProgress: true,
-          lastCheck: lastCheck,
-          now: lastCheck.add(const Duration(days: 1)),
-        ),
-        isFalse,
-      );
-    },
-  );
 
   test(
     'required update survives restart until the installed version catches up',
@@ -156,6 +107,16 @@ void main() {
       expect(find.text('需要更新后继续使用'), findsOneWidget);
       expect(find.byType(LoginPage), findsNothing);
       expect(find.byType(AppShell), findsNothing);
+
+      final appState =
+          tester.state(find.byType(KaMusicApp)) as WidgetsBindingObserver;
+      final checksBeforeResume = checks;
+      appState.didChangeAppLifecycleState(AppLifecycleState.paused);
+      await tester.pump(const Duration(minutes: 6));
+      appState.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(checks, checksBeforeResume);
+      expect(find.text('需要更新后继续使用'), findsOneWidget);
 
       await tester.tap(find.text('我已更新，重新检查'));
       await tester.pumpAndSettle();

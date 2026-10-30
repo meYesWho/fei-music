@@ -4,12 +4,10 @@ class AppConfig {
   const AppConfig._();
 
   static const appName = '慧声飞扬';
-  static const appVersion = '9.1.3';
-  static const appVersionCode = '913';
+  static const appVersion = '9.1.4';
+  static const appVersionCode = '914';
   static const updatesEnabled = true;
 
-  /// Minimum time between automatic checks when returning to the foreground.
-  static const updateCheckInterval = Duration(minutes: 5);
   static const releasesRepository = 'meYesWho/fei-music-releases';
   static const updateManifestUrl =
       'https://github.com/$releasesRepository/releases/latest/download/update.json';

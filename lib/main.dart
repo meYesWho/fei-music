@@ -34,16 +34,6 @@ Future<void> main() async {
   runApp(const _StartupApp());
 }
 
-bool shouldCheckUpdateOnResume({
-  required bool checkInProgress,
-  required DateTime? lastCheck,
-  required DateTime now,
-  Duration cooldown = AppConfig.updateCheckInterval,
-}) {
-  if (checkInProgress) return false;
-  return lastCheck == null || now.difference(lastCheck) >= cooldown;
-}
-
 Future<AppVersionInfo?> checkStartupUpdateFailOpen(
   AppUpdateService updateService, {
   Duration timeout = const Duration(seconds: 4),
@@ -175,7 +165,6 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
   late ThemeController _theme;
   late LocalMusicController _localMusic;
   late final AppUpdateService _updateService;
-  DateTime? _lastUpdateCheckAt;
   AppVersionInfo? _requiredUpdate;
   String? _forceUpdateError;
   bool _checkingRequiredUpdate = false;
@@ -208,7 +197,6 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
   }
 
   Future<void> _checkStartupUpdate() async {
-    _lastUpdateCheckAt = DateTime.now();
     _checkingRequiredUpdate = true;
     AppVersionInfo? version;
     try {
@@ -240,7 +228,6 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
 
   Future<void> _recheckRequiredUpdate() async {
     if (_checkingRequiredUpdate) return;
-    _lastUpdateCheckAt = DateTime.now();
     setState(() {
       _checkingRequiredUpdate = true;
       _forceUpdateError = null;
@@ -353,14 +340,6 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    if (state == AppLifecycleState.resumed &&
-        shouldCheckUpdateOnResume(
-          checkInProgress: _checkingRequiredUpdate,
-          lastCheck: _lastUpdateCheckAt,
-          now: DateTime.now(),
-        )) {
-      unawaited(_recheckRequiredUpdate());
-    }
     if (!_applicationInitialized || !_player.desktopLyricsEnabled) return;
     switch (state) {
       case AppLifecycleState.resumed:
