@@ -357,6 +357,21 @@ class _AppShellState extends State<AppShell>
       children: pages,
     );
 
+    if (!useNavRail) {
+      var swipeDistance = 0.0;
+      mainContent = GestureDetector(
+        onHorizontalDragStart: (_) => swipeDistance = 0,
+        onHorizontalDragUpdate: (details) => swipeDistance += details.delta.dx,
+        onHorizontalDragEnd: (details) {
+          final velocity = details.primaryVelocity ?? 0;
+          if (velocity.abs() < 250 && swipeDistance.abs() < 60) return;
+          final left = velocity.abs() >= 250 ? velocity < 0 : swipeDistance < 0;
+          _setPortraitIndex(left ? 1 : 0);
+        },
+        child: mainContent,
+      );
+    }
+
     if (useNavRail) {
       mainContent = Row(
         children: [
@@ -758,6 +773,7 @@ class _LiquidGlassBottomBar extends StatelessWidget {
                   ),
                   child: LiquidNavigationTrack(
                     selectedIndex: currentIndex,
+                    onChanged: onTap,
                     effectsEnabled: ThemeController.instance.liquidGlassEnabled,
                     child: Row(
                       children: [

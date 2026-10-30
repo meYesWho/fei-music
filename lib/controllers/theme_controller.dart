@@ -68,7 +68,7 @@ class ThemeController extends ChangeNotifier {
   bool _landscapeEnabled = true;
   bool _carModeEnabled = false;
   bool _carPanelOnRight = false;
-  double _carPanelWidthFraction = .34;
+  double _carPanelWidthFraction = .40;
   double _fontScale = 1.0;
   double _uiScale = 0.96;
   bool _liquidGlassEnabled = true;
@@ -130,10 +130,10 @@ class ThemeController extends ChangeNotifier {
     _backgroundImagePath = prefs.getString(_bgImagePathKey);
     _landscapeEnabled = prefs.getBool(_landscapeEnabledKey) ?? true;
     _carPanelOnRight = prefs.getBool(_carPanelOnRightKey) ?? false;
-    final panelWidth = prefs.getDouble(_carPanelWidthFractionKey) ?? .34;
+    final panelWidth = prefs.getDouble(_carPanelWidthFractionKey) ?? .40;
     _carPanelWidthFraction = panelWidth.isFinite
         ? panelWidth.clamp(.26, .66)
-        : .34;
+        : .40;
     // 首次安装（键不存在）：检测到车机则默认开启车机模式；
     // 否则默认关闭。用户手动开关过后键一定存在，永不覆盖用户选择。
     if (prefs.containsKey(_carModeEnabledKey)) {
@@ -252,7 +252,7 @@ class ThemeController extends ChangeNotifier {
   }
 
   Future<void> setCarPanelWidthFraction(double fraction) async {
-    final value = fraction.isFinite ? fraction.clamp(.26, .66) : .34;
+    final value = fraction.isFinite ? fraction.clamp(.26, .66) : .40;
     if (_carPanelWidthFraction == value) return;
     _carPanelWidthFraction = value;
     notifyListeners();

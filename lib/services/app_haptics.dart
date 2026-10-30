@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Opt-in feedback for accepted actions, rather than pointer/scroll events.
+/// Feedback for accepted actions, rather than pointer/scroll events.
 class AppHaptics extends ChangeNotifier {
   AppHaptics._();
 
@@ -10,7 +10,7 @@ class AppHaptics extends ChangeNotifier {
   static const _preferenceKey = 'haptic_feedback_enabled';
   static const _minimumInterval = Duration(milliseconds: 80);
 
-  bool _enabled = false;
+  bool _enabled = true;
   DateTime? _lastFeedback;
 
   bool get enabled => _enabled;
@@ -18,9 +18,9 @@ class AppHaptics extends ChangeNotifier {
   Future<void> initialize() async {
     try {
       final preferences = await SharedPreferences.getInstance();
-      _enabled = preferences.getBool(_preferenceKey) ?? false;
+      _enabled = preferences.getBool(_preferenceKey) ?? true;
     } catch (_) {
-      _enabled = false;
+      _enabled = true;
     }
     _lastFeedback = null;
     notifyListeners();

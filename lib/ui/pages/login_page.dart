@@ -7,9 +7,9 @@ import 'package:flutter/services.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../services/app_haptics.dart';
+import '../../services/login_failure.dart';
 import '../../models/music_models.dart';
 import '../../services/music_api.dart';
-import '../widgets/toast.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, required this.auth, required this.api});
@@ -72,6 +72,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
   Future<void> _showErrorDialog(String message) async {
     if (!mounted || message.trim().isEmpty) return;
+    final failure = LoginFailure.fromMessage(message);
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -86,58 +87,25 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
             color: colorScheme.error,
             size: 38,
           ),
-          title: const Text(
-            '登录失败',
-            style: TextStyle(fontWeight: FontWeight.bold),
+          title: Text(
+            failure.title,
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '登录或服务请求失败，详细错误信息如下：',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: colorScheme.onSurfaceVariant,
-                ),
+          content: SingleChildScrollView(
+            child: Text(
+              failure.message,
+              style: TextStyle(
+                fontSize: 15,
+                height: 1.65,
+                color: colorScheme.error,
+                fontWeight: FontWeight.w600,
               ),
-              const SizedBox(height: 12),
-              Container(
-                width: double.maxFinite,
-                constraints: const BoxConstraints(maxHeight: 220),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: colorScheme.errorContainer.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(
-                    color: colorScheme.error.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    message,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontFamily: 'monospace',
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
           actions: [
-            OutlinedButton.icon(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: message));
-                Toast.success('已复制错误信息到剪贴板');
-              },
-              icon: const Icon(Icons.copy_rounded, size: 16),
-              label: const Text('复制错误信息'),
-            ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('确定'),
+              child: const Text('我知道了'),
             ),
           ],
         );
@@ -440,12 +408,22 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                           ),
                           const SizedBox(height: 24),
                           const Text(
+                            '温馨提示',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFB32643),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
                             '基于酷狗音乐二次开发。首次使用请先在酷狗音乐注册账号，再使用该账号登录。',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 12,
                               height: 1.65,
-                              color: _LoginPalette.muted,
+                              color: Color(0xFFB32643),
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -455,7 +433,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                             style: TextStyle(
                               fontSize: 12,
                               height: 1.65,
-                              color: _LoginPalette.muted,
+                              color: Color(0xFFB32643),
                             ),
                           ),
                         ],
@@ -833,11 +811,40 @@ class _LoginForm extends StatelessWidget {
               : Padding(
                   key: ValueKey(errorText),
                   padding: const EdgeInsets.only(top: 14),
-                  child: Text(
-                    errorText!,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colorScheme.error,
-                      fontWeight: FontWeight.w700,
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer.withValues(
+                          alpha: .32,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: colorScheme.error.withValues(alpha: .25),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: 20,
+                            color: colorScheme.error,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              LoginFailure.fromMessage(errorText!).message,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colorScheme.error,
+                                height: 1.6,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

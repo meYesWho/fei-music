@@ -98,6 +98,63 @@ class SettingsPage extends StatelessWidget {
                     const SizedBox(height: 8),
                     SettingsCard(
                       children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final label = Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.high_quality_rounded,
+                                    color: colorScheme.primary,
+                                    size: 22,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    '默认音质',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              );
+                              final options = AudioQualityOptions(
+                                compact: true,
+                                selected: player.audioQuality,
+                                onChanged: (quality) {
+                                  player.setAudioQuality(quality);
+                                },
+                              );
+                              final stacked =
+                                  constraints.maxWidth < 340 ||
+                                  MediaQuery.textScalerOf(context).scale(14) >
+                                      20;
+                              return stacked
+                                  ? Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        label,
+                                        const SizedBox(height: 12),
+                                        options,
+                                      ],
+                                    )
+                                  : Row(
+                                      children: [
+                                        label,
+                                        const SizedBox(width: 20),
+                                        Expanded(child: options),
+                                      ],
+                                    );
+                            },
+                          ),
+                        ),
+                        const SettingsDivider(),
                         SettingsTile(
                           icon: Icons.lyrics_rounded,
                           iconColor: colorScheme.primary,
@@ -112,31 +169,6 @@ class SettingsPage extends StatelessWidget {
                         ),
                         const SettingsDivider(),
                         SettingsTile(
-                          icon: Icons.high_quality_rounded,
-                          iconColor: colorScheme.primary,
-                          title: '默认音质',
-                          subtitle: player.audioQuality.label,
-                          onTap: () => _selectDefaultAudioQuality(context),
-                        ),
-                        const SettingsDivider(),
-                        SettingsSwitchTile(
-                          icon: Icons.vibration_rounded,
-                          iconColor: colorScheme.primary,
-                          title: '触感反馈',
-                          subtitle: '点击按钮时提供轻微振动（手机支持时生效）',
-                          value: AppHaptics.instance.enabled,
-                          enableHaptics: false,
-                          onChanged: AppHaptics.instance.setEnabled,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    // Appearance settings
-                    const SettingsSectionHeader(title: '界面'),
-                    const SizedBox(height: 8),
-                    SettingsCard(
-                      children: [
-                        SettingsTile(
                           icon: Icons.palette_rounded,
                           iconColor: colorScheme.primary,
                           title: '个性化',
@@ -148,6 +180,16 @@ class SettingsPage extends StatelessWidget {
                               ),
                             ),
                           ),
+                        ),
+                        const SettingsDivider(),
+                        SettingsSwitchTile(
+                          icon: Icons.vibration_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '触感反馈',
+                          subtitle: '点击按钮时提供轻微振动（手机支持时生效）',
+                          value: AppHaptics.instance.enabled,
+                          enableHaptics: false,
+                          onChanged: AppHaptics.instance.setEnabled,
                         ),
                       ],
                     ),
@@ -286,17 +328,6 @@ class SettingsPage extends StatelessWidget {
     if (!player.audioInterruptionEnabled) parts.add('已阻止打断');
     if (player.autoResumeAfterInterruption) parts.add('自动恢复');
     return parts.isEmpty ? '未开启' : parts.join(' · ');
-  }
-
-  Future<void> _selectDefaultAudioQuality(BuildContext context) async {
-    final quality = await showAudioQualitySheet(
-      context: context,
-      selected: player.audioQuality,
-      title: '默认音质',
-      subtitle: '新播放的歌曲会使用这个音质',
-    );
-    if (quality == null) return;
-    await player.setAudioQuality(quality);
   }
 
   /// 打开缓存管理 BottomSheet。

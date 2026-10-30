@@ -11,12 +11,14 @@ class LiquidNavigationTrack extends StatefulWidget {
     required this.effectsEnabled,
     required this.child,
     this.centerWidth = 54,
+    this.onChanged,
   });
 
   final int selectedIndex;
   final bool effectsEnabled;
   final Widget child;
   final double centerWidth;
+  final ValueChanged<int>? onChanged;
 
   @override
   State<LiquidNavigationTrack> createState() => _LiquidNavigationTrackState();
@@ -27,6 +29,7 @@ class _LiquidNavigationTrackState extends State<LiquidNavigationTrack>
   late final AnimationController _motion;
   late double _from;
   late double _to;
+  double? _dragPosition;
 
   double get _position =>
       lerpDouble(_from, _to, Curves.easeOutCubic.transform(_motion.value))!;
@@ -67,78 +70,127 @@ class _LiquidNavigationTrackState extends State<LiquidNavigationTrack>
     return LayoutBuilder(
       builder: (context, constraints) {
         final tabWidth = (constraints.maxWidth - widget.centerWidth) / 2;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            // The decorative lens never participates in navigation hit testing.
-            IgnorePointer(
-              child: AnimatedBuilder(
-                animation: _motion,
-                builder: (context, _) {
-                  final position = animate ? _position : _to;
-                  final wave = animate
-                      ? math.sin(_motion.value * math.pi)
-                      : 0.0;
-                  final stretch = wave * math.min(26, tabWidth * .2);
-                  final width = tabWidth - 12 + stretch;
-                  final left =
-                      6 +
-                      position * (tabWidth + widget.centerWidth) -
-                      stretch / 2;
-                  return Stack(
-                    children: [
-                      Positioned(
-                        key: const ValueKey('liquid-nav-lens'),
-                        left: left,
-                        top: 5 + wave * 1.5,
-                        width: width,
-                        bottom: 5 + wave * 1.5,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(40),
-                            boxShadow: [
-                              BoxShadow(
-                                color: scheme.primary.withValues(
-                                  alpha: dark ? .18 : .12,
+        final travel = tabWidth + widget.centerWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragStart: widget.onChanged == null
+              ? null
+              : (_) {
+                  _motion.stop();
+                  setState(() => _dragPosition = _position);
+                },
+          onHorizontalDragUpdate: widget.onChanged == null
+              ? null
+              : (details) {
+                  setState(
+                    () => _dragPosition =
+                        ((_dragPosition ?? _position) +
+                                details.delta.dx / travel)
+                            .clamp(0.0, 1.0),
+                  );
+                },
+          onHorizontalDragEnd: widget.onChanged == null
+              ? null
+              : (details) {
+                  final position = _dragPosition ?? _position;
+                  final velocity = details.primaryVelocity ?? 0;
+                  final target = velocity.abs() > 350
+                      ? (velocity > 0 ? 1 : 0)
+                      : position.round();
+                  setState(() {
+                    _dragPosition = null;
+                    _from = position;
+                    _to = target.toDouble();
+                    _motion.forward(from: 0);
+                  });
+                  widget.onChanged!(target);
+                },
+          onHorizontalDragCancel: widget.onChanged == null
+              ? null
+              : () {
+                  setState(() {
+                    _from = _dragPosition ?? _position;
+                    _dragPosition = null;
+                    _to = widget.selectedIndex.toDouble();
+                    _motion.forward(from: 0);
+                  });
+                },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // The decorative lens never participates in navigation hit testing.
+              IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _motion,
+                  builder: (context, _) {
+                    final position =
+                        _dragPosition ?? (animate ? _position : _to);
+                    final wave = _dragPosition != null && animate
+                        ? .85
+                        : animate
+                        ? math.sin(_motion.value * math.pi)
+                        : 0.0;
+                    final stretch = wave * math.min(26, tabWidth * .2);
+                    final width = tabWidth - 12 + stretch;
+                    final left =
+                        6 +
+                        position * (tabWidth + widget.centerWidth) -
+                        stretch / 2;
+                    return Stack(
+                      children: [
+                        Positioned(
+                          key: const ValueKey('liquid-nav-lens'),
+                          left: left,
+                          top: 5 + wave * 1.5,
+                          width: width,
+                          bottom: 5 + wave * 1.5,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(40),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: scheme.primary.withValues(
+                                    alpha: dark ? .30 : .22,
+                                  ),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 3),
                                 ),
-                                blurRadius: 12,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: ClipPath(
-                            clipper: _DropletClipper(
-                              wave * (_to >= _from ? 1 : -1),
+                              ],
                             ),
-                            child: BackdropFilter(
-                              enabled: widget.effectsEnabled,
-                              filter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
-                              child: CustomPaint(
-                                foregroundPainter: _LensEdgePainter(
-                                  scheme.primary,
-                                  dark,
-                                  wave,
-                                ),
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      stops: const [0, .24, .55, 1],
-                                      colors: [
-                                        Colors.white.withValues(
-                                          alpha: dark ? .22 : .8,
-                                        ),
-                                        scheme.primary.withValues(
-                                          alpha: dark ? .18 : .08,
-                                        ),
-                                        scheme.primary.withValues(
-                                          alpha: dark ? .1 : .14,
-                                        ),
-                                        Colors.white.withValues(
-                                          alpha: dark ? .13 : .65,
-                                        ),
-                                      ],
+                            child: ClipPath(
+                              clipper: _DropletClipper(
+                                wave * (_to >= _from ? 1 : -1),
+                              ),
+                              child: BackdropFilter(
+                                enabled: widget.effectsEnabled,
+                                filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                                child: CustomPaint(
+                                  foregroundPainter: _LensEdgePainter(
+                                    scheme.primary,
+                                    dark,
+                                    wave,
+                                  ),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        stops: const [0, .24, .55, 1],
+                                        colors: [
+                                          Colors.white.withValues(
+                                            alpha: dark ? .22 : .8,
+                                          ),
+                                          scheme.primary.withValues(
+                                            alpha: dark ? .32 : .20,
+                                          ),
+                                          scheme.primary.withValues(
+                                            alpha: dark ? .22 : .27,
+                                          ),
+                                          Colors.white.withValues(
+                                            alpha: dark ? .13 : .65,
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -146,14 +198,14 @@ class _LiquidNavigationTrackState extends State<LiquidNavigationTrack>
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  );
-                },
+                      ],
+                    );
+                  },
+                ),
               ),
-            ),
-            widget.child,
-          ],
+              widget.child,
+            ],
+          ),
         );
       },
     );
@@ -166,28 +218,21 @@ class _DropletClipper extends CustomClipper<Path> {
 
   @override
   Path getClip(Size size) {
-    final r = size.height / 2;
+    final r = math.min(size.width, size.height) / 2;
     final skew = bend * 5;
+    final k = r * .5522848;
+    final w = size.width;
+    final h = size.height;
     return Path()
       ..moveTo(r, 0)
-      ..cubicTo(size.width * .55, skew, size.width - r, 0, size.width - r, 0)
-      ..cubicTo(
-        size.width + skew,
-        0,
-        size.width - skew,
-        size.height,
-        size.width - r,
-        size.height,
-      )
-      ..cubicTo(
-        size.width * .45,
-        size.height - skew,
-        r,
-        size.height,
-        r,
-        size.height,
-      )
-      ..cubicTo(-skew, size.height, skew, 0, r, 0)
+      ..quadraticBezierTo(w / 2, skew, w - r, 0)
+      ..cubicTo(w - r + k, 0, w, r - k, w, r)
+      ..lineTo(w, h - r)
+      ..cubicTo(w, h - r + k, w - r + k, h, w - r, h)
+      ..quadraticBezierTo(w / 2, h - skew, r, h)
+      ..cubicTo(r - k, h, 0, h - r + k, 0, h - r)
+      ..lineTo(0, r)
+      ..cubicTo(0, r - k, r - k, 0, r, 0)
       ..close();
   }
 
@@ -222,22 +267,6 @@ class _LensEdgePainter extends CustomPainter {
             Colors.white.withValues(alpha: dark ? .35 : .8),
           ],
         ).createShader(rect),
-    );
-    final glint = Path()
-      ..moveTo(size.height * .48, 3)
-      ..quadraticBezierTo(
-        size.width * (.48 + wave * .1),
-        1,
-        size.width - size.height * .48,
-        3,
-      );
-    canvas.drawPath(
-      glint,
-      Paint()
-        ..color = Colors.white.withValues(alpha: dark ? .42 : .95)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..strokeCap = StrokeCap.round,
     );
   }
 

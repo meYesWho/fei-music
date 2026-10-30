@@ -40,9 +40,15 @@ class MusicApi {
   }
 
   Future<void> sendLoginCode(String mobile) async {
-    final json = asMap(
-      await _client.post('/captcha/sent', query: {'mobile': mobile}),
+    final response = await _client.post(
+      '/captcha/sent',
+      query: {'mobile': mobile},
     );
+    if (response is String) throw ApiException(response);
+    final json = asMap(response);
+    if (asInt(json['error_code'] ?? json['errorCode']) == 34182) {
+      throw ApiException('该账号不存在');
+    }
     if (!_isSuccess(json)) {
       throw ApiException('发送验证码失败，$_registerHint${_failureSuffix(json)}');
     }
@@ -53,16 +59,19 @@ class MusicApi {
     required String code,
     String? userId,
   }) async {
-    final json = asMap(
-      await _client.post(
-        '/login/cellphone',
-        body: {
-          'mobile': mobile,
-          'code': code,
-          if (userId != null && userId.isNotEmpty) 'userId': userId,
-        },
-      ),
+    final response = await _client.post(
+      '/login/cellphone',
+      body: {
+        'mobile': mobile,
+        'code': code,
+        if (userId != null && userId.isNotEmpty) 'userId': userId,
+      },
     );
+    if (response is String) throw ApiException(response);
+    final json = asMap(response);
+    if (asInt(json['error_code'] ?? json['errorCode']) == 34182) {
+      throw ApiException('该账号不存在');
+    }
     if (_requiresUserSelection(json)) {
       final accounts = asList(json['accounts'])
           .whereType<Map>()
@@ -1063,9 +1072,11 @@ class MusicApi {
       return const [];
     }
 
-    final krcLyrics = await _lyricByFormat(candidate, 'krc');
-    if (krcLyrics.isNotEmpty) {
-      return krcLyrics;
+    try {
+      final krcLyrics = await _lyricByFormat(candidate, 'krc');
+      if (krcLyrics.isNotEmpty) return krcLyrics;
+    } catch (_) {
+      // Some tracks only expose LRC; a failed KRC request must not stop it.
     }
 
     return _lyricByFormat(candidate, 'lrc');
@@ -1100,13 +1111,17 @@ class MusicApi {
           'album_audio_id': song.albumAudioId,
       };
       _debugLyricLogObject('search query', query);
-      final searchJson = await _client.get('/search/lyric', query);
-      _debugLyricLogObject('search response', searchJson);
+      try {
+        final searchJson = await _client.get('/search/lyric', query);
+        _debugLyricLogObject('search response', searchJson);
 
-      final candidate = _findLyricCandidate(searchJson);
-      if (candidate != null) {
-        _debugLyricLog('search found candidate by hash');
-        return candidate;
+        final candidate = _findLyricCandidate(searchJson);
+        if (candidate != null) {
+          _debugLyricLog('search found candidate by hash');
+          return candidate;
+        }
+      } catch (_) {
+        // Keep keyword lookup available when hash lookup fails.
       }
     }
 

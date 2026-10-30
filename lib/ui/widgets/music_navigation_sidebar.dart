@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/player_controller.dart';
+import '../../controllers/theme_controller.dart';
 import '../../services/app_haptics.dart';
 import 'artwork.dart';
 import 'liquid_glass_ui.dart';
+import 'liquid_navigation_track.dart';
 
 /// Wide-screen navigation owns its player, leaving the content unobstructed.
 class MusicNavigationSidebar extends StatelessWidget {
@@ -83,20 +85,58 @@ class MusicNavigationSidebar extends StatelessWidget {
                           ],
                         ),
                       ),
-                    _destination(
-                      context,
-                      0,
-                      Icons.home_outlined,
-                      Icons.home_rounded,
-                      '首页',
-                    ),
-                    const SizedBox(height: 8),
-                    _destination(
-                      context,
-                      1,
-                      Icons.person_outline_rounded,
-                      Icons.person_rounded,
-                      '我的',
+                    SizedBox(
+                      height:
+                          112 +
+                          (MediaQuery.textScalerOf(context).scale(15) - 15)
+                                  .clamp(0, 20) *
+                              2,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(22),
+                        child: ColoredBox(
+                          color: scheme.primary.withValues(
+                            alpha: dark ? .06 : .04,
+                          ),
+                          child: RotatedBox(
+                            quarterTurns: 1,
+                            child: LiquidNavigationTrack(
+                              selectedIndex: currentIndex,
+                              effectsEnabled:
+                                  ThemeController.instance.liquidGlassEnabled,
+                              centerWidth: 0,
+                              onChanged: (index) {
+                                AppHaptics.selectionClick();
+                                onSelected(index);
+                              },
+                              child: RotatedBox(
+                                quarterTurns: -1,
+                                child: Column(
+                                  children: [
+                                    Expanded(
+                                      child: _destination(
+                                        context,
+                                        0,
+                                        Icons.home_outlined,
+                                        Icons.home_rounded,
+                                        '首页',
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: _destination(
+                                        context,
+                                        1,
+                                        Icons.person_outline_rounded,
+                                        Icons.person_rounded,
+                                        '我的',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                     const Spacer(),
                     if (!compact)
@@ -139,65 +179,47 @@ class MusicNavigationSidebar extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
-      child: AnimatedContainer(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 220),
-        decoration: BoxDecoration(
-          color: selected
-              ? scheme.primary.withValues(alpha: .13)
-              : Colors.transparent,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: ValueKey('wide-navigation-$index'),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: selected
-                ? scheme.primary.withValues(alpha: .12)
-                : Colors.transparent,
-          ),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            key: ValueKey('wide-navigation-$index'),
-            borderRadius: BorderRadius.circular(18),
-            onTap: () {
-              AppHaptics.selectionClick();
-              onSelected(index);
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              child: Row(
-                children: [
-                  Icon(
-                    selected ? selectedIcon : icon,
-                    size: 24,
-                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: selected
-                            ? FontWeight.w800
-                            : FontWeight.w500,
-                        color: selected
-                            ? scheme.primary
-                            : scheme.onSurfaceVariant,
-                      ),
+          onTap: () {
+            AppHaptics.selectionClick();
+            onSelected(index);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            child: Row(
+              children: [
+                Icon(
+                  selected ? selectedIcon : icon,
+                  size: 24,
+                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                      color: selected
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
                     ),
                   ),
-                  if (selected)
-                    Container(
-                      width: 5,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: scheme.primary,
-                        shape: BoxShape.circle,
-                      ),
+                ),
+                if (selected)
+                  Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      shape: BoxShape.circle,
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),

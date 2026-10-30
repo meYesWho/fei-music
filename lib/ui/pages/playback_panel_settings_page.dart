@@ -181,7 +181,7 @@ class _PlaybackPanelSettingsPageState extends State<PlaybackPanelSettingsPage> {
                   onPressed: () {
                     setState(() => _draftWidth = null);
                     theme.setCarPanelOnRight(false);
-                    theme.setCarPanelWidthFraction(.34);
+                    theme.setCarPanelWidthFraction(.40);
                   },
                   icon: const Icon(Icons.restart_alt_rounded),
                   label: const Text('恢复默认布局'),

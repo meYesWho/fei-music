@@ -31,6 +31,70 @@ void main() {
     ThemeController();
   });
   testWidgets(
+    'glass lens follows drag and selects both tabs without losing taps',
+    (tester) async {
+      var selected = 0;
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, update) => Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 320,
+                  height: 60,
+                  child: LiquidNavigationTrack(
+                    selectedIndex: selected,
+                    effectsEnabled: true,
+                    onChanged: (value) => update(() => selected = value),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () => taps++,
+                            child: const Text('首页'),
+                          ),
+                        ),
+                        const SizedBox(width: 54),
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () => taps++,
+                            child: const Text('我的'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final lens = find.byKey(const ValueKey('liquid-nav-lens'));
+      final start = tester.getTopLeft(lens).dx;
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('首页')),
+      );
+      await gesture.moveBy(const Offset(25, 0));
+      await gesture.moveBy(const Offset(100, 0));
+      await tester.pump();
+      expect(tester.getTopLeft(lens).dx, greaterThan(start));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(selected, 1);
+      await tester.drag(
+        find.byType(LiquidNavigationTrack),
+        const Offset(-220, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(selected, 0);
+      await tester.tap(find.text('首页'));
+      expect(taps, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
     'wide navigation fits short landscape and keeps player within sidebar',
     (tester) async {
       final player = _Player();
@@ -69,6 +133,18 @@ void main() {
       expect(sidebar.contains(controls.topLeft), isTrue);
       expect(sidebar.contains(controls.bottomRight), isTrue);
       await tester.tap(find.byKey(const ValueKey('wide-navigation-1')));
+      expect(selected, 1);
+      await tester.drag(
+        find.byType(LiquidNavigationTrack),
+        const Offset(0, -95),
+      );
+      await tester.pumpAndSettle();
+      expect(selected, 0);
+      await tester.drag(
+        find.byType(LiquidNavigationTrack),
+        const Offset(0, 95),
+      );
+      await tester.pumpAndSettle();
       expect(selected, 1);
       await tester.tap(find.text('测试歌曲'));
       expect(opened, 1);

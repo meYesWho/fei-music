@@ -253,6 +253,7 @@ class PlayerController extends ChangeNotifier {
   bool isPreparing = false;
   bool _isChangingSource = false;
   int _songLoadSerial = 0;
+  int _lyricsLoadSerial = 0;
   bool _playWhenReady = false;
   bool addListeningTimeEnabled = true;
   bool keepScreenOnEnabled = false;
@@ -501,6 +502,8 @@ class PlayerController extends ChangeNotifier {
     _precacheCover(song);
     unawaited(_syncDesktopLyricsVisibility());
     unawaited(_loadClimax(song));
+    // 歌词独立加载，音源失败或缓冲不应阻止歌词显示。
+    unawaited(loadLyrics(song));
 
     try {
       // Stop the old song while resolving the next one. Only the latest
@@ -536,9 +539,9 @@ class PlayerController extends ChangeNotifier {
         queueIndex: currentIndex,
       );
       if (loadSerial != _songLoadSerial) return;
+      errorMessage = null; // 当前音源加载成功，清除被切换掉的旧音源错误。
       isPreparing = false;
       notifyListeners();
-      unawaited(loadLyrics(song));
       if (_playWhenReady) await _audioHandler.play();
       if (loadSerial != _songLoadSerial) return;
       // 记录播放历史与本地播放统计（后台执行，不阻塞播放）
@@ -990,6 +993,12 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> loadLyrics(Song song) async {
+    final requestSerial = ++_lyricsLoadSerial;
+    final songSerial = _songLoadSerial;
+    bool isCurrentRequest() =>
+        requestSerial == _lyricsLoadSerial &&
+        songSerial == _songLoadSerial &&
+        currentSong?.hash == song.hash;
     final cache = cacheService;
     final cacheKey = 'cache_lyric_${song.hash}';
 
@@ -999,7 +1008,7 @@ class PlayerController extends ChangeNotifier {
         cache: cache,
         embeddedLyricsReader: localMusic?.getEmbeddedLyrics,
       ).load(song);
-      if (currentSong?.hash == song.hash) {
+      if (isCurrentRequest()) {
         lyrics = lines;
         notifyListeners();
         _syncDesktopLyrics();
@@ -1020,7 +1029,7 @@ class PlayerController extends ChangeNotifier {
         );
         if (cached != null &&
             !listEquals(lyrics, cached.data) &&
-            currentSong?.hash == song.hash) {
+            isCurrentRequest()) {
           lyrics = cached.data;
           notifyListeners();
           _syncDesktopLyrics();
@@ -1031,13 +1040,16 @@ class PlayerController extends ChangeNotifier {
     // 2. 后台静默刷新
     try {
       final fresh = await _api.lyrics(song);
-      if (currentSong?.hash != song.hash) return; // 已切歌，丢弃
+      if (!isCurrentRequest()) return; // 已切歌或有更新请求，丢弃
+      // Empty remote responses must not erase usable lyrics already shown
+      // from cache (including a transient upstream lookup failure).
+      if (fresh.isEmpty && lyrics.isNotEmpty) return;
       if (!listEquals(lyrics, fresh)) {
         lyrics = fresh;
         notifyListeners();
       }
-      // 写缓存（空歌词也缓存，避免重复请求）
-      if (cache != null) {
+      // 只缓存有效歌词，临时空响应下次切回时仍可重试。
+      if (cache != null && fresh.isNotEmpty) {
         unawaited(
           cache.write(cacheKey, {
             'lines': fresh.map((l) => l.toCache()).toList(),
@@ -1045,12 +1057,12 @@ class PlayerController extends ChangeNotifier {
         );
       }
     } catch (_) {
-      if (currentSong?.hash == song.hash && lyrics.isEmpty) {
+      if (isCurrentRequest() && lyrics.isEmpty) {
         lyrics = const [];
         notifyListeners();
       }
     }
-    if (currentSong?.hash == song.hash) {
+    if (isCurrentRequest()) {
       _syncDesktopLyrics();
     }
   }
@@ -2559,6 +2571,8 @@ class PlayerController extends ChangeNotifier {
     errorMessage = null;
     climax = null;
     unawaited(_loadClimax(song));
+    // 歌词独立加载，音源失败或缓冲不应阻止歌词显示。
+    unawaited(loadLyrics(song));
 
     // 在加载前保存恢复的进度（loadSong 会重置 position 为 0）
     final restoredPosition = position;
@@ -2587,6 +2601,7 @@ class PlayerController extends ChangeNotifier {
         queueIndex: currentIndex,
       );
       if (loadSerial != _songLoadSerial) return;
+      errorMessage = null;
 
       // 跳转到保存的进度
       if (restoredPosition > Duration.zero) {
@@ -2594,7 +2609,6 @@ class PlayerController extends ChangeNotifier {
         if (loadSerial != _songLoadSerial) return;
       }
 
-      unawaited(loadLyrics(song));
       _startPositionSaving();
       if (_playWhenReady) {
         await _audioHandler.play();

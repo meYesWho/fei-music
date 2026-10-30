@@ -959,13 +959,16 @@ class _SmartSearch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final spacious = MediaQuery.sizeOf(context).width >= 720;
     return Material(
-      color: colorScheme.surface.withValues(alpha: .86),
-      elevation: 0,
+      color: colorScheme.surface.withValues(alpha: spacious ? .72 : .86),
+      elevation: spacious ? 1 : 0,
       shadowColor: colorScheme.primary.withValues(alpha: .06),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: colorScheme.primary.withValues(alpha: .35)),
+        side: BorderSide(
+          color: colorScheme.primary.withValues(alpha: spacious ? .16 : .35),
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1094,6 +1097,7 @@ class _FeatureCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final spacious = MediaQuery.sizeOf(context).width >= 720;
     final fallback = ColoredBox(
       color: scheme.primaryContainer,
       child: Center(
@@ -1110,7 +1114,7 @@ class _FeatureCard extends StatelessWidget {
       label: '$title，$subtitle',
       child: Material(
         color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
         clipBehavior: Clip.antiAlias,
         child: Stack(
           fit: StackFit.expand,
@@ -1123,18 +1127,20 @@ class _FeatureCard extends StatelessWidget {
               )
             else
               fallback,
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x18000000), Color(0xCC000000)],
+                  colors: spacious
+                      ? [const Color(0x08000000), const Color(0xB522183D)]
+                      : [const Color(0x18000000), const Color(0xCC000000)],
                   stops: [0.25, 1],
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(14),
+              padding: EdgeInsets.all(spacious ? 18 : 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.end,
@@ -1169,8 +1175,15 @@ class _FeatureCard extends StatelessWidget {
                         width: 36,
                         height: 36,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: .22),
+                          color: Colors.white.withValues(
+                            alpha: spacious ? .28 : .22,
+                          ),
                           shape: BoxShape.circle,
+                          border: spacious
+                              ? Border.all(
+                                  color: Colors.white.withValues(alpha: .32),
+                                )
+                              : null,
                         ),
                         child: loading
                             ? const Padding(
@@ -1425,7 +1438,9 @@ class _HomeSongRow extends StatelessWidget {
               duration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
               decoration: BoxDecoration(
-                color: Colors.transparent,
+                color: active && MediaQuery.sizeOf(context).width >= 720
+                    ? colorScheme.primary.withValues(alpha: .07)
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
               ),
               child: Row(
@@ -1594,7 +1609,7 @@ class _TopSongCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.md),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       onTap: onTap,
       child: SizedBox(
         width: 110,
@@ -1603,15 +1618,19 @@ class _TopSongCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              child: Artwork(url: song.coverUrl, size: 110),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              child: Artwork(
+                url: song.coverUrl,
+                size: 110,
+                borderRadius: AppRadius.lg,
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               song.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
             ),
             const SizedBox(height: 2),
             Text(
@@ -1682,7 +1701,7 @@ class _TopAlbumCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.md),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       onTap: onTap,
       child: SizedBox(
         width: 110,
@@ -1691,15 +1710,19 @@ class _TopAlbumCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              child: Artwork(url: album.coverUrl, size: 110),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              child: Artwork(
+                url: album.coverUrl,
+                size: 110,
+                borderRadius: AppRadius.lg,
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               album.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
             ),
             const SizedBox(height: 2),
             Text(
@@ -1749,18 +1772,19 @@ class _RecommendedSongCardTile extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Artwork(url: card.coverUrl, size: 120, borderRadius: AppRadius.md),
-          const SizedBox(height: 6),
+          Artwork(url: card.coverUrl, size: 120, borderRadius: AppRadius.lg),
+          const SizedBox(height: 8),
           Text(
             card.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
           ),
+          const SizedBox(height: 2),
           Text(
             card.description?.trim().isNotEmpty == true
                 ? card.description!
@@ -1868,6 +1892,7 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final spacious = MediaQuery.sizeOf(context).width >= 720;
     return Row(
       children: [
         Container(
@@ -1885,13 +1910,14 @@ class _SectionHeader extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
           ),
         ),
-        const SizedBox(width: 8),
+        SizedBox(width: spacious ? 10 : 8),
         Expanded(
           child: Text(
             title,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontSize: 18,
+              fontSize: spacious ? 19 : 18,
               fontWeight: FontWeight.w700,
+              letterSpacing: spacious ? .2 : 0,
               color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
@@ -1925,7 +1951,7 @@ class _PlaylistCard extends StatelessWidget {
                 borderRadius: 16,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Text(
               playlist.title,
               maxLines: 2,
@@ -1935,7 +1961,7 @@ class _PlaylistCard extends StatelessWidget {
                 height: 1.4,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 2),
             Text(
               playlist.subtitle ?? _playCount(playlist.playCount),
               maxLines: 1,
@@ -2242,6 +2268,11 @@ class _RadioHeroCard extends StatelessWidget {
       child: LiquidGlassCard(
         borderRadius: AppRadius.lg,
         padding: EdgeInsets.zero,
+        enableTouchFlex: false,
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderColor: Theme.of(
+          context,
+        ).colorScheme.outlineVariant.withValues(alpha: .35),
         onTap: loading ? null : onTap,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.lg),

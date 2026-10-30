@@ -49,7 +49,7 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   // 折叠状态管理（改 tab 为折叠）
-  bool _expandedCreated = false;
+  bool _expandedCreated = true;
   bool _expandedCollected = false;
   bool _expandedAlbums = false;
   bool _expandedCloud = false;
@@ -535,7 +535,6 @@ class _UserProfileHeader extends StatelessWidget {
     final vip = auth.vipInfo;
     final hasVip = vip?.hasActiveVip == true;
     final avatar = profile?.avatarUrl;
-    final expiry = hasVip ? vip?.primaryEndTime?.split(' ').first : null;
     final fallback = ColoredBox(
       color: scheme.primaryContainer,
       child: Icon(
@@ -642,15 +641,6 @@ class _UserProfileHeader extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              if (expiry != null && expiry.isNotEmpty)
-                                Text(
-                                  '$expiry 到期',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    height: 1.4,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
                             ],
                           ),
                         ),
