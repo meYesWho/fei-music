@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../design_tokens.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../services/app_haptics.dart';
@@ -110,6 +111,65 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           ],
         );
       },
+    );
+  }
+
+  static final _registrationUrl = Uri.https('www.kugou.com', '/reg/web/');
+  bool _openingRegistration = false;
+
+  Future<void> _openRegistration() async {
+    if (_openingRegistration) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _openingRegistration = true);
+    try {
+      await _openRegistrationWebsite();
+    } finally {
+      if (mounted) setState(() => _openingRegistration = false);
+    }
+  }
+
+  Future<void> _openRegistrationWebsite() async {
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        _registrationUrl,
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      // A missing browser or platform launcher still leaves a usable link.
+    }
+    if (opened || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('无法打开酷狗注册页面'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('请复制酷狗注册页面链接到浏览器打开，完成注册后，再返回本软件登录。'),
+              const SizedBox(height: 12),
+              SelectableText(_registrationUrl.toString()),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('关闭'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              await Clipboard.setData(
+                ClipboardData(text: _registrationUrl.toString()),
+              );
+              if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+            },
+            child: const Text('复制链接'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -340,7 +400,9 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final wide = constraints.maxWidth >= 860;
-                    final compact = constraints.maxHeight < 650;
+                    final compact = !wide;
+                    final keyboardVisible =
+                        MediaQuery.viewInsetsOf(context).bottom > 0;
                     final gutter = constraints.maxWidth < 380 ? 20.0 : 28.0;
                     final form = ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 440),
@@ -348,13 +410,12 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (!wide) ...[
-                            _LoginHeader(compact: compact),
-                            SizedBox(height: compact ? 24 : 36),
-                          ],
                           Container(
+                            key: const ValueKey('login-card'),
                             padding: EdgeInsets.all(
-                              constraints.maxWidth < 380 ? 18 : 24,
+                              compact
+                                  ? 14
+                                  : (constraints.maxWidth < 380 ? 18 : 24),
                             ),
                             decoration: BoxDecoration(
                               color: _LoginPalette.panel.withValues(alpha: .88),
@@ -381,7 +442,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                                     if (i == 1) _loadQrCode();
                                   },
                                 ),
-                                const SizedBox(height: 24),
+                                SizedBox(height: compact ? 8 : 24),
                                 if (_tabIndex == 0)
                                   _LoginForm(
                                     auth: widget.auth,
@@ -406,74 +467,58 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 24),
-                          const Text(
-                            '温馨提示',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFFB32643),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            '基于酷狗音乐二次开发。首次使用请先在酷狗音乐注册账号，再使用该账号登录。',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 1.65,
-                              color: Color(0xFFB32643),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            '本项目仅供学习交流使用，请勿用于商业用途。',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 1.65,
-                              color: Color(0xFFB32643),
-                            ),
-                          ),
                         ],
                       ),
                     );
+                    final content = wide
+                        ? Row(
+                            children: [
+                              const Expanded(
+                                child: Padding(
+                                  padding: EdgeInsets.only(right: 56),
+                                  child: _LoginHeader(expanded: true),
+                                ),
+                              ),
+                              Expanded(child: form),
+                            ],
+                          )
+                        : form;
                     return SingleChildScrollView(
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: EdgeInsets.symmetric(
                         horizontal: wide ? 56 : gutter,
-                        vertical: compact ? 24 : 40,
+                        vertical: 16,
                       ),
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
-                          minHeight: math.max(
-                            0,
-                            constraints.maxHeight - (compact ? 48 : 80),
-                          ),
+                          minHeight: math.max(0, constraints.maxHeight - 32),
                         ),
                         child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1100),
-                            child: wide
-                                ? Row(
-                                    children: [
-                                      const Expanded(
-                                        child: Padding(
-                                          padding: EdgeInsets.only(right: 56),
-                                          child: _LoginHeader(expanded: true),
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: Align(
-                                          alignment: Alignment.centerRight,
-                                          child: form,
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : form,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!wide && !keyboardVisible) ...[
+                                const _LoginHeader(compact: true),
+                                const SizedBox(height: 24),
+                              ],
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 1100,
+                                ),
+                                child: content,
+                              ),
+                              const SizedBox(height: 16),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: wide ? 720 : 440,
+                                ),
+                                child: _RegistrationNotice(
+                                  opening: _openingRegistration,
+                                  onRegister: _openRegistration,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -489,13 +534,112 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 }
 
+class _RegistrationNotice extends StatelessWidget {
+  const _RegistrationNotice({required this.opening, required this.onRegister});
+
+  final bool opening;
+  final VoidCallback onRegister;
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFF9F2946);
+    return Container(
+      key: const ValueKey('registration-notice'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFFF5F6), Color(0xFFF8F3FC)],
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: const Color(0xFFEED7E0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, size: 18, color: ink),
+              const SizedBox(width: 7),
+              const Expanded(
+                child: Text(
+                  '温馨提示',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '基于酷狗音乐开发。已有酷狗音乐账号可直接登录；尚未注册的用户，请先前往酷狗音乐注册，再使用该账号登录。',
+            style: TextStyle(fontSize: 12, height: 1.55, color: ink),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.start,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            children: [
+              const Text(
+                '还没有账号？',
+                style: TextStyle(fontSize: 12, color: _LoginPalette.muted),
+              ),
+              TextButton.icon(
+                key: const ValueKey('registration-button'),
+                onPressed: opening ? null : onRegister,
+                icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                label: Text(
+                  opening ? '正在打开…' : '前往酷狗注册',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: _LoginPalette.violet,
+                  ),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: _LoginPalette.violet,
+                  minimumSize: const Size(44, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  textStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: '本项目仅供学习交流使用。\n'),
+                TextSpan(
+                  text: '请勿用于商业用途',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+            style: TextStyle(fontSize: 12, height: 1.55, color: ink),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 abstract final class _LoginPalette {
-  static const background = Color(0xFFF5F9FF);
+  static const background = Color(0xFFF7F3FF);
   static const panel = Color(0xFFFFFFFF);
   static const primary = Color(0xFF087E9A);
   static const violet = Color(0xFF7164C6);
-  static const buttonStart = Color(0xFFBCECEF);
-  static const buttonViolet = Color(0xFFDCD5FA);
+  static const buttonStart = Color(0xFFD6C6F6);
+  static const buttonViolet = Color(0xFFE5D9FA);
   static const text = Color(0xFF172E49);
   static const muted = Color(0xFF526781);
 }
@@ -507,6 +651,44 @@ class _LoginHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (compact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(
+            child: ClipOval(
+              child: Image.asset(
+                'lib/assets/logo.png',
+                width: 72,
+                height: 72,
+                cacheWidth: 216,
+                cacheHeight: 216,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            '慧声飞扬',
+            style: TextStyle(
+              fontSize: 28,
+              height: 1.2,
+              letterSpacing: 2,
+              color: _LoginPalette.text,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            '让喜欢的音乐，陪你每一刻。',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: _LoginPalette.muted,
+            ),
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: expanded
           ? CrossAxisAlignment.start
@@ -515,7 +697,7 @@ class _LoginHeader extends StatelessWidget {
       children: [
         ExcludeSemantics(
           child: SizedBox.square(
-            dimension: compact ? 64 : 80,
+            dimension: expanded ? 96 : 72,
             child: ClipOval(
               child: Image.asset(
                 'lib/assets/logo.png',
@@ -658,8 +840,8 @@ class _AuroraPainter extends CustomPainter {
     glow(
       Offset(size.width * (.12 + .1 * math.sin(phase)), size.height * .2),
       size.width * .85,
-      size.height * .5,
-      const Color(0xFF24D9D3),
+      size.height * .6,
+      const Color(0xFFAB7EF0),
     );
     glow(
       Offset(
@@ -672,9 +854,9 @@ class _AuroraPainter extends CustomPainter {
     );
     glow(
       Offset(size.width * (.6 + .08 * math.sin(phase)), size.height * .08),
-      size.width * .8,
-      size.height * .45,
-      const Color(0xFF71B7F3),
+      size.width * .42,
+      size.height * .28,
+      const Color(0xFF71C8D9),
     );
     final path = Path();
     for (var i = 0; i <= 60; i++) {
@@ -759,7 +941,7 @@ class _LoginForm extends StatelessWidget {
           autofillHints: const [AutofillHints.telephoneNumber],
           onSubmitted: (_) => codeFocus.requestFocus(),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         LayoutBuilder(
           builder: (context, constraints) {
             final stacked =
@@ -802,7 +984,7 @@ class _LoginForm extends StatelessWidget {
                   );
           },
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
         _PrimaryLoginButton(isLoading: isBusy, onTap: activateLogin),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 180),
@@ -1031,7 +1213,7 @@ class _LoginTextField extends StatelessWidget {
         final focused = focusNode.hasFocus;
         return AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          constraints: const BoxConstraints(minHeight: 56),
+          constraints: const BoxConstraints(minHeight: 52),
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
             color: focused
@@ -1080,7 +1262,7 @@ class _LoginTextField extends StatelessWidget {
                     errorBorder: InputBorder.none,
                     focusedErrorBorder: InputBorder.none,
                     isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
                     labelText: hintText,
                     hintText: hintText,
                     labelStyle: TextStyle(color: colorScheme.onSurfaceVariant),
@@ -1119,7 +1301,7 @@ class _CodeButton extends StatelessWidget {
       width: 104,
       child: TextButton(
         style: TextButton.styleFrom(
-          minimumSize: const Size(104, 56),
+          minimumSize: const Size(104, 52),
           padding: const EdgeInsets.symmetric(horizontal: 8),
           backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
           shape: RoundedRectangleBorder(
@@ -1168,8 +1350,8 @@ class _PrimaryLoginButton extends StatelessWidget {
           backgroundColor: Colors.transparent,
           foregroundColor: _LoginPalette.text,
           disabledBackgroundColor: const Color(0xFFBBC9DC),
-          minimumSize: const Size.fromHeight(56),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          minimumSize: const Size.fromHeight(50),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -1220,7 +1402,7 @@ class _LoginTabBar extends StatelessWidget {
                     onChanged(entry.$1);
                   },
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(48, 48),
+                    minimumSize: const Size(48, 44),
                     foregroundColor: entry.$1 == selectedIndex
                         ? _LoginPalette.text
                         : scheme.onSurfaceVariant,

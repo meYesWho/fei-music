@@ -519,7 +519,7 @@ class _LandscapePlayerContent extends StatelessWidget {
                                 48 +
                                 textScale.scale(12) * 1.5 +
                                 12;
-                            final minimumHeight = dockHeight + 48;
+                            final minimumHeight = dockHeight + 96;
                             final contentHeight = math.max(
                               leftConstraints.maxHeight,
                               minimumHeight,
@@ -528,6 +528,8 @@ class _LandscapePlayerContent extends StatelessWidget {
                               player: player,
                               auth: auth,
                               song: song,
+                              onLyricSettings: () =>
+                                  lyricKey.currentState?._showLyricSettings(),
                             );
                             final content = SizedBox(
                               width: contentWidth,
@@ -3305,11 +3307,13 @@ class _PosterActions extends StatelessWidget {
     required this.player,
     required this.auth,
     required this.song,
+    this.onLyricSettings,
   });
 
   final PlayerController player;
   final AuthController auth;
   final Song song;
+  final VoidCallback? onLyricSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -3338,96 +3342,125 @@ class _PosterActions extends StatelessWidget {
         return Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 280),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _PosterActionButton(
-                    tooltip: '添加到歌单',
-                    icon: const Icon(Icons.playlist_add_rounded, size: 26),
-                    onTap: () {
-                      if (!auth.isLoggedIn) {
-                        Toast.show('请先登录后添加到歌单');
-                        return;
-                      }
-                      if (song.source != SongSource.kugou) {
-                        Toast.show('当前音源暂不支持添加到歌单');
-                        return;
-                      }
-                      showAddToPlaylistSheet(
-                        context: context,
-                        auth: auth,
-                        song: song,
-                      );
-                    },
-                  ),
-                ),
-                Expanded(
-                  child: _PosterActionButton(
-                    tooltip: '当前音质：$qualityLabel，点击切换',
-                    icon: Container(
-                      width: 40,
-                      height: 25,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: qualityColor.withValues(alpha: .12),
-                        border: Border.all(
-                          color: qualityColor.withValues(alpha: .85),
-                          width: 1.2,
-                        ),
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            qualityBadge,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: qualityColor,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: .8,
-                                ),
-                          ),
-                        ),
-                      ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final actions = <Expanded>[
+                  Expanded(
+                    child: _PosterActionButton(
+                      tooltip: '添加到歌单',
+                      icon: const Icon(Icons.playlist_add_rounded, size: 26),
+                      onTap: () {
+                        if (!auth.isLoggedIn) {
+                          Toast.show('请先登录后添加到歌单');
+                          return;
+                        }
+                        if (song.source != SongSource.kugou) {
+                          Toast.show('当前音源暂不支持添加到歌单');
+                          return;
+                        }
+                        showAddToPlaylistSheet(
+                          context: context,
+                          auth: auth,
+                          song: song,
+                        );
+                      },
                     ),
-                    onTap: () => _showAudioQualityPicker(context, player),
                   ),
-                ),
-                Expanded(
-                  child: _PosterActionButton(
-                    tooltip: downloaded
-                        ? '已下载'
-                        : downloading
-                        ? '正在下载'
-                        : '下载歌曲',
-                    icon: downloading
-                        ? SizedBox.square(
-                            dimension: 22,
-                            child: CircularProgressIndicator(
-                              value: (entry?.progress ?? 0) > 0
-                                  ? entry!.progress
-                                  : null,
-                              strokeWidth: 2,
-                              color: Colors.white70,
+                  Expanded(
+                    child: _PosterActionButton(
+                      tooltip: '当前音质：$qualityLabel，点击切换',
+                      icon: Container(
+                        width: 40,
+                        height: 25,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: qualityColor.withValues(alpha: .12),
+                          border: Border.all(
+                            color: qualityColor.withValues(alpha: .85),
+                            width: 1.2,
+                          ),
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              qualityBadge,
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    color: qualityColor,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: .8,
+                                  ),
                             ),
-                          )
-                        : Icon(
-                            downloaded
-                                ? Icons.download_done_rounded
-                                : Icons.file_download_outlined,
-                            size: 26,
                           ),
-                    onTap: () => downloadSongWithFeedback(
-                      downloads: downloads,
-                      song: song,
-                      quality: player.audioQuality,
+                        ),
+                      ),
+                      onTap: () => _showAudioQualityPicker(context, player),
                     ),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: _PosterActionButton(
+                      tooltip: downloaded
+                          ? '已下载'
+                          : downloading
+                          ? '正在下载'
+                          : '下载歌曲',
+                      icon: downloading
+                          ? SizedBox.square(
+                              dimension: 22,
+                              child: CircularProgressIndicator(
+                                value: (entry?.progress ?? 0) > 0
+                                    ? entry!.progress
+                                    : null,
+                                strokeWidth: 2,
+                                color: Colors.white70,
+                              ),
+                            )
+                          : Icon(
+                              downloaded
+                                  ? Icons.download_done_rounded
+                                  : Icons.file_download_outlined,
+                              size: 26,
+                            ),
+                      onTap: () => downloadSongWithFeedback(
+                        downloads: downloads,
+                        song: song,
+                        quality: player.audioQuality,
+                      ),
+                    ),
+                  ),
+                  if (onLyricSettings != null)
+                    Expanded(
+                      child: _PosterActionButton(
+                        tooltip: '歌词显示',
+                        icon: const Icon(Icons.text_fields_rounded, size: 26),
+                        onTap: onLyricSettings!,
+                      ),
+                    ),
+                ];
+                if (onLyricSettings == null ||
+                    constraints.maxWidth >= actions.length * 44) {
+                  return Row(children: actions);
+                }
+                // 窄横屏的封面侧边保留完整触控区域，空间不足时换行。
+                final columns = (constraints.maxWidth / 44).floor().clamp(
+                  1,
+                  actions.length,
+                );
+                return Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final action in actions)
+                      SizedBox(
+                        width: constraints.maxWidth / columns,
+                        child: action.child,
+                      ),
+                  ],
+                );
+              },
             ),
           ),
         );
