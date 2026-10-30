@@ -59,17 +59,15 @@ class AppUpdateService {
       return null;
     }
 
-    AppVersionInfo latest;
     try {
-      latest = await _readFirstAvailableManifest();
-    } on TimeoutException {
-      throw const AppUpdateException('连接 GitHub 更新源超时，请检查网络能否访问 GitHub 后重试');
-    } on http.ClientException {
-      throw const AppUpdateException('无法连接 GitHub 更新源，请检查网络后重试');
-    } on FormatException {
-      throw const AppUpdateException('GitHub 更新信息无效，请稍后重试');
+      final latest = await _readFirstAvailableManifest();
+      return latest.isNewerThanCurrent ? latest : null;
+    } catch (error) {
+      // An unavailable update source is treated as no update for every caller,
+      // including manual checks. Previously confirmed required updates stay saved.
+      debugPrint('Update source unavailable; treating as no update: $error');
+      return null;
     }
-    return latest.isNewerThanCurrent ? latest : null;
   }
 
   // Give the direct download a short head start. A slow redirect must not

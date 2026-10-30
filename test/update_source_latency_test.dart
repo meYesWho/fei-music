@@ -28,6 +28,29 @@ void main() {
       },
     ],
   });
+  for (final failure in <Object>[
+    TimeoutException('slow network'),
+    http.ClientException('offline'),
+    const FormatException('invalid update response'),
+  ]) {
+    test(
+      'unavailable update source is treated as no update: $failure',
+      () async {
+        final service = AppUpdateService(
+          client: MockClient((_) async => throw failure),
+        );
+        expect(await service.checkForUpdate(), isNull);
+      },
+    );
+  }
+  for (final status in [403, 429, 500, 503]) {
+    test('HTTP $status is treated as no update', () async {
+      final service = AppUpdateService(
+        client: MockClient((_) async => http.Response('unavailable', status)),
+      );
+      expect(await service.checkForUpdate(), isNull);
+    });
+  }
   test(
     'slow primary does not delay backup forced update until primary timeout',
     () async {

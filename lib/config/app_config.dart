@@ -4,8 +4,8 @@ class AppConfig {
   const AppConfig._();
 
   static const appName = '慧声飞扬';
-  static const appVersion = '9.1.2';
-  static const appVersionCode = '912';
+  static const appVersion = '9.1.3';
+  static const appVersionCode = '913';
   static const updatesEnabled = true;
 
   /// Minimum time between automatic checks when returning to the foreground.
