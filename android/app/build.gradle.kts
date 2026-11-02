@@ -89,6 +89,14 @@ android {
         }
     }
 
+    flavorDimensions += "mediaIdentity"
+    productFlavors {
+        create("kugouCompat") {
+            dimension = "mediaIdentity"
+            applicationId = "com.kugou.android"
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
