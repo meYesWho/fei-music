@@ -1,0 +1,12 @@
+{
+  "name": "huisheng-feiyang-website",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node server.mjs",
+    "preview": "node server.mjs dist"
+  },
+  "engines": { "node": ">=18" }
+}

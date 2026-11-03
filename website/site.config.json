@@ -1,0 +1,10 @@
+{
+  "version": "9.1.4",
+  "android": {
+    "url": "",
+    "size": "25.7 MB",
+    "minimum": "Android 8.0 及以上 · ARM64"
+  },
+  "ios": { "url": "" },
+  "updatedAt": "2026-11-02"
+}
