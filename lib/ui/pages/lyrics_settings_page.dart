@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/player_controller.dart';
-import '../../core/lyric_switch_animation.dart';
 import '../widgets/toast.dart';
+import '../widgets/lyric_style_sheet.dart';
 import 'desktop_lyrics_settings_page.dart';
 
 import '../adaptive_layout.dart';
@@ -50,10 +50,14 @@ class LyricsSettingsPage extends StatelessWidget {
                       SettingsTile(
                         icon: Icons.auto_awesome_rounded,
                         iconColor: colorScheme.primary,
-                        title: '歌词切换动画',
-                        subtitle: player.lyricSwitchAnimationPreset.label,
-                        onTap: () =>
-                            _selectLyricSwitchAnimation(context, player),
+                        title: '歌词样式',
+                        subtitle: lyricStyleLabel(
+                          player.drawLightLyricsEnabled,
+                        ),
+                        onTap: () => showLyricStyleSheet(
+                          context: context,
+                          player: player,
+                        ),
                       ),
                       const SettingsDivider(),
                       SettingsSwitchTile(
@@ -127,37 +131,5 @@ class LyricsSettingsPage extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-Future<void> _selectLyricSwitchAnimation(
-  BuildContext context,
-  PlayerController player,
-) async {
-  final selected = await showModalBottomSheet<LyricSwitchAnimationPreset>(
-    context: context,
-    builder: (sheetContext) => SafeArea(
-      child: RadioGroup<LyricSwitchAnimationPreset>(
-        groupValue: player.lyricSwitchAnimationPreset,
-        onChanged: (value) {
-          if (value != null) Navigator.of(sheetContext).pop(value);
-        },
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: LyricSwitchAnimationPreset.values.map((preset) {
-              return RadioListTile<LyricSwitchAnimationPreset>(
-                value: preset,
-                title: Text(preset.label),
-                subtitle: Text(preset.description),
-              );
-            }).toList(),
-          ),
-        ),
-      ),
-    ),
-  );
-  if (selected != null) {
-    await player.setLyricSwitchAnimationPreset(selected);
   }
 }

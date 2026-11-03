@@ -143,33 +143,52 @@ class ClickableArtistText extends StatelessWidget {
   Widget build(BuildContext context) {
     final displayText = song.artist.isEmpty ? '未知艺人' : song.artist;
 
-    Widget child = Text(
-      displayText,
-      maxLines: maxLines,
-      overflow: overflow,
-      style: style,
-    );
-
-    if (padding != null) {
-      child = Padding(padding: padding!, child: child);
+    final color = style?.color ?? Theme.of(context).colorScheme.primary;
+    final canOpen =
+        onTap != null || (api != null && auth != null && player != null);
+    void open() {
+      if (onTap != null) {
+        onTap!();
+      } else if (api != null && auth != null && player != null) {
+        openArtistDetail(
+          context: context,
+          api: api!,
+          auth: auth!,
+          player: player!,
+          song: song,
+        );
+      }
     }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        if (onTap != null) {
-          onTap!();
-        } else if (api != null && auth != null && player != null) {
-          openArtistDetail(
-            context: context,
-            api: api!,
-            auth: auth!,
-            player: player!,
-            song: song,
-          );
-        }
-      },
-      child: child,
+    Widget child = Tooltip(
+      message: '查看歌手',
+      child: Semantics(
+        button: canOpen,
+        label: '查看歌手：$displayText',
+        onTap: canOpen ? open : null,
+        excludeSemantics: true,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: canOpen ? open : null,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Text(
+                displayText,
+                maxLines: maxLines,
+                overflow: overflow,
+                style: (style ?? DefaultTextStyle.of(context).style).copyWith(
+                  color: color,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
+    if (padding != null) child = Padding(padding: padding!, child: child);
+    return child;
   }
 }

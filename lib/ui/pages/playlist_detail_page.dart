@@ -1038,35 +1038,6 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     );
   }
 
-  /// 通过歌单 ID 导入并打开歌单详情。
-  /// 公开静态 API，供外部调用。
-  // ignore: unused_element
-  static Future<void> importPlaylistById({
-    required BuildContext context,
-    required MusicApi api,
-    required AuthController auth,
-    required PlayerController player,
-    required String playlistId,
-  }) async {
-    Toast.info('正在导入歌单...');
-    try {
-      final info = await api.playlistInfo(playlistId);
-      if (!context.mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => PlaylistDetailPage(
-            api: api,
-            auth: auth,
-            player: player,
-            playlist: info,
-          ),
-        ),
-      );
-    } catch (e) {
-      if (context.mounted) Toast.error('导入失败：$e');
-    }
-  }
-
   void _openSimilarPlaylist(PlaylistSummary playlist) {
     Navigator.of(context).push(
       MaterialPageRoute(

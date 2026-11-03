@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/player_controller.dart';
-import '../../controllers/theme_controller.dart';
 import '../../services/app_haptics.dart';
 import 'artwork.dart';
 import 'liquid_glass_ui.dart';
@@ -101,8 +100,6 @@ class MusicNavigationSidebar extends StatelessWidget {
                             quarterTurns: 1,
                             child: LiquidNavigationTrack(
                               selectedIndex: currentIndex,
-                              effectsEnabled:
-                                  ThemeController.instance.liquidGlassEnabled,
                               centerWidth: 0,
                               onChanged: (index) {
                                 AppHaptics.selectionClick();

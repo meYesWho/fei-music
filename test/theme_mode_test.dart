@@ -1,6 +1,7 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgka_music_hl/controllers/theme_controller.dart';
+import 'package:kgka_music_hl/ui/widgets/liquid_glass_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -37,19 +38,19 @@ void main() {
       expect(reloadedController.themeModeLabel, '浅色模式');
       expect(prefs.getString('theme.mode'), 'light');
     });
-    test('液态玻璃开关默认开启并支持切换与持久化', () async {
+    testWidgets('旧版关闭记录不再关闭液态玻璃', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'theme.liquid_glass_enabled': false,
+      });
       final controller = ThemeController();
-      expect(controller.liquidGlassEnabled, isTrue);
-
-      await controller.setLiquidGlassEnabled(false);
-      expect(controller.liquidGlassEnabled, isFalse);
-
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool('theme.liquid_glass_enabled'), isFalse);
-
-      final reloaded = ThemeController();
-      await reloaded.load();
-      expect(reloaded.liquidGlassEnabled, isFalse);
+      addTearDown(controller.dispose);
+      await controller.load();
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: LiquidGlassCard(blurSigma: 8, child: Text('玻璃内容')),
+        ),
+      );
+      expect(find.byType(BackdropFilter), findsOneWidget);
     });
   });
 }

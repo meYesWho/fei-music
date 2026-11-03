@@ -9,7 +9,6 @@ import '../../controllers/player_controller.dart';
 import '../../controllers/theme_controller.dart';
 import '../../controllers/local_music_controller.dart';
 import '../../services/cache_service.dart';
-import '../../services/app_haptics.dart';
 import '../../services/music_api.dart';
 import '../widgets/audio_effects_sheet.dart';
 import '../widgets/audio_quality_sheet.dart';
@@ -17,6 +16,7 @@ import '../widgets/toast.dart';
 import 'about_page.dart';
 import 'audio_interruption_settings_page.dart';
 import 'lyrics_settings_page.dart';
+import 'legal_information_page.dart';
 import 'playback_settings_page.dart';
 import 'playback_panel_settings_page.dart';
 import 'account_settings_page.dart';
@@ -59,13 +59,7 @@ class SettingsPage extends StatelessWidget {
             title: const Text('设置'),
           ),
           body: AnimatedBuilder(
-            animation: Listenable.merge([
-              auth,
-              player,
-              ?localMusic,
-              theme,
-              AppHaptics.instance,
-            ]),
+            animation: Listenable.merge([auth, player, ?localMusic, theme]),
             builder: (context, _) {
               return AdaptiveContentPadding(
                 child: ListView(
@@ -93,7 +87,7 @@ class SettingsPage extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     const SettingsSectionHeader(title: '常用'),
                     const SizedBox(height: 8),
                     SettingsCard(
@@ -130,28 +124,26 @@ class SettingsPage extends StatelessWidget {
                                   player.setAudioQuality(quality);
                                 },
                               );
-                              final stacked =
-                                  constraints.maxWidth < 340 ||
-                                  MediaQuery.textScalerOf(context).scale(14) >
-                                      20;
-                              return stacked
-                                  ? Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        label,
-                                        const SizedBox(height: 12),
-                                        options,
-                                      ],
-                                    )
-                                  : Row(
-                                      children: [
-                                        label,
-                                        const SizedBox(width: 20),
-                                        Expanded(child: options),
-                                      ],
-                                    );
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  label,
+                                  const SizedBox(height: 12),
+                                  options,
+                                ],
+                              );
                             },
+                          ),
+                        ),
+                        const SettingsDivider(),
+                        SettingsTile(
+                          icon: Icons.graphic_eq_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '音效',
+                          subtitle: player.audioEffectsLabel,
+                          onTap: () => showAudioEffectsSheet(
+                            context: context,
+                            player: player,
                           ),
                         ),
                         const SettingsDivider(),
@@ -159,7 +151,7 @@ class SettingsPage extends StatelessWidget {
                           icon: Icons.lyrics_rounded,
                           iconColor: colorScheme.primary,
                           title: '歌词',
-                          subtitle: '显示效果、切换动画、蓝牙歌词与桌面歌词',
+                          subtitle: '歌词样式、显示效果、蓝牙歌词与桌面歌词',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) =>
@@ -181,19 +173,9 @@ class SettingsPage extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SettingsDivider(),
-                        SettingsSwitchTile(
-                          icon: Icons.vibration_rounded,
-                          iconColor: colorScheme.primary,
-                          title: '触感反馈',
-                          subtitle: '点击按钮时提供轻微振动（手机支持时生效）',
-                          value: AppHaptics.instance.enabled,
-                          enableHaptics: false,
-                          onChanged: AppHaptics.instance.setEnabled,
-                        ),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     const SettingsSectionHeader(title: '布局'),
                     const SizedBox(height: 8),
                     SettingsCard(
@@ -236,7 +218,7 @@ class SettingsPage extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     // Playback section
                     SettingsSectionHeader(title: '播放'),
                     const SizedBox(height: 8),
@@ -256,17 +238,6 @@ class SettingsPage extends StatelessWidget {
                         ),
                         SettingsDivider(),
                         SettingsTile(
-                          icon: Icons.graphic_eq_rounded,
-                          iconColor: colorScheme.primary,
-                          title: '音效',
-                          subtitle: player.audioEffectsLabel,
-                          onTap: () => showAudioEffectsSheet(
-                            context: context,
-                            player: player,
-                          ),
-                        ),
-                        SettingsDivider(),
-                        SettingsTile(
                           icon: Icons.block_rounded,
                           title: '后台打断机制',
                           subtitle: _audioInterruptionSummary(player),
@@ -279,7 +250,7 @@ class SettingsPage extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     // Cache section
                     SettingsSectionHeader(title: '缓存'),
                     const SizedBox(height: 8),
@@ -294,7 +265,7 @@ class SettingsPage extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     // App section
                     SettingsSectionHeader(title: '应用'),
                     const SizedBox(height: 8),
@@ -310,6 +281,32 @@ class SettingsPage extends StatelessWidget {
                               builder: (_) => AboutPage(api: api),
                             ),
                           ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    const SettingsSectionHeader(title: '法律与许可'),
+                    const SizedBox(height: 8),
+                    SettingsCard(
+                      children: [
+                        SettingsTile(
+                          icon: Icons.description_outlined,
+                          iconColor: colorScheme.primary,
+                          title: '用户协议',
+                          subtitle: '使用范围、内容权利与数据说明',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const UserAgreementPage(),
+                            ),
+                          ),
+                        ),
+                        const SettingsDivider(),
+                        SettingsTile(
+                          icon: Icons.gavel_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '免责声明',
+                          subtitle: '第三方服务、版权与使用责任',
+                          onTap: () => showDisclaimerDialog(context),
                         ),
                       ],
                     ),

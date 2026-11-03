@@ -1,7 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../design_tokens.dart';
-import '../../controllers/theme_controller.dart';
 import '../../services/app_haptics.dart';
 
 /// 全局流体极光氛围底层背景（iOS 26 Ambient Mesh Background）。
@@ -37,7 +36,7 @@ class LiquidGlassBackground extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (showOrbs && ThemeController.instance.liquidGlassEnabled)
+          if (showOrbs)
             RepaintBoundary(
               child: Stack(
                 fit: StackFit.expand,
@@ -189,8 +188,7 @@ class _LiquidGlassCardState extends State<LiquidGlassCard> {
       );
     }
 
-    final isLiquidGlass = ThemeController.instance.liquidGlassEnabled;
-    final hasBlur = isLiquidGlass && widget.blurSigma > 0;
+    final hasBlur = widget.blurSigma > 0;
     final cardDecoration = BoxDecoration(
       color: effectiveBgColor,
       gradient: !isDark && widget.backgroundColor == null
@@ -253,6 +251,49 @@ class _LiquidGlassCardState extends State<LiquidGlassCard> {
     }
 
     return glass;
+  }
+}
+
+/// 列表共用一层玻璃，避免滚动时为每行重复采样背景。
+class LiquidGlassListSurface extends StatelessWidget {
+  const LiquidGlassListSurface({
+    super.key,
+    required this.child,
+    this.borderRadius = AppRadius.xxl,
+  });
+
+  final Widget child;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final enabled = !MediaQuery.highContrastOf(context);
+    final isDark = colors.brightness == Brightness.dark;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: BackdropFilter(
+        enabled: enabled,
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: LiquidGlassCard(
+          borderRadius: borderRadius,
+          padding: EdgeInsets.zero,
+          enableTouchFlex: false,
+          backgroundColor: enabled
+              ? colors.surface.withValues(alpha: isDark ? .76 : .80)
+              : colors.surface,
+          borderColor: enabled
+              ? Colors.white.withValues(alpha: isDark ? .16 : .80)
+              : colors.outlineVariant.withValues(alpha: .45),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(borderRadius),
+            clipBehavior: Clip.antiAlias,
+            child: child,
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -320,8 +361,7 @@ class _LiquidGlassCapsuleState extends State<LiquidGlassCapsule> {
       );
     }
 
-    final isLiquidGlass = ThemeController.instance.liquidGlassEnabled;
-    final hasBlur = isLiquidGlass && widget.blurSigma > 0;
+    final hasBlur = widget.blurSigma > 0;
     final capsuleDecoration = BoxDecoration(
       color: effectiveBgColor,
       borderRadius: BorderRadius.circular(100),

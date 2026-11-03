@@ -1124,48 +1124,43 @@ class _PlaylistGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final size = MediaQuery.sizeOf(context);
     final isWide = size.width >= 720;
     final isUltraWide = size.width >= 1200;
 
     if (isWide) {
-      return GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: isUltraWide ? 280 : 340,
-          mainAxisExtent: 72,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-        ),
-        itemCount: playlists.length,
-        itemBuilder: (context, i) {
-          return LiquidGlassCard(
-            backgroundColor: colorScheme.surface,
-            borderColor: colorScheme.outlineVariant.withValues(alpha: .45),
-            borderRadius: AppRadius.lg,
-            padding: EdgeInsets.zero,
-            child: _PlaylistRow(
-              playlist: playlists[i],
-              selected: multiSelectMode && selectedIndices.contains(i),
-              multiSelectMode: multiSelectMode,
-              onTap: multiSelectMode
-                  ? () => onTapInMultiSelect?.call(i)
-                  : () => onOpen(playlists[i]),
-              onLongPress: () => onLongPress?.call(i),
+      return LiquidGlassListSurface(
+        borderRadius: AppRadius.lg,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: isUltraWide ? 280 : 340,
+              mainAxisExtent: 72,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
             ),
-          );
-        },
+            itemCount: playlists.length,
+            itemBuilder: (context, i) {
+              return _PlaylistRow(
+                playlist: playlists[i],
+                selected: multiSelectMode && selectedIndices.contains(i),
+                multiSelectMode: multiSelectMode,
+                onTap: multiSelectMode
+                    ? () => onTapInMultiSelect?.call(i)
+                    : () => onOpen(playlists[i]),
+                onLongPress: () => onLongPress?.call(i),
+              );
+            },
+          ),
+        ),
       );
     }
 
-    return LiquidGlassCard(
-      backgroundColor: colorScheme.surface,
-      borderColor: colorScheme.outlineVariant.withValues(alpha: .45),
+    return LiquidGlassListSurface(
       borderRadius: AppRadius.lg,
-      padding: EdgeInsets.zero,
-      enableTouchFlex: false,
       child: Column(
         children: [
           for (var i = 0; i < playlists.length; i++) ...[
@@ -1182,7 +1177,9 @@ class _PlaylistGroup extends StatelessWidget {
               Divider(
                 height: 1,
                 indent: 62,
-                color: colorScheme.outlineVariant.withValues(alpha: .3),
+                color: Theme.of(
+                  context,
+                ).colorScheme.outlineVariant.withValues(alpha: .3),
               ),
           ],
         ],

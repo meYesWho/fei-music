@@ -53,7 +53,8 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(find.text('本项目仅供学习交流使用，请勿用于商业用途。'), findsOneWidget);
-      expect(find.text('微信 asd626062'), findsOneWidget);
+      expect(find.text('联系我们'), findsNothing);
+      expect(find.textContaining('微信'), findsNothing);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
       await tester.pumpAndSettle();
       expect(find.text('v9.1.0'), findsOneWidget);

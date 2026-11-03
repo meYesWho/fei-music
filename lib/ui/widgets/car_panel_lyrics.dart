@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_lyric/flutter_lyric.dart';
 
-import '../../core/lyric_switch_animation.dart';
+import '../../core/lyric_visual_effects.dart';
 import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart' as models;
 import '../../services/lyric_converter.dart';
@@ -25,12 +25,12 @@ class _CarPanelLyricsState extends State<CarPanelLyrics>
   late final Ticker _ticker;
   List<models.LyricLine> _lyrics = const [];
   bool _preparing = false;
-  late LyricSwitchAnimationPreset _lastAnimationPreset;
+  late bool _lastDrawLightLyricsEnabled;
 
   @override
   void initState() {
     super.initState();
-    _lastAnimationPreset = widget.player.lyricSwitchAnimationPreset;
+    _lastDrawLightLyricsEnabled = widget.player.drawLightLyricsEnabled;
     _ticker = createTicker((_) => _updateProgress());
     _listen(widget.player);
     _syncPlayer();
@@ -62,11 +62,11 @@ class _CarPanelLyricsState extends State<CarPanelLyrics>
     final changed =
         lyricsChanged ||
         _preparing != player.isPreparing ||
-        _lastAnimationPreset != player.lyricSwitchAnimationPreset;
+        _lastDrawLightLyricsEnabled != player.drawLightLyricsEnabled;
     if (changed) {
       _lyrics = List.of(player.lyrics);
       _preparing = player.isPreparing;
-      _lastAnimationPreset = player.lyricSwitchAnimationPreset;
+      _lastDrawLightLyricsEnabled = player.drawLightLyricsEnabled;
       if (lyricsChanged) {
         _controller.loadLyricModel(convertToFlutterLyricModel(_lyrics));
       }
@@ -83,7 +83,7 @@ class _CarPanelLyricsState extends State<CarPanelLyrics>
   }
 
   void _updateProgress() {
-    if (_lyrics.isNotEmpty) {
+    if (_lyrics.isNotEmpty && !widget.player.isScrubbing) {
       _controller.setProgress(widget.player.smoothPosition);
     }
   }
@@ -115,8 +115,8 @@ class _CarPanelLyricsState extends State<CarPanelLyrics>
       child: BlurredLyricView(
         controller: _controller,
         maxBlurSigma: 0,
-        animationPreset: widget.player.lyricSwitchAnimationPreset,
-        style: widget.player.lyricSwitchAnimationPreset.applyTo(
+        drawLightEnabled: widget.player.drawLightLyricsEnabled,
+        style: lyricStyleWithoutLineTransitions(
           LyricStyles.default1.copyWith(
             textStyle: theme.textTheme.titleMedium!.copyWith(
               fontSize: scale.scale(17),

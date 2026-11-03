@@ -45,7 +45,6 @@ void main() {
                   height: 60,
                   child: LiquidNavigationTrack(
                     selectedIndex: selected,
-                    effectsEnabled: true,
                     onChanged: (value) => update(() => selected = value),
                     child: Row(
                       children: [
@@ -173,7 +172,6 @@ void main() {
                     height: 60,
                     child: LiquidNavigationTrack(
                       selectedIndex: selected,
-                      effectsEnabled: true,
                       child: Row(
                         children: [
                           Expanded(

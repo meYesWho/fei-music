@@ -80,7 +80,6 @@ class AboutPage extends StatelessWidget {
                         value: AppConfig.appVersion,
                       ),
                       const _InfoRow(label: '作者', value: '小飞、神仙小慧、越吃越多'),
-                      const _InfoRow(label: '联系我们', value: '微信 asd626062'),
                     ],
                   ),
                 ),

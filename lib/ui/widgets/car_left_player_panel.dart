@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart';
+import '../pages/search_page.dart';
 import 'car_panel_lyrics.dart';
 import 'song_action_sheets.dart';
 import 'marquee_text.dart';
@@ -64,8 +65,10 @@ class CarLeftPlayerPanel extends StatelessWidget {
           children: [
             ListenableBuilder(
               listenable: player,
-              builder: (context, _) =>
-                  PlayerArtworkBackground(song: player.currentSong),
+              builder: (context, _) => PlayerArtworkBackground(
+                song: player.currentSong,
+                drawLightEnabled: player.drawLightLyricsEnabled,
+              ),
             ),
             SafeArea(
               child: LayoutBuilder(
@@ -169,7 +172,11 @@ class CarLeftPlayerPanel extends StatelessWidget {
                                           tooltip: liked ? '取消收藏' : '收藏',
                                           onPressed:
                                               song.source == SongSource.kugou
-                                              ? () => toggleSongLikeWithFeedback(auth: auth, song: song)
+                                              ? () =>
+                                                    toggleSongLikeWithFeedback(
+                                                      auth: auth,
+                                                      song: song,
+                                                    )
                                               : null,
                                           icon: Icon(
                                             liked
@@ -468,10 +475,7 @@ class CarLeftPlayerPanel extends StatelessWidget {
                         ),
                       );
                       return constraints.maxHeight < minimumHeight
-                          ? SingleChildScrollView(
-                              reverse: true,
-                              child: content,
-                            )
+                          ? SingleChildScrollView(reverse: true, child: content)
                           : content;
                     },
                   );
@@ -512,6 +516,12 @@ class CarLeftPlayerPanel extends StatelessWidget {
       context: context,
       player: player,
       showClearAction: true,
+      onOpenSearch: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              SearchPage(api: player.api, auth: auth, player: player),
+        ),
+      ),
     );
   }
 

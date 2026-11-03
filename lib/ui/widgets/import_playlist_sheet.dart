@@ -45,6 +45,27 @@ class _ImportPlaylistSheetState extends State<ImportPlaylistSheet> {
       .toList();
   bool get _busy => _step == _ImportStep.importing;
 
+  InputDecoration _fieldDecoration({String? labelText, String? hintText}) {
+    final colors = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(14);
+    OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: color, width: width),
+    );
+    return InputDecoration(
+      labelText: labelText,
+      hintText: hintText,
+      filled: true,
+      fillColor: colors.surfaceContainerHighest.withValues(alpha: .35),
+      border: border(colors.outline, 1.4),
+      enabledBorder: border(colors.outline, 1.4),
+      disabledBorder: border(colors.outlineVariant, 1.2),
+      focusedBorder: border(colors.primary, 2),
+      errorBorder: border(colors.error, 1.4),
+      focusedErrorBorder: border(colors.error, 2),
+    );
+  }
+
   @override
   void dispose() {
     _controller.dispose();
@@ -202,10 +223,7 @@ class _ImportPlaylistSheetState extends State<ImportPlaylistSheet> {
                   enabled: _step != _ImportStep.parsing,
                   maxLines: 4,
                   minLines: 3,
-                  decoration: const InputDecoration(
-                    hintText: '粘贴歌单分享链接或整段分享文本',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: _fieldDecoration(hintText: '粘贴歌单分享链接或整段分享文本'),
                 ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
@@ -231,7 +249,7 @@ class _ImportPlaylistSheetState extends State<ImportPlaylistSheet> {
                   DropdownButtonFormField<String>(
                     initialValue: _selectedListId,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: '导入到'),
+                    decoration: _fieldDecoration(labelText: '导入到'),
                     items: [
                       const DropdownMenuItem(
                         value: _newPlaylist,
@@ -250,7 +268,7 @@ class _ImportPlaylistSheetState extends State<ImportPlaylistSheet> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: _nameController,
-                      decoration: const InputDecoration(labelText: '新歌单名称'),
+                      decoration: _fieldDecoration(labelText: '新歌单名称'),
                     ),
                   ],
                   const SizedBox(height: 16),

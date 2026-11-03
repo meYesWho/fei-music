@@ -9,7 +9,6 @@ import 'package:flutter/painting.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../core/lyric_switch_animation.dart';
 import '../core/shuffle_cycle.dart';
 import '../core/lyric_timing.dart';
 import '../models/music_models.dart';
@@ -65,8 +64,8 @@ class PlayerController extends ChangeNotifier {
       'settings.bluetooth_lyrics_enabled';
   static const _keepScreenOnSettingKey = 'settings.keep_screen_on';
   static const _lyricBlurSettingKey = 'settings.lyric_blur_enabled';
-  static const _lyricSwitchAnimationSettingKey =
-      'settings.lyric_switch_animation';
+  static const _drawLightLyricsSettingKey =
+      'settings.draw_light_lyrics_enabled';
   static const _lyricPlaybackControlsSettingKey =
       'settings.lyric_playback_controls_enabled';
   static const _queueKey = 'playback.queue';
@@ -213,6 +212,7 @@ class PlayerController extends ChangeNotifier {
   // 避免歌词高亮和卡拉OK进度出现回跳。seek/换歌的大跨度回退会重建基线。
   Duration _lastSmoothPosition = Duration.zero;
   final _shuffleCycle = ShuffleCycle<String>();
+
   /// 高潮试听结束时间（播放到该时间自动暂停）。
   Duration? _climaxEndTime;
 
@@ -258,8 +258,7 @@ class PlayerController extends ChangeNotifier {
   bool addListeningTimeEnabled = true;
   bool keepScreenOnEnabled = false;
   bool lyricBlurEnabled = false;
-  LyricSwitchAnimationPreset lyricSwitchAnimationPreset =
-      LyricSwitchAnimationPreset.gentle;
+  bool drawLightLyricsEnabled = false;
   bool lyricPlaybackControlsEnabled = true;
   AudioQuality audioQuality = AudioQuality.high;
 
@@ -283,7 +282,7 @@ class PlayerController extends ChangeNotifier {
   bool audioInterruptionEnabled = true;
   bool autoResumeAfterInterruption = false;
   bool autoPlayOnDeviceConnected = false;
-  bool volumeNormalizationEnabled = true;
+  bool volumeNormalizationEnabled = false;
   bool bluetoothLyricsEnabled = true;
   bool desktopLyricsEnabled = false;
   DesktopLyricsSettings desktopLyricsSettings = const DesktopLyricsSettings();
@@ -424,16 +423,11 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setLyricSwitchAnimationPreset(
-    LyricSwitchAnimationPreset preset,
-  ) async {
-    if (lyricSwitchAnimationPreset == preset) return;
-    lyricSwitchAnimationPreset = preset;
+  Future<void> setDrawLightLyricsEnabled(bool enabled) async {
+    if (drawLightLyricsEnabled == enabled) return;
+    drawLightLyricsEnabled = enabled;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _lyricSwitchAnimationSettingKey,
-      preset.storageValue,
-    );
+    await prefs.setBool(_drawLightLyricsSettingKey, enabled);
     notifyListeners();
   }
 
@@ -452,7 +446,8 @@ class PlayerController extends ChangeNotifier {
   }) async {
     final loadSerial = ++_songLoadSerial;
     _playWhenReady = true;
-    final isPlayingWithinCurrentQueue = _isPersonalFmActive &&
+    final isPlayingWithinCurrentQueue =
+        _isPersonalFmActive &&
         (queue == null ||
             identical(queue, this.queue) ||
             _isSameQueue(queue, this.queue));
@@ -847,7 +842,8 @@ class PlayerController extends ChangeNotifier {
   }
 
   /// 车载蓝牙歌词功能是否受支持（仅 Android）。
-  bool get isBluetoothLyricsSupported => BluetoothLyricsService.isSupportedPlatform;
+  bool get isBluetoothLyricsSupported =>
+      BluetoothLyricsService.isSupportedPlatform;
 
   /// 开关车载蓝牙歌词功能。
   Future<void> setBluetoothLyricsEnabled(bool enabled) async {
@@ -923,6 +919,10 @@ class PlayerController extends ChangeNotifier {
   }) async {
     final nextStrength = strength.clamp(0.0, 1.0);
     if ((bassBoostStrength - nextStrength).abs() < 0.001) {
+      if (persist) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setDouble(_bassBoostStrengthSettingKey, nextStrength);
+      }
       return;
     }
     bassBoostStrength = nextStrength;
@@ -961,6 +961,9 @@ class PlayerController extends ChangeNotifier {
       equalizerConfig.maxMillibels,
     );
     if (equalizerLevels[index] == clamped) {
+      if (persist) {
+        await _persistEqualizer();
+      }
       return;
     }
     equalizerLevels = List<int>.of(equalizerLevels)..[index] = clamped;
@@ -1439,19 +1442,21 @@ class PlayerController extends ChangeNotifier {
           final addedDevices = devices.difference(_previousDevices!);
           if (addedDevices.isNotEmpty) {
             // ignore: experimental_member_use
-            final hasNewAudioDevice = addedDevices.any((d) =>
-                // ignore: experimental_member_use
-                d.type == AudioDeviceType.bluetoothA2dp ||
-                // ignore: experimental_member_use
-                d.type == AudioDeviceType.bluetoothLe ||
-                // ignore: experimental_member_use
-                d.type == AudioDeviceType.bluetoothSco ||
-                // ignore: experimental_member_use
-                d.type == AudioDeviceType.wiredHeadset ||
-                // ignore: experimental_member_use
-                d.type == AudioDeviceType.wiredHeadphones ||
-                // ignore: experimental_member_use
-                d.type == AudioDeviceType.carAudio);
+            final hasNewAudioDevice = addedDevices.any(
+              (d) =>
+                  // ignore: experimental_member_use
+                  d.type == AudioDeviceType.bluetoothA2dp ||
+                  // ignore: experimental_member_use
+                  d.type == AudioDeviceType.bluetoothLe ||
+                  // ignore: experimental_member_use
+                  d.type == AudioDeviceType.bluetoothSco ||
+                  // ignore: experimental_member_use
+                  d.type == AudioDeviceType.wiredHeadset ||
+                  // ignore: experimental_member_use
+                  d.type == AudioDeviceType.wiredHeadphones ||
+                  // ignore: experimental_member_use
+                  d.type == AudioDeviceType.carAudio,
+            );
 
             if (hasNewAudioDevice &&
                 autoPlayOnDeviceConnected &&
@@ -1632,8 +1637,11 @@ class PlayerController extends ChangeNotifier {
       _lastSuperLyricPlaying = true;
       final clampedIndex = index.clamp(0, lyrics.length - 1);
       final line = lyrics[clampedIndex];
-      final lineEndTime = line.time +
-          (line.duration ?? _estimatedLineDuration(clampedIndex) ?? Duration.zero);
+      final lineEndTime =
+          line.time +
+          (line.duration ??
+              _estimatedLineDuration(clampedIndex) ??
+              Duration.zero);
       unawaited(
         _superLyric.sendLyric(
           song: currentSong!,
@@ -1938,11 +1946,9 @@ class PlayerController extends ChangeNotifier {
         prefs.getBool(_listenTimeSettingKey) ?? addListeningTimeEnabled;
     keepScreenOnEnabled =
         prefs.getBool(_keepScreenOnSettingKey) ?? keepScreenOnEnabled;
-    lyricBlurEnabled =
-        prefs.getBool(_lyricBlurSettingKey) ?? lyricBlurEnabled;
-    lyricSwitchAnimationPreset = LyricSwitchAnimationPreset.fromStorage(
-      prefs.getString(_lyricSwitchAnimationSettingKey),
-    );
+    lyricBlurEnabled = prefs.getBool(_lyricBlurSettingKey) ?? lyricBlurEnabled;
+    drawLightLyricsEnabled =
+        prefs.getBool(_drawLightLyricsSettingKey) ?? drawLightLyricsEnabled;
     lyricPlaybackControlsEnabled =
         prefs.getBool(_lyricPlaybackControlsSettingKey) ??
         lyricPlaybackControlsEnabled;
@@ -1982,7 +1988,7 @@ class PlayerController extends ChangeNotifier {
         volumeNormalizationEnabled;
     bluetoothLyricsEnabled =
         prefs.getBool(_bluetoothLyricsEnabledSettingKey) ??
-            bluetoothLyricsEnabled;
+        bluetoothLyricsEnabled;
     playbackSpeed = prefs.getDouble(_playbackSpeedSettingKey) ?? playbackSpeed;
     desktopLyricsEnabled =
         prefs.getBool(_desktopLyricsEnabledSettingKey) ?? desktopLyricsEnabled;
@@ -2461,7 +2467,10 @@ class PlayerController extends ChangeNotifier {
       await prefs.remove(_currentSongKey);
       await prefs.remove(_currentPositionKey);
     }
-    await prefs.setString(_queueKey, jsonEncode(queue.map((s) => s.toCache()).toList()));
+    await prefs.setString(
+      _queueKey,
+      jsonEncode(queue.map((s) => s.toCache()).toList()),
+    );
     await prefs.setString(_playbackModeKey, playbackMode.name);
   }
 

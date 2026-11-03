@@ -7,21 +7,23 @@ import '../../controllers/player_controller.dart';
 import '../../services/app_haptics.dart';
 import '../design_tokens.dart';
 import 'song_artwork.dart';
+import 'liquid_glass_ui.dart';
 import 'toast.dart';
 
 /// 宽屏播放队列：独立滚动的右侧面板，保留背景播放器的空间感。
 Future<void> showPlaybackQueuePanel({
   required BuildContext context,
   required PlayerController player,
+  required VoidCallback onOpenSearch,
   bool showClearAction = false,
-}) {
+}) async {
   final theme = Theme.of(context);
   final themes = InheritedTheme.capture(
     from: context,
     to: Navigator.of(context, rootNavigator: true).context,
   );
   final reduceMotion = MediaQuery.disableAnimationsOf(context);
-  return showGeneralDialog<void>(
+  final openSearch = await showGeneralDialog<bool>(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
@@ -50,6 +52,7 @@ Future<void> showPlaybackQueuePanel({
       );
     },
   );
+  if (openSearch == true && context.mounted) onOpenSearch();
 }
 
 class _PlaybackQueuePanel extends StatefulWidget {
@@ -123,12 +126,7 @@ class _PlaybackQueuePanelState extends State<_PlaybackQueuePanel> {
             child: SizedBox(
               width: panelWidth,
               height: constraints.maxHeight,
-              child: Material(
-                color: colors.surface,
-                elevation: 12,
-                shadowColor: colors.shadow.withValues(alpha: .24),
-                borderRadius: BorderRadius.circular(AppRadius.xxl),
-                clipBehavior: Clip.antiAlias,
+              child: LiquidGlassListSurface(
                 child: AnimatedBuilder(
                   animation: widget.player,
                   builder: (context, _) {
@@ -212,6 +210,49 @@ class _PlaybackQueuePanelState extends State<_PlaybackQueuePanel> {
                             ],
                           ),
                         ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: Material(
+                            color: colors.surfaceContainerHighest.withValues(
+                              alpha: .48,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: BorderSide(
+                                color: colors.outlineVariant.withValues(
+                                  alpha: .7,
+                                ),
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: const ValueKey('playback-queue-search'),
+                              onTap: () {
+                                AppHaptics.lightImpact();
+                                Navigator.of(context).pop(true);
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.search_rounded),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        '搜索全曲库',
+                                        style: theme.textTheme.bodyLarge,
+                                      ),
+                                    ),
+                                    const Icon(Icons.chevron_right_rounded),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                         Divider(height: 1, color: colors.outlineVariant),
                         Expanded(
                           child: queue.isEmpty
@@ -240,9 +281,22 @@ class _PlaybackQueuePanelState extends State<_PlaybackQueuePanel> {
                                           child: Material(
                                             color: active
                                                 ? colors.primaryContainer
-                                                : colors.surface,
-                                            borderRadius: BorderRadius.circular(
-                                              AppRadius.lg,
+                                                      .withValues(alpha: .98)
+                                                : Colors.transparent,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppRadius.lg,
+                                                  ),
+                                              side: active
+                                                  ? BorderSide(
+                                                      color: colors.primary
+                                                          .withValues(
+                                                            alpha: .72,
+                                                          ),
+                                                      width: 1.5,
+                                                    )
+                                                  : BorderSide.none,
                                             ),
                                             clipBehavior: Clip.antiAlias,
                                             child: InkWell(
@@ -290,13 +344,11 @@ class _PlaybackQueuePanelState extends State<_PlaybackQueuePanel> {
                                                             overflow:
                                                                 TextOverflow
                                                                     .ellipsis,
-                                                            style: titleStyle?.copyWith(
-                                                              color: active
-                                                                  ? colors
-                                                                        .onPrimaryContainer
-                                                                  : colors
-                                                                        .onSurface,
-                                                            ),
+                                                            style: titleStyle
+                                                                ?.copyWith(
+                                                                  color: colors
+                                                                      .onSurface,
+                                                                ),
                                                           ),
                                                           const SizedBox(
                                                             height:
@@ -308,12 +360,7 @@ class _PlaybackQueuePanelState extends State<_PlaybackQueuePanel> {
                                                             overflow:
                                                                 TextOverflow
                                                                     .ellipsis,
-                                                            style: active
-                                                                ? artistStyle?.copyWith(
-                                                                    color: colors
-                                                                        .onPrimaryContainer,
-                                                                  )
-                                                                : artistStyle,
+                                                            style: artistStyle,
                                                           ),
                                                         ],
                                                       ),
@@ -328,9 +375,22 @@ class _PlaybackQueuePanelState extends State<_PlaybackQueuePanel> {
                                                                   .equalizer_rounded
                                                             : Icons
                                                                   .pause_rounded,
-                                                        color: colors
-                                                            .onPrimaryContainer,
+                                                        color: colors.primary,
                                                         semanticLabel: '当前播放',
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                      Text(
+                                                        '正在播放',
+                                                        style: theme
+                                                            .textTheme
+                                                            .labelSmall
+                                                            ?.copyWith(
+                                                              color: colors
+                                                                  .primary,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
                                                       ),
                                                     ],
                                                   ],

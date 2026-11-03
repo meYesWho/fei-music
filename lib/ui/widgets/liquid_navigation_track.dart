@@ -8,14 +8,12 @@ class LiquidNavigationTrack extends StatefulWidget {
   const LiquidNavigationTrack({
     super.key,
     required this.selectedIndex,
-    required this.effectsEnabled,
     required this.child,
     this.centerWidth = 54,
     this.onChanged,
   });
 
   final int selectedIndex;
-  final bool effectsEnabled;
   final Widget child;
   final double centerWidth;
   final ValueChanged<int>? onChanged;
@@ -65,8 +63,7 @@ class _LiquidNavigationTrackState extends State<LiquidNavigationTrack>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final animate =
-        widget.effectsEnabled && !MediaQuery.disableAnimationsOf(context);
+    final animate = !MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final tabWidth = (constraints.maxWidth - widget.centerWidth) / 2;
@@ -162,7 +159,6 @@ class _LiquidNavigationTrackState extends State<LiquidNavigationTrack>
                                 wave * (_to >= _from ? 1 : -1),
                               ),
                               child: BackdropFilter(
-                                enabled: widget.effectsEnabled,
                                 filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
                                 child: CustomPaint(
                                   foregroundPainter: _LensEdgePainter(

@@ -739,9 +739,7 @@ class _LiquidGlassBottomBar extends StatelessWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(100),
               child: BackdropFilter(
-                filter: ThemeController.instance.liquidGlassEnabled
-                    ? ImageFilter.blur(sigmaX: 18, sigmaY: 18)
-                    : ImageFilter.blur(sigmaX: 0, sigmaY: 0),
+                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(100),
@@ -774,7 +772,6 @@ class _LiquidGlassBottomBar extends StatelessWidget {
                   child: LiquidNavigationTrack(
                     selectedIndex: currentIndex,
                     onChanged: onTap,
-                    effectsEnabled: ThemeController.instance.liquidGlassEnabled,
                     child: Row(
                       children: [
                         _LiquidNavItem(

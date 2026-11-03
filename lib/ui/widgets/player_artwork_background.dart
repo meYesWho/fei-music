@@ -3,16 +3,21 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
-import '../../controllers/theme_controller.dart';
 import '../../models/music_models.dart';
 import '../../services/cover_service.dart';
 import 'retryable_network_image.dart';
+import 'draw_light_stage_background.dart';
 
 /// Shared song-cover backdrop for the full player and the car lyric panel.
 class PlayerArtworkBackground extends StatefulWidget {
-  const PlayerArtworkBackground({super.key, required this.song});
+  const PlayerArtworkBackground({
+    super.key,
+    required this.song,
+    this.drawLightEnabled = false,
+  });
 
   final Song? song;
+  final bool drawLightEnabled;
 
   @override
   State<PlayerArtworkBackground> createState() =>
@@ -53,13 +58,7 @@ class _PlayerArtworkBackgroundState extends State<PlayerArtworkBackground> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: ThemeController.instance,
-      builder: (context, _) => _buildBackground(context),
-    );
-  }
-
-  Widget _buildBackground(BuildContext context) {
+    if (widget.drawLightEnabled) return const DrawLightStageBackground();
     final coverUrl = _coverUrl;
     return RepaintBoundary(
       child: ExcludeSemantics(
@@ -70,20 +69,14 @@ class _PlayerArtworkBackgroundState extends State<PlayerArtworkBackground> {
             const _PlayerFallbackBackground(),
             if (coverUrl != null)
               ClipRect(
-                child: ThemeController.instance.liquidGlassEnabled
-                    ? ImageFiltered(
-                        imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                        child: RetryableNetworkImage(
-                          url: coverUrl,
-                          cacheWidth: 720,
-                          cacheHeight: 720,
-                        ),
-                      )
-                    : RetryableNetworkImage(
-                        url: coverUrl,
-                        cacheWidth: 720,
-                        cacheHeight: 720,
-                      ),
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: RetryableNetworkImage(
+                    url: coverUrl,
+                    cacheWidth: 720,
+                    cacheHeight: 720,
+                  ),
+                ),
               ),
             DecoratedBox(
               decoration: BoxDecoration(

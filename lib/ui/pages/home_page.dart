@@ -1371,14 +1371,16 @@ class _SongSectionState extends State<_SongSection> {
                             final active = i == _page;
                             return AnimatedContainer(
                               duration: const Duration(milliseconds: 200),
-                              width: active ? 16 : 6,
-                              height: 6,
-                              margin: const EdgeInsets.symmetric(horizontal: 3),
+                              width: active ? 22 : 8,
+                              height: 8,
+                              margin: const EdgeInsets.symmetric(horizontal: 4),
                               decoration: BoxDecoration(
                                 color: active
                                     ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(context).colorScheme.outline
-                                          .withValues(alpha: .3),
+                                    : Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant
+                                          .withValues(alpha: .7),
                                 borderRadius: BorderRadius.circular(99),
                               ),
                             );
@@ -2606,49 +2608,22 @@ class _RadioEmpty extends StatelessWidget {
   }
 }
 
-// ignore: unused_element
-class _RadioUnsupported extends StatelessWidget {
-  const _RadioUnsupported();
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 54, 28, 166),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.radio_rounded,
-            size: 42,
-            color: colorScheme.primary.withValues(alpha: .72),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            '电台暂不支持',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '等接口准备好后再接入这个频道。',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _HomeSkeleton extends StatelessWidget {
   const _HomeSkeleton();
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth == 0) {
+          return const SizedBox.shrink();
+        }
+        return _buildSkeleton(context);
+      },
+    );
+  }
+
+  Widget _buildSkeleton(BuildContext context) {
     return SafeArea(
       bottom: false,
       child: Padding(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../design_tokens.dart';
 
 import '../../controllers/theme_controller.dart';
+import '../../services/app_haptics.dart';
 import '../widgets/toast.dart';
 
 /// 个性化设置页面：全局皮肤配色 + 自定义背景图。
@@ -26,7 +27,10 @@ class _PersonalizationSettingsPageState
     return Scaffold(
       appBar: AppBar(title: const Text('个性化')),
       body: AnimatedBuilder(
-        animation: widget.themeController,
+        animation: Listenable.merge([
+          widget.themeController,
+          AppHaptics.instance,
+        ]),
         builder: (context, _) {
           final tc = widget.themeController;
           return ListView(
@@ -43,7 +47,7 @@ class _PersonalizationSettingsPageState
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               _SectionHeader(title: '界面'),
               const SizedBox(height: 8),
               _SettingsCard(
@@ -65,16 +69,16 @@ class _PersonalizationSettingsPageState
                   ),
                   const _SettingsDivider(),
                   _SettingsSwitchTile(
-                    icon: Icons.blur_linear_rounded,
+                    icon: Icons.vibration_rounded,
                     iconColor: colorScheme.primary,
-                    title: '液态玻璃动效',
-                    subtitle: '全屏流体极光与悬浮磨砂质感',
-                    value: tc.liquidGlassEnabled,
-                    onChanged: (value) => tc.setLiquidGlassEnabled(value),
+                    title: '触感反馈',
+                    subtitle: '点击按钮时提供轻微振动（手机支持时生效）',
+                    value: AppHaptics.instance.enabled,
+                    onChanged: AppHaptics.instance.setEnabled,
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               // ===== 配色方案 =====
               _SectionHeader(title: '配色方案'),
               const SizedBox(height: 8),
@@ -108,7 +112,7 @@ class _PersonalizationSettingsPageState
                   ],
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               // ===== 自定义背景图 =====
               _SectionHeader(title: '全局背景图'),
               const SizedBox(height: 8),
@@ -160,7 +164,7 @@ class _PersonalizationSettingsPageState
                   ],
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               // ===== 背景预览区域 =====
               if (tc.backgroundImagePath != null) ...[
                 _SectionHeader(title: '当前背景预览'),
