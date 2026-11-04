@@ -174,14 +174,30 @@ class ClickableArtistText extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Text(
-                displayText,
-                maxLines: maxLines,
-                overflow: overflow,
-                style: (style ?? DefaultTextStyle.of(context).style).copyWith(
-                  color: color,
-                  decoration: TextDecoration.none,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      displayText,
+                      maxLines: maxLines,
+                      overflow: overflow,
+                      style: (style ?? DefaultTextStyle.of(context).style)
+                          .copyWith(
+                            color: color,
+                            decoration: TextDecoration.none,
+                          ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: color,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
