@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" fill="none">
+  <title>慧枢飞澄 AI 工作台概念界面</title>
+  <desc>正在开发中的办公工作台，展示文档整理、PPT 创作、图片处理与 AI 助手的设计方向。</desc>
+  <defs>
+    <linearGradient id="welcome" x1="264" y1="130" x2="1060" y2="390" gradientUnits="userSpaceOnUse"><stop stop-color="#eee5fa"/><stop offset="1" stop-color="#f8f3ff"/></linearGradient>
+    <linearGradient id="slide" x1="553" y1="659" x2="780" y2="783" gradientUnits="userSpaceOnUse"><stop stop-color="#d5c1ee"/><stop offset="1" stop-color="#eee4f8"/></linearGradient>
+    <linearGradient id="landscape" x1="828" y1="658" x2="1058" y2="784" gradientUnits="userSpaceOnUse"><stop stop-color="#e1d7f1"/><stop offset="1" stop-color="#f3dce7"/></linearGradient>
+    <g id="sparkle"><path d="M0-15 4-4 15 0 4 4 0 15-4 4-15 0-4-4Z" fill="currentColor"/></g>
+    <g id="document" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M-9-13H3l7 7v19H-9Z"/><path d="M3-13v7h7M-4 0h9M-4 5h9"/></g>
+    <g id="slides" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="-13" y="-11" width="26" height="19" rx="3"/><path d="M0 8v7m-6 0H6M-7 2v-5M0 2v-8M7 2v-3"/></g>
+    <g id="picture" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="-13" y="-11" width="26" height="24" rx="4"/><circle cx="6" cy="-4" r="2"/><path d="m-12 8 8-8 6 6 4-4 7 8"/></g>
+  </defs>
+  <rect width="1440" height="900" rx="24" fill="#fbf9fe"/>
+  <path d="M24 0h200v900H24A24 24 0 0 1 0 876V24A24 24 0 0 1 24 0Z" fill="#eee7f6"/>
+  <g font-family="PingFang SC,Microsoft YaHei,Arial,sans-serif">
+    <rect x="27" y="30" width="40" height="40" rx="13" fill="#8874b8"/>
+    <use href="#sparkle" transform="translate(47 50) scale(.78)" color="#fff"/>
+    <text x="78" y="48" font-size="20" font-weight="650" fill="#49375d">慧枢飞澄</text>
+    <text x="79" y="66" font-size="9" letter-spacing="2" fill="#7f6b94">HUI SHU WORKSPACE</text>
+    <rect x="22" y="112" width="180" height="47" rx="13" fill="#ded0ee"/>
+    <g stroke="#73568e" stroke-width="1.8"><rect x="42" y="127" width="7" height="7" rx="1.5"/><rect x="54" y="127" width="7" height="7" rx="1.5"/><rect x="42" y="139" width="7" height="7" rx="1.5"/><rect x="54" y="139" width="7" height="7" rx="1.5"/></g>
+    <text x="77" y="141" font-size="15" fill="#65477e" font-weight="600">我的工作台</text>
+    <use href="#document" transform="translate(51 194) scale(.68)" color="#8c789e"/><text x="77" y="199" font-size="14" fill="#796589">文档空间</text>
+    <use href="#slides" transform="translate(51 249) scale(.68)" color="#8c789e"/><text x="77" y="254" font-size="14" fill="#796589">演示创作</text>
+    <use href="#picture" transform="translate(51 304) scale(.68)" color="#8c789e"/><text x="77" y="309" font-size="14" fill="#796589">创意工坊</text>
+    <path d="M30 350h164" stroke="#dcd0e8"/><text x="34" y="389" font-size="11" letter-spacing="2" fill="#95829f">我的空间</text>
+    <g fill="#7f6b8d" font-size="14"><text x="43" y="431">最近使用</text><text x="43" y="477">我的收藏</text><text x="43" y="523">共享项目</text></g>
+    <rect x="23" y="740" width="178" height="131" rx="16" fill="#e5daf1"/>
+    <use href="#sparkle" transform="translate(49 768) scale(.5)" color="#9275b0"/>
+    <text x="67" y="773" font-size="12" fill="#76558e">灵感，有处安放。</text>
+    <text x="39" y="808" font-size="11" fill="#8b739d">把繁琐交给工具，</text><text x="39" y="830" font-size="11" fill="#8b739d">把专注留给创造。</text>
+    <path d="M224 92h1216M1101 92v808" stroke="#ece4f3"/>
+    <text x="266" y="57" font-size="17" fill="#594268" font-weight="600">工作台</text>
+    <rect x="650" y="28" width="406" height="40" rx="20" fill="#f0eaf6"/>
+    <circle cx="675" cy="46" r="6" stroke="#a28bb3" stroke-width="1.5"/><path d="m679 51 5 5" stroke="#a28bb3" stroke-width="1.5"/>
+    <text x="697" y="53" font-size="12" fill="#95809f">搜索文档、项目与灵感</text>
+    <rect x="1185" y="29" width="204" height="38" rx="19" fill="#eee4f7"/><circle cx="1210" cy="48" r="4" fill="#a181bd"/>
+    <text x="1227" y="53" font-size="13" fill="#806095">正在开发中</text>
+    <rect x="264" y="130" width="797" height="269" rx="22" fill="url(#welcome)"/>
+    <circle cx="960" cy="209" r="80" stroke="#dfd0ef" stroke-width="18"/><circle cx="1011" cy="164" r="45" fill="#e7daf4"/>
+    <use href="#sparkle" transform="translate(952 207) scale(1.8)" color="#b79bcf"/><use href="#sparkle" transform="translate(1010 257) scale(.65)" color="#cbb5df"/>
+    <text x="296" y="176" font-size="10" letter-spacing="3" fill="#9577ac">A LITTLE HELP. MORE POSSIBILITY.</text>
+    <text x="296" y="229" font-size="32" font-weight="650" fill="#533768">让灵感，顺畅成为作品。</text>
+    <text x="297" y="263" font-size="13" fill="#8d729f">从一份文档、一页演示，开始今天的创造。</text>
+    <rect x="295" y="296" width="735" height="72" rx="15" fill="#ffffff" fill-opacity=".82" stroke="#e6d9f2"/>
+    <text x="318" y="338" font-size="13" fill="#a38db1">描述你的想法，例如：帮我整理一份项目演示大纲…</text>
+    <rect x="975" y="314" width="36" height="36" rx="11" fill="#9478b6"/><path d="m987 332 6-6 6 6m-6-6v14" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="265" y="447" font-size="20" font-weight="600" fill="#594268">今天，想创造什么？</text>
+    <g stroke="#e8deef" fill="#ffffff"><rect x="264" y="473" width="250" height="104" rx="16"/><rect x="537" y="473" width="250" height="104" rx="16"/><rect x="810" y="473" width="251" height="104" rx="16"/></g>
+    <rect x="282" y="495" width="48" height="48" rx="13" fill="#ede4f7"/><use href="#document" transform="translate(306 519) scale(.8)" color="#9978b4"/>
+    <rect x="555" y="495" width="48" height="48" rx="13" fill="#f4e6ec"/><use href="#slides" transform="translate(579 519) scale(.8)" color="#b787a1"/>
+    <rect x="828" y="495" width="48" height="48" rx="13" fill="#e6edf4"/><use href="#picture" transform="translate(852 519) scale(.8)" color="#849cb8"/>
+    <g font-size="15" fill="#614975" font-weight="600"><text x="345" y="515">文档整理</text><text x="618" y="515">PPT 创作</text><text x="891" y="515">图片处理</text></g>
+    <g font-size="11" fill="#9a86a7"><text x="345" y="540">让思路更清晰</text><text x="618" y="540">把想法变成演示</text><text x="891" y="540">为创意添点色彩</text></g>
+    <text x="265" y="628" font-size="20" font-weight="600" fill="#594268">最近的灵感</text><text x="991" y="626" font-size="11" fill="#a18bb0">查看全部</text>
+    <g fill="#fff" stroke="#e8deef"><rect x="264" y="650" width="250" height="202" rx="16"/><rect x="537" y="650" width="250" height="202" rx="16"/><rect x="810" y="650" width="251" height="202" rx="16"/></g>
+    <rect x="274" y="660" width="230" height="122" rx="10" fill="#f5f0fa"/><rect x="311" y="673" width="155" height="109" rx="4" fill="#fff"/><rect x="328" y="692" width="81" height="6" rx="3" fill="#c7b1dc"/><path d="M328 713h119m-119 14h119m-119 14h88m-88 14h102" stroke="#e8dff0" stroke-width="4" stroke-linecap="round"/>
+    <rect x="547" y="660" width="230" height="122" rx="10" fill="url(#slide)"/><circle cx="729" cy="705" r="34" stroke="#f5effa" stroke-width="14"/><text x="565" y="714" font-size="19" font-weight="600" fill="#775591">从灵感出发</text><text x="566" y="736" font-size="8" letter-spacing="2" fill="#9676ae">MAKE IDEAS HAPPEN</text>
+    <rect x="820" y="660" width="231" height="122" rx="10" fill="url(#landscape)"/><circle cx="996" cy="689" r="19" fill="#f8edf4"/><path d="m820 753 65-53 61 42 43-26 62 41v25H820Z" fill="#c2aed5"/><path d="m820 768 74-30 59 30 57-20 41 16v18H820Z" fill="#b39bc9"/>
+    <g font-size="13" fill="#6e537e"><text x="283" y="809">项目灵感笔记</text><text x="556" y="809">品牌提案 · 演示</text><text x="829" y="809">春日灵感画板</text></g>
+    <g font-size="10" fill="#a18baa"><text x="283" y="833">文档 · 概念示意</text><text x="556" y="833">演示 · 概念示意</text><text x="829" y="833">图片 · 概念示意</text></g>
+    <use href="#sparkle" transform="translate(1142 142) scale(.65)" color="#9b7cb9"/><text x="1164" y="148" font-size="16" fill="#664b7a" font-weight="600">AI 助手</text>
+    <text x="1126" y="185" font-size="12" fill="#a08aaa">陪你理清思路，迈出第一步。</text>
+    <rect x="1124" y="217" width="290" height="112" rx="15" fill="#f0e8f8"/>
+    <text x="1142" y="249" font-size="12" fill="#7d5d92">想完成什么作品？</text><text x="1142" y="274" font-size="12" fill="#9278a3">从一句想法开始，</text><text x="1142" y="297" font-size="12" fill="#9278a3">一起梳理成清晰的方向。</text>
+    <text x="1127" y="377" font-size="10" letter-spacing="2" fill="#a28aaf">试试这些灵感</text>
+    <g fill="#fff" stroke="#e8deef"><rect x="1124" y="399" width="290" height="48" rx="12"/><rect x="1124" y="459" width="290" height="48" rx="12"/><rect x="1124" y="519" width="290" height="48" rx="12"/></g>
+    <g fill="#90759f" font-size="12"><text x="1142" y="428">整理一份会议纪要</text><text x="1142" y="488">构思一份演示大纲</text><text x="1142" y="548">寻找图片创意方向</text></g>
+    <path d="m1386 418 4 5-4 5m0 50 4 5-4 5m0 50 4 5-4 5" stroke="#b39ac5" stroke-width="1.5" stroke-linecap="round"/>
+    <rect x="1124" y="746" width="290" height="106" rx="16" fill="#f5f0fa" stroke="#e6dced"/><text x="1142" y="780" font-size="12" fill="#b09bbd">写下你的想法…</text><text x="1142" y="827" font-size="10" fill="#a18aaa">概念预览 · 正在开发中</text>
+  </g>
+</svg>

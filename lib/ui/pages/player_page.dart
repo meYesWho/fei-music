@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import '../adaptive_layout.dart';
 import '../design_tokens.dart';
 import '../widgets/song_artwork.dart';
+import '../widgets/animated_player_cover.dart';
+import '../widgets/lyric_line_gap_control.dart';
 import '../widgets/track_swipe_region.dart';
 import '../widgets/status_bar_overlay.dart';
 import 'package:flutter/scheduler.dart';
@@ -26,6 +28,7 @@ import '../../services/app_haptics.dart';
 import '../widgets/audio_effects_sheet.dart';
 import '../widgets/audio_quality_sheet.dart';
 import '../widgets/blurred_lyric_view.dart';
+import '../widgets/freeform_lyric_stage.dart';
 import '../widgets/lyric_style_sheet.dart';
 import '../widgets/player_artwork_background.dart';
 import '../widgets/playback_speed_sheet.dart';
@@ -142,6 +145,7 @@ class _PlayerPageState extends State<PlayerPage> {
       song: song,
       onClose: widget.onClose ?? () => Navigator.of(context).pop(),
       onQueue: () => _showQueue(context),
+      onSearch: _openSearch,
     );
   }
 
@@ -165,11 +169,7 @@ class _PlayerPageState extends State<PlayerPage> {
         AdaptiveLayout.isTablet(context) ||
         (size.width > size.height && !isWatch);
     if (isWideLayout) {
-      await showPlaybackQueuePanel(
-        context: context,
-        player: widget.player,
-        onOpenSearch: _openSearch,
-      );
+      await showPlaybackQueuePanel(context: context, player: widget.player);
       return;
     }
     final scrollController = ScrollController();
@@ -182,7 +182,7 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       );
     });
-    final openSearch = await showModalBottomSheet<bool>(
+    await showModalBottomSheet<void>(
       context: context,
       showDragHandle: false,
       backgroundColor: Colors.transparent,
@@ -202,32 +202,6 @@ class _PlayerPageState extends State<PlayerPage> {
                       ).colorScheme.onSurfaceVariant.withValues(alpha: .36),
                       borderRadius: BorderRadius.circular(2),
                     ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: TextButton.icon(
-                    key: const ValueKey('mobile-playback-queue-search'),
-                    onPressed: () => Navigator.of(sheetContext).pop(true),
-                    style: TextButton.styleFrom(
-                      alignment: Alignment.centerLeft,
-                      foregroundColor: Theme.of(
-                        context,
-                      ).colorScheme.onSurfaceVariant,
-                      backgroundColor: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest
-                          .withValues(alpha: .48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    icon: const Icon(Icons.search_rounded),
-                    label: const Text('搜索全曲库'),
                   ),
                 ),
               ),
@@ -318,7 +292,6 @@ class _PlayerPageState extends State<PlayerPage> {
       ),
     );
     scrollController.dispose();
-    if (openSearch == true) _openSearch();
   }
 }
 
@@ -329,6 +302,7 @@ class _PlayerBody extends StatefulWidget {
     required this.song,
     required this.onClose,
     required this.onQueue,
+    required this.onSearch,
   });
 
   final PlayerController player;
@@ -336,6 +310,7 @@ class _PlayerBody extends StatefulWidget {
   final Song song;
   final VoidCallback onClose;
   final VoidCallback onQueue;
+  final VoidCallback onSearch;
 
   @override
   State<_PlayerBody> createState() => _PlayerBodyState();
@@ -397,11 +372,16 @@ class _PlayerBodyState extends State<_PlayerBody> {
         backgroundColor: Colors.black,
         body: Stack(
           children: [
-            ListenableBuilder(
-              listenable: widget.player,
-              builder: (context, _) => PlayerArtworkBackground(
-                song: widget.song,
-                drawLightEnabled: widget.player.drawLightLyricsEnabled,
+            Positioned.fill(
+              child: ListenableBuilder(
+                listenable: widget.player,
+                builder: (context, _) => widget.player.drawLightLyricsEnabled
+                    ? FreeformLyricStageBackground(
+                        isPlaying:
+                            widget.player.isPlaying &&
+                            !widget.player.isScrubbing,
+                      )
+                    : PlayerArtworkBackground(song: widget.song),
               ),
             ),
             SafeArea(
@@ -415,6 +395,7 @@ class _PlayerBodyState extends State<_PlayerBody> {
                       auth: widget.auth,
                       song: widget.song,
                       onClose: widget.onClose,
+                      onSearch: widget.onSearch,
                       onArtistTap: _openArtist,
                       onLyricSettings: _page == 1
                           ? () =>
@@ -430,6 +411,7 @@ class _PlayerBodyState extends State<_PlayerBody> {
                             song: widget.song,
                             onClose: widget.onClose,
                             onQueue: widget.onQueue,
+                            onSearch: widget.onSearch,
                             onArtistTap: _openArtist,
                             lyricKey: _wideLyricKey,
                           )
@@ -577,6 +559,7 @@ class _LandscapePlayerContent extends StatelessWidget {
     required this.song,
     required this.onClose,
     required this.onQueue,
+    required this.onSearch,
     required this.onArtistTap,
     required this.lyricKey,
   });
@@ -586,6 +569,7 @@ class _LandscapePlayerContent extends StatelessWidget {
   final Song song;
   final VoidCallback onClose;
   final VoidCallback onQueue;
+  final VoidCallback onSearch;
   final ValueChanged<Song> onArtistTap;
   final GlobalKey<_LandscapeLyricPanelState> lyricKey;
 
@@ -608,7 +592,7 @@ class _LandscapePlayerContent extends StatelessWidget {
               Expanded(
                 flex: 10,
                 child: Padding(
-                  padding: EdgeInsets.only(bottom: compact ? 4 : 24),
+                  padding: EdgeInsets.only(bottom: compact ? 4 : 8),
                   child: Column(
                     children: [
                       _LandscapeHeader(
@@ -618,10 +602,8 @@ class _LandscapePlayerContent extends StatelessWidget {
                         onClose: onClose,
                         compact: compact,
                         onArtistTap: onArtistTap,
-                        onLyricSettings: () =>
-                            lyricKey.currentState?._showLyricSettings(),
                       ),
-                      SizedBox(height: compact ? 2 : 10),
+                      SizedBox(height: compact ? 2 : 4),
                       Expanded(
                         child: LayoutBuilder(
                           builder: (context, leftConstraints) {
@@ -629,7 +611,7 @@ class _LandscapePlayerContent extends StatelessWidget {
                               leftConstraints.maxWidth,
                               560.0,
                             );
-                            final controlsWidth = math.min(contentWidth, 440.0);
+                            final controlsWidth = math.min(contentWidth, 560.0);
                             final controlsHeight = math.max(
                               48.0,
                               78 *
@@ -643,17 +625,10 @@ class _LandscapePlayerContent extends StatelessWidget {
                                 48 +
                                 textScale.scale(12) * 1.5 +
                                 12;
-                            final minimumHeight = dockHeight + 96;
+                            final minimumHeight = dockHeight + 112;
                             final contentHeight = math.max(
                               leftConstraints.maxHeight,
                               minimumHeight,
-                            );
-                            final actions = _PosterActions(
-                              player: player,
-                              auth: auth,
-                              song: song,
-                              onLyricSettings: () =>
-                                  lyricKey.currentState?._showLyricSettings(),
                             );
                             final content = SizedBox(
                               width: contentWidth,
@@ -663,45 +638,70 @@ class _LandscapePlayerContent extends StatelessWidget {
                                   Expanded(
                                     child: LayoutBuilder(
                                       builder: (context, artworkConstraints) {
-                                        final sideActions =
-                                            artworkConstraints.maxHeight < 250;
+                                        final height =
+                                            artworkConstraints.maxHeight;
+                                        // Keep the cover square and bounded so lyrics retain
+                                        // visual priority; short displays place actions beside it.
+                                        final sideActions = height < 240;
                                         final artworkSize = math.min(
-                                          sideActions
-                                              ? contentWidth * .46
-                                              : contentWidth * .92,
-                                          math.max(
-                                            0.0,
-                                            artworkConstraints.maxHeight -
-                                                (sideActions ? 12 : 64),
-                                          ),
+                                          contentWidth * .70,
+                                          math.min(height * .72, 360.0),
                                         );
                                         final artwork = SizedBox.square(
                                           dimension: artworkSize,
                                           child: _LandscapeArtworkShowcase(
                                             player: player,
                                             song: song,
-                                            compact: sideActions,
+                                            compact: compact,
                                           ),
+                                        );
+                                        final actions = _PosterActions(
+                                          player: player,
+                                          auth: auth,
+                                          song: song,
+                                          onLyricSettings: () => lyricKey
+                                              .currentState
+                                              ?._showLyricSettings(),
+                                          showComment: true,
+                                          vertical: sideActions,
                                         );
                                         if (sideActions) {
                                           return Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
                                             children: [
                                               Expanded(
                                                 child: Center(child: artwork),
                                               ),
                                               const SizedBox(width: 12),
-                                              Expanded(child: actions),
+                                              SizedBox(
+                                                width:
+                                                    (5 /
+                                                            math.max(
+                                                              1,
+                                                              ((height + 4) /
+                                                                      52)
+                                                                  .floor(),
+                                                            ))
+                                                        .ceil() *
+                                                    56.0,
+                                                child: actions,
+                                              ),
                                             ],
                                           );
                                         }
                                         return Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
                                           children: [
                                             Expanded(
                                               child: Center(child: artwork),
                                             ),
                                             const SizedBox(height: 8),
-                                            actions,
-                                            const SizedBox(height: 8),
+                                            SizedBox(
+                                              height: 56,
+                                              child: actions,
+                                            ),
                                           ],
                                         );
                                       },
@@ -716,9 +716,6 @@ class _LandscapePlayerContent extends StatelessWidget {
                                           player: player,
                                           bright: true,
                                           compact: true,
-                                          trailing: _ProgressCommentButton(
-                                            song: song,
-                                          ),
                                         ),
                                         const SizedBox(height: 4),
                                         _Controls(
@@ -762,6 +759,19 @@ class _LandscapePlayerContent extends StatelessWidget {
                   child: _LandscapeRightPanel(
                     lyricKey: lyricKey,
                     player: player,
+                    auth: auth,
+                    song: song,
+                    onSearch: onSearch,
+                    onMore: () => _TopBar(
+                      player: player,
+                      auth: auth,
+                      song: song,
+                      onClose: onClose,
+                      onArtistTap: onArtistTap,
+                      onSearch: onSearch,
+                      onLyricSettings: () =>
+                          lyricKey.currentState?._showLyricSettings(),
+                    )._showMoreSheet(context),
                     compact: compact,
                   ),
                 ),
@@ -782,7 +792,6 @@ class _LandscapeHeader extends StatelessWidget {
     required this.onClose,
     required this.compact,
     required this.onArtistTap,
-    required this.onLyricSettings,
   });
 
   final PlayerController player;
@@ -791,20 +800,19 @@ class _LandscapeHeader extends StatelessWidget {
   final VoidCallback onClose;
   final bool compact;
   final ValueChanged<Song> onArtistTap;
-  final VoidCallback onLyricSettings;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: auth,
       builder: (context, _) {
-        final liked = auth.isLiked(song);
         final textScaler = MediaQuery.textScalerOf(context);
         return SizedBox(
           height: math.max(
             compact ? 40.0 : 48.0,
             textScaler.scale(compact ? 14 : 16) * 1.5 +
-                textScaler.scale(compact ? 11 : 12) * 1.5,
+                textScaler.scale(compact ? 11 : 12) * 1.5 +
+                6,
           ),
           child: Row(
             children: [
@@ -848,42 +856,11 @@ class _LandscapeHeader extends StatelessWidget {
                   ],
                 ),
               ),
-              _LandscapeHeaderButton(
-                tooltip: liked ? '取消喜欢' : '喜欢',
-                iconColor: liked ? Colors.redAccent : Colors.white,
-                size: compact ? 38 : 44,
-                iconSize: compact ? 22 : 24,
-                onPressed: song.source == SongSource.kugou
-                    ? () => toggleSongLikeWithFeedback(auth: auth, song: song)
-                    : null,
-                icon: liked
-                    ? Icons.favorite_rounded
-                    : Icons.favorite_border_rounded,
-              ),
-              SizedBox(width: compact ? 6 : 8),
-              _LandscapeHeaderButton(
-                tooltip: '更多',
-                size: compact ? 38 : 44,
-                iconSize: compact ? 22 : 24,
-                onPressed: _playerHapticAction(() => _showMoreSheet(context)),
-                icon: Icons.more_horiz_rounded,
-              ),
             ],
           ),
         );
       },
     );
-  }
-
-  void _showMoreSheet(BuildContext context) {
-    _TopBar(
-      player: player,
-      auth: auth,
-      song: song,
-      onClose: onClose,
-      onArtistTap: onArtistTap,
-      onLyricSettings: onLyricSettings,
-    )._showMoreSheet(context);
   }
 }
 
@@ -928,6 +905,39 @@ class _LandscapeHeaderButton extends StatelessWidget {
   }
 }
 
+class _PlayerCoverArtwork extends StatelessWidget {
+  const _PlayerCoverArtwork({
+    required this.player,
+    required this.song,
+    required this.borderRadius,
+    this.isVisible = true,
+  });
+
+  final PlayerController player;
+  final Song song;
+  final double borderRadius;
+  final bool isVisible;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ThemeController.instance;
+    return AnimatedBuilder(
+      animation: Listenable.merge([player, theme]),
+      child: SongArtwork(
+        song: song,
+        size: double.infinity,
+        borderRadius: borderRadius,
+      ),
+      builder: (context, child) => AnimatedPlayerCover(
+        enabled: theme.dynamicCoverEnabled,
+        isPlaying: player.isPlaying && isVisible,
+        borderRadius: borderRadius,
+        child: child!,
+      ),
+    );
+  }
+}
+
 class _LandscapeArtworkShowcase extends StatelessWidget {
   const _LandscapeArtworkShowcase({
     required this.player,
@@ -956,10 +966,6 @@ class _LandscapeArtworkShowcase extends StatelessWidget {
         },
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final artworkSize = math.min(
-              constraints.maxWidth,
-              constraints.maxHeight,
-            );
             // 专辑图片属于装饰；操作按钮保留完整语义与点击能力。
             return RepaintBoundary(
               child: DecoratedBox(
@@ -967,16 +973,16 @@ class _LandscapeArtworkShowcase extends StatelessWidget {
                   borderRadius: BorderRadius.circular(compact ? 14 : 20),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: .24),
-                      blurRadius: compact ? 22 : 30,
-                      offset: Offset(0, compact ? 6 : 10),
+                      color: Colors.black.withValues(alpha: .14),
+                      blurRadius: compact ? 18 : 24,
+                      offset: Offset(0, compact ? 4 : 6),
                     ),
                   ],
                 ),
                 child: ExcludeSemantics(
-                  child: SongArtwork(
+                  child: _PlayerCoverArtwork(
+                    player: player,
                     song: song,
-                    size: artworkSize,
                     borderRadius: compact ? 14 : 20,
                   ),
                 ),
@@ -992,23 +998,81 @@ class _LandscapeArtworkShowcase extends StatelessWidget {
 class _LandscapeRightPanel extends StatelessWidget {
   const _LandscapeRightPanel({
     required this.player,
+    required this.auth,
+    required this.song,
+    required this.onSearch,
+    required this.onMore,
     required this.compact,
     required this.lyricKey,
   });
 
   final PlayerController player;
+  final AuthController auth;
+  final Song song;
+  final VoidCallback onSearch;
+  final VoidCallback onMore;
   final bool compact;
   final GlobalKey<_LandscapeLyricPanelState> lyricKey;
 
   @override
   Widget build(BuildContext context) {
-    final song = player.currentSong;
-    return _LandscapeLyricPanel(
-      key: lyricKey,
-      player: player,
-      songHash: song?.hash ?? '',
-      lyrics: player.lyrics,
-      compact: compact,
+    final buttonSize = compact ? 38.0 : 44.0;
+    return Column(
+      children: [
+        SizedBox(
+          height: compact ? 40 : 48,
+          child: AnimatedBuilder(
+            animation: auth,
+            builder: (context, _) {
+              final liked = auth.isLiked(song);
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _LandscapeHeaderButton(
+                    tooltip: liked ? '取消喜欢' : '喜欢',
+                    iconColor: liked ? Colors.redAccent : Colors.white,
+                    size: buttonSize,
+                    iconSize: compact ? 22 : 24,
+                    onPressed: song.source == SongSource.kugou
+                        ? () =>
+                              toggleSongLikeWithFeedback(auth: auth, song: song)
+                        : null,
+                    icon: liked
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                  ),
+                  const SizedBox(width: 8),
+                  _LandscapeHeaderButton(
+                    tooltip: '搜索歌曲',
+                    size: buttonSize,
+                    iconSize: compact ? 22 : 24,
+                    onPressed: onSearch,
+                    icon: Icons.search_rounded,
+                  ),
+                  const SizedBox(width: 8),
+                  _LandscapeHeaderButton(
+                    tooltip: '更多',
+                    size: buttonSize,
+                    iconSize: compact ? 22 : 24,
+                    onPressed: onMore,
+                    icon: Icons.more_horiz_rounded,
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        SizedBox(height: compact ? 8 : 16),
+        Expanded(
+          child: _LandscapeLyricPanel(
+            key: lyricKey,
+            player: player,
+            songHash: song.hash,
+            lyrics: player.lyrics,
+            compact: compact,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1189,6 +1253,8 @@ class _LandscapeLyricPanelState extends State<_LandscapeLyricPanel> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 16),
+                    LyricLineGapControl(theme: ThemeController.instance),
                     if (availableModes.length > 1) ...[
                       const SizedBox(height: 16),
                       const Text('歌词模式'),
@@ -1334,51 +1400,68 @@ class _LandscapeLyricPanelState extends State<_LandscapeLyricPanel> {
     final inactiveFontSize = (widget.compact ? 22.0 : 28.0) * _lyricScale;
     final translationFontSize = (widget.compact ? 14.0 : 18.0) * _lyricScale;
 
-    return Stack(
-      children: [
-        ExcludeSemantics(
-          // 歌词视图高频更新会触发 Windows AXTree 竞态崩溃，排除语义树
-          child: BlurredLyricView(
-            controller: _lyricController,
-            maxBlurSigma: 0,
-            drawLightEnabled: widget.player.drawLightLyricsEnabled,
-            style: lyricStyleWithoutLineTransitions(
-              LyricStyles.default1.copyWith(
-                textStyle: Theme.of(context).textTheme.titleLarge!.copyWith(
-                  color: Colors.white.withValues(alpha: .34),
-                  fontSize: inactiveFontSize,
-                  height: 1.18,
-                  fontWeight: FontWeight.w800,
-                ),
-                activeStyle: Theme.of(context).textTheme.headlineMedium!
-                    .copyWith(
-                      color: Colors.white.withValues(alpha: .34),
-                      fontSize: fontSize,
-                      height: 1.18,
-                      fontWeight: FontWeight.w900,
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.player, ThemeController.instance]),
+      builder: (context, _) => Stack(
+        children: [
+          ExcludeSemantics(
+            // 歌词视图高频更新会触发 Windows AXTree 竞态崩溃，排除语义树
+            child: widget.player.drawLightLyricsEnabled
+                ? FreeformLyricStage(
+                    controller: _lyricController,
+                    onSeek: widget.player.seek,
+                    scale: _lyricScale,
+                    compact: widget.compact,
+                    isPlaying:
+                        widget.player.isPlaying && !widget.player.isScrubbing,
+                    lineGap: ThemeController.instance.lyricLineGap,
+                  )
+                : BlurredLyricView(
+                    controller: _lyricController,
+                    maxBlurSigma: 0,
+                    style: lyricStyleWithoutLineTransitions(
+                      LyricStyles.default1.copyWith(
+                        textStyle: Theme.of(context).textTheme.titleLarge!
+                            .copyWith(
+                              color: Colors.white.withValues(alpha: .34),
+                              fontSize: inactiveFontSize,
+                              height: 1.18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                        activeStyle: Theme.of(context).textTheme.headlineMedium!
+                            .copyWith(
+                              color: Colors.white.withValues(alpha: .34),
+                              fontSize: fontSize,
+                              height: 1.18,
+                              fontWeight: FontWeight.w900,
+                            ),
+                        translationStyle: Theme.of(context)
+                            .textTheme
+                            .bodyMedium!
+                            .copyWith(
+                              color: Colors.white.withValues(alpha: .42),
+                              fontSize: translationFontSize,
+                              height: 1.24,
+                              fontWeight: FontWeight.w700,
+                            ),
+                        lineGap:
+                            (widget.compact ? 18 : 26) +
+                            ThemeController.instance.lyricLineGap,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: widget.compact ? 8 : 16,
+                          vertical: widget.compact ? 20 : 40,
+                        ),
+                        fadeRange: FadeRange(top: 32, bottom: 32),
+                        textAlign: TextAlign.left,
+                        contentAlignment: CrossAxisAlignment.start,
+                        activeHighlightColor: Colors.white,
+                      ),
+                      reduceMotion: MediaQuery.disableAnimationsOf(context),
                     ),
-                translationStyle: Theme.of(context).textTheme.bodyMedium!
-                    .copyWith(
-                      color: Colors.white.withValues(alpha: .42),
-                      fontSize: translationFontSize,
-                      height: 1.24,
-                      fontWeight: FontWeight.w700,
-                    ),
-                lineGap: widget.compact ? 18 : 26,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: widget.compact ? 8 : 16,
-                  vertical: widget.compact ? 20 : 40,
-                ),
-                fadeRange: FadeRange(top: 32, bottom: 32),
-                textAlign: TextAlign.left,
-                contentAlignment: CrossAxisAlignment.start,
-                activeHighlightColor: Colors.white,
-              ),
-              reduceMotion: MediaQuery.disableAnimationsOf(context),
-            ),
+                  ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -1390,6 +1473,7 @@ class _TopBar extends StatelessWidget {
     required this.song,
     required this.onClose,
     required this.onArtistTap,
+    required this.onSearch,
     this.onLyricSettings,
     this.compact = false,
   });
@@ -1399,6 +1483,7 @@ class _TopBar extends StatelessWidget {
   final Song song;
   final VoidCallback onClose;
   final ValueChanged<Song> onArtistTap;
+  final VoidCallback onSearch;
   final VoidCallback? onLyricSettings;
 
   /// 手表等极小屏：压缩内边距与按钮尺寸，避免横向溢出。
@@ -1484,6 +1569,14 @@ class _TopBar extends StatelessWidget {
               ),
               SizedBox(width: compact ? 4 : 8),
               _GlassIconButton(
+                tooltip: '搜索歌曲',
+                size: buttonSize,
+                visualSize: compact ? 30 : 34,
+                onPressed: onSearch,
+                icon: Icons.search_rounded,
+              ),
+              SizedBox(width: compact ? 4 : 8),
+              _GlassIconButton(
                 tooltip: '更多',
                 size: buttonSize,
                 visualSize: compact ? 30 : 34,
@@ -1502,6 +1595,20 @@ class _TopBar extends StatelessWidget {
       context: context,
       song: song,
       actions: [
+        SongSheetAction(
+          icon: Icons.motion_photos_on_rounded,
+          title: '动态封面',
+          trailingBuilder: (context) => AnimatedBuilder(
+            animation: ThemeController.instance,
+            builder: (context, _) => Switch.adaptive(
+              value: ThemeController.instance.dynamicCoverEnabled,
+              onChanged: ThemeController.instance.setDynamicCoverEnabled,
+            ),
+          ),
+          onTap: () => ThemeController.instance.setDynamicCoverEnabled(
+            !ThemeController.instance.dynamicCoverEnabled,
+          ),
+        ),
         // Grid actions
         SongSheetAction(
           icon: Icons.auto_awesome_rounded,
@@ -1714,9 +1821,10 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
                           onPrevious: widget.player.previous,
                           child: Hero(
                             tag: 'player_cover',
-                            child: SongArtwork(
+                            child: _PlayerCoverArtwork(
+                              player: widget.player,
                               song: widget.song,
-                              size: double.infinity,
+                              isVisible: widget.isPageVisible,
                               borderRadius: 8,
                             ),
                           ),
@@ -1741,9 +1849,10 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
                             onPrevious: widget.player.previous,
                             child: Hero(
                               tag: 'player_cover',
-                              child: SongArtwork(
+                              child: _PlayerCoverArtwork(
+                                player: widget.player,
                                 song: widget.song,
-                                size: double.infinity,
+                                isVisible: widget.isPageVisible,
                                 borderRadius: 8,
                               ),
                             ),
@@ -1812,9 +1921,10 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
             dimension: artworkSize.toDouble(),
             child: Hero(
               tag: 'player_cover',
-              child: SongArtwork(
+              child: _PlayerCoverArtwork(
+                player: widget.player,
                 song: widget.song,
-                size: double.infinity,
+                isVisible: widget.isPageVisible,
                 borderRadius: 6,
               ),
             ),
@@ -2412,6 +2522,8 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
                         ),
                       ],
                     ),
+                    const SizedBox(height: 16),
+                    LyricLineGapControl(theme: ThemeController.instance),
                     if (availableModes.length > 1) ...[
                       const SizedBox(height: 16),
                       const Text('歌词模式'),
@@ -2742,14 +2854,32 @@ class _LyricViewportState extends State<_LyricViewport> {
     final maxBlurSigma = blurEnabled ? _lyricBlurSigma : 0.0;
     final blurStep = blurEnabled ? _lyricBlurStep : 0.0;
 
-    return ExcludeSemantics(
-      // 歌词视图高频更新会触发 Windows AXTree 竞态崩溃，排除语义树
-      child: BlurredLyricView(
-        controller: _lyricController,
-        style: lyricStyle,
-        drawLightEnabled: widget.player.drawLightLyricsEnabled,
-        maxBlurSigma: maxBlurSigma,
-        blurStep: blurStep,
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.player, ThemeController.instance]),
+      builder: (context, _) => ExcludeSemantics(
+        // 歌词视图高频更新会触发 Windows AXTree 竞态崩溃，排除语义树
+        child: widget.player.drawLightLyricsEnabled
+            ? FreeformLyricStage(
+                controller: _lyricController,
+                onSeek: widget.player.seek,
+                scale: scale,
+                compact: widget.compact,
+                isPlaying:
+                    widget.isPageVisible &&
+                    widget.player.isPlaying &&
+                    !widget.player.isScrubbing,
+                lineGap: ThemeController.instance.lyricLineGap,
+              )
+            : BlurredLyricView(
+                controller: _lyricController,
+                style: lyricStyle.copyWith(
+                  lineGap:
+                      lyricStyle.lineGap +
+                      ThemeController.instance.lyricLineGap,
+                ),
+                maxBlurSigma: maxBlurSigma,
+                blurStep: blurStep,
+              ),
       ),
     );
   }
@@ -3480,12 +3610,16 @@ class _PosterActions extends StatelessWidget {
     required this.auth,
     required this.song,
     this.onLyricSettings,
+    this.showComment = false,
+    this.vertical = false,
   });
 
   final PlayerController player;
   final AuthController auth;
   final Song song;
   final VoidCallback? onLyricSettings;
+  final bool showComment;
+  final bool vertical;
 
   @override
   Widget build(BuildContext context) {
@@ -3513,123 +3647,134 @@ class _PosterActions extends StatelessWidget {
         };
         return Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 280),
+            constraints: BoxConstraints(maxWidth: showComment ? 440 : 280),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final actions = <Expanded>[
-                  Expanded(
-                    child: _PosterActionButton(
-                      tooltip: '添加到歌单',
-                      icon: const Icon(Icons.playlist_add_rounded, size: 26),
-                      onTap: () {
-                        if (!auth.isLoggedIn) {
-                          Toast.show('请先登录后添加到歌单');
-                          return;
-                        }
-                        if (song.source != SongSource.kugou) {
-                          Toast.show('当前音源暂不支持添加到歌单');
-                          return;
-                        }
-                        showAddToPlaylistSheet(
-                          context: context,
-                          auth: auth,
-                          song: song,
-                        );
-                      },
-                    ),
-                  ),
-                  Expanded(
-                    child: _PosterActionButton(
-                      tooltip: '当前音质：$qualityLabel，点击切换',
-                      icon: Container(
-                        width: 40,
-                        height: 25,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: qualityColor.withValues(alpha: .12),
-                          border: Border.all(
-                            color: qualityColor.withValues(alpha: .85),
-                            width: 1.2,
-                          ),
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              qualityBadge,
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: qualityColor,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: .8,
-                                  ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      onTap: () => _showAudioQualityPicker(context, player),
-                    ),
-                  ),
-                  Expanded(
-                    child: _PosterActionButton(
-                      tooltip: downloaded
-                          ? '已下载'
-                          : downloading
-                          ? '正在下载'
-                          : '下载歌曲',
-                      icon: downloading
-                          ? SizedBox.square(
-                              dimension: 22,
-                              child: CircularProgressIndicator(
-                                value: (entry?.progress ?? 0) > 0
-                                    ? entry!.progress
-                                    : null,
-                                strokeWidth: 2,
-                                color: Colors.white70,
-                              ),
-                            )
-                          : Icon(
-                              downloaded
-                                  ? Icons.download_done_rounded
-                                  : Icons.file_download_outlined,
-                              size: 26,
-                            ),
-                      onTap: () => downloadSongWithFeedback(
-                        downloads: downloads,
+                final actions = <_PosterActionButton>[
+                  _PosterActionButton(
+                    tooltip: '添加到歌单',
+                    icon: const Icon(Icons.playlist_add_rounded, size: 26),
+                    onTap: () {
+                      if (!auth.isLoggedIn) {
+                        Toast.show('请先登录后添加到歌单');
+                        return;
+                      }
+                      if (song.source != SongSource.kugou) {
+                        Toast.show('当前音源暂不支持添加到歌单');
+                        return;
+                      }
+                      showAddToPlaylistSheet(
+                        context: context,
+                        auth: auth,
                         song: song,
-                        quality: player.audioQuality,
+                      );
+                    },
+                  ),
+                  _PosterActionButton(
+                    tooltip: '当前音质：$qualityLabel，点击切换',
+                    icon: Container(
+                      width: 40,
+                      height: 25,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: qualityColor.withValues(alpha: .12),
+                        border: Border.all(
+                          color: qualityColor.withValues(alpha: .85),
+                          width: 1.2,
+                        ),
+                        borderRadius: BorderRadius.circular(7),
                       ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            qualityBadge,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: qualityColor,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: .8,
+                                ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    onTap: () => _showAudioQualityPicker(context, player),
+                  ),
+                  _PosterActionButton(
+                    tooltip: downloaded
+                        ? '已下载'
+                        : downloading
+                        ? '正在下载'
+                        : '下载歌曲',
+                    icon: downloading
+                        ? SizedBox.square(
+                            dimension: 22,
+                            child: CircularProgressIndicator(
+                              value: (entry?.progress ?? 0) > 0
+                                  ? entry!.progress
+                                  : null,
+                              strokeWidth: 2,
+                              color: Colors.white70,
+                            ),
+                          )
+                        : Icon(
+                            downloaded
+                                ? Icons.download_done_rounded
+                                : Icons.file_download_outlined,
+                            size: 26,
+                          ),
+                    onTap: () => downloadSongWithFeedback(
+                      downloads: downloads,
+                      song: song,
+                      quality: player.audioQuality,
                     ),
                   ),
                   if (onLyricSettings != null)
-                    Expanded(
-                      child: _PosterActionButton(
-                        tooltip: '歌词显示',
-                        icon: const Icon(Icons.text_fields_rounded, size: 26),
-                        onTap: onLyricSettings!,
-                      ),
+                    _PosterActionButton(
+                      tooltip: '歌词显示与字体设置',
+                      icon: const Icon(Icons.text_fields_rounded, size: 26),
+                      onTap: onLyricSettings!,
+                    ),
+                  if (showComment)
+                    _PosterActionButton(
+                      tooltip: '查看评论',
+                      icon: const Icon(Icons.comment_outlined, size: 23),
+                      onTap: () => openCommentPage(context, song),
                     ),
                 ];
-                if (onLyricSettings == null ||
-                    constraints.maxWidth >= actions.length * 44) {
-                  return Row(children: actions);
+                if (vertical) {
+                  return Wrap(
+                    direction: Axis.vertical,
+                    alignment: WrapAlignment.spaceEvenly,
+                    runAlignment: WrapAlignment.spaceEvenly,
+                    spacing: 4,
+                    runSpacing: 8,
+                    children: [
+                      for (final action in actions)
+                        SizedBox.square(dimension: 48, child: action),
+                    ],
+                  );
                 }
-                // 窄横屏的封面侧边保留完整触控区域，空间不足时换行。
-                final columns = (constraints.maxWidth / 44).floor().clamp(
+                if (constraints.maxWidth >= actions.length * 48) {
+                  return Row(
+                    children: [
+                      for (final action in actions) Expanded(child: action),
+                    ],
+                  );
+                }
+                final columns = (constraints.maxWidth / 48).floor().clamp(
                   1,
                   actions.length,
                 );
+                final actionWidth = constraints.maxWidth / columns;
                 return Wrap(
                   alignment: WrapAlignment.center,
                   children: [
                     for (final action in actions)
-                      SizedBox(
-                        width: constraints.maxWidth / columns,
-                        child: action.child,
-                      ),
+                      SizedBox(width: actionWidth, child: action),
                   ],
                 );
               },
@@ -3658,6 +3803,7 @@ class _PosterActionButton extends StatelessWidget {
       message: tooltip,
       child: Semantics(
         button: true,
+        label: tooltip,
         child: Material(
           color: Colors.transparent,
           child: InkWell(

@@ -189,6 +189,20 @@ class CarLeftPlayerPanel extends StatelessWidget {
                                           ),
                                         ),
                                       ),
+                                      GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () {},
+                                        child: IconButton(
+                                          key: const ValueKey('car-player-search'),
+                                          tooltip: '搜索歌曲',
+                                          onPressed: () => _openSearch(context),
+                                          icon: Icon(
+                                            Icons.search_rounded,
+                                            color: colorScheme.onSurfaceVariant,
+                                            size: 26,
+                                          ),
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -511,17 +525,19 @@ class CarLeftPlayerPanel extends StatelessWidget {
     };
   }
 
+  void _openSearch(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SearchPage(api: player.api, auth: auth, player: player),
+      ),
+    );
+  }
+
   void _showQueue(BuildContext context) {
     showPlaybackQueuePanel(
       context: context,
       player: player,
       showClearAction: true,
-      onOpenSearch: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) =>
-              SearchPage(api: player.api, auth: auth, player: player),
-        ),
-      ),
     );
   }
 

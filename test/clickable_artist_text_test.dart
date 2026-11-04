@@ -37,7 +37,7 @@ void main() {
       ),
     );
     expect(find.text('一位名字非常长的歌手 / 另一位歌手'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
+    expect(find.text('›'), findsOneWidget);
     expect(find.text('查看'), findsNothing);
     expect(find.byIcon(Icons.person_outline_rounded), findsNothing);
     expect(find.byType(CircleAvatar), findsNothing);

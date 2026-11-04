@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +11,23 @@ import 'package:kgka_music_hl/controllers/player_controller.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  const audioEffectsChannel = MethodChannel('kgka_music_hl/audio_effects');
+
+  setUp(() {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(audioEffectsChannel, (call) async {
+          if (call.method == 'isVolumeNormalizationSupported') return true;
+          if (call.method == 'getEqualizerConfig') return null;
+          return true;
+        });
+  });
+
+  tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(audioEffectsChannel, null);
+  });
 
   Future<PlayerController> createController(WidgetTester tester) async {
     final controller = PlayerController(
@@ -30,6 +49,7 @@ void main() {
     expect(controller.volumeNormalizationEnabled, isFalse);
     controller.dispose();
     await tester.pump();
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets('saved volume normalization preference remains unchanged', (
@@ -42,5 +62,6 @@ void main() {
     expect(controller.volumeNormalizationEnabled, isTrue);
     controller.dispose();
     await tester.pump();
+    debugDefaultTargetPlatformOverride = null;
   });
 }

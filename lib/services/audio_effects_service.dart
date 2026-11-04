@@ -68,6 +68,23 @@ class AudioEffectsService {
 
   bool get isBassBoostSupported => isAudioEffectsSupported;
 
+  Future<bool> isVolumeNormalizationSupported() async {
+    if (!isAudioEffectsSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>(
+            'isVolumeNormalizationSupported',
+          ) ??
+          false;
+    } on PlatformException catch (error) {
+      debugPrint(
+        '[KA Music][audio-effects] Compatibility check failed: $error',
+      );
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   Future<EqualizerConfig?> equalizerConfig({
     required int? audioSessionId,
   }) async {
@@ -150,13 +167,15 @@ class AudioEffectsService {
     }
 
     try {
-      final result = await _channel.invokeMethod<bool>('configureVolumeNormalization', {
-        'audioSessionId': audioSessionId,
-        'enabled': enabled,
-      });
+      final result = await _channel.invokeMethod<bool>(
+        'configureVolumeNormalization',
+        {'audioSessionId': audioSessionId, 'enabled': enabled},
+      );
       return result ?? false;
     } on PlatformException catch (error) {
-      debugPrint('[KA Music][audio-effects] VolumeNormalization failed: $error');
+      debugPrint(
+        '[KA Music][audio-effects] VolumeNormalization failed: $error',
+      );
       return false;
     } on MissingPluginException {
       return false;

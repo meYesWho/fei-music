@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/player_controller.dart';
+import '../../controllers/theme_controller.dart';
+import '../widgets/lyric_line_gap_control.dart';
 import '../widgets/toast.dart';
 import '../widgets/lyric_style_sheet.dart';
 import 'desktop_lyrics_settings_page.dart';
@@ -11,9 +13,10 @@ import '../widgets/settings_widgets.dart';
 import '../widgets/status_bar_overlay.dart';
 
 class LyricsSettingsPage extends StatelessWidget {
-  const LyricsSettingsPage({super.key, required this.player});
+  const LyricsSettingsPage({super.key, required this.player, this.theme});
 
   final PlayerController player;
+  final ThemeController? theme;
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +62,13 @@ class LyricsSettingsPage extends StatelessWidget {
                           player: player,
                         ),
                       ),
+                      if (theme != null) ...[
+                        const SettingsDivider(),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                          child: LyricLineGapControl(theme: theme!),
+                        ),
+                      ],
                       const SettingsDivider(),
                       SettingsSwitchTile(
                         icon: Icons.play_circle_outline_rounded,

@@ -19,6 +19,7 @@ import android.util.Log
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.DynamicsProcessing
+import android.media.audiofx.AudioEffect
 import android.view.WindowManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -148,6 +149,9 @@ class MainActivity : AudioServiceActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kgka_music_hl/audio_effects")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "isVolumeNormalizationSupported" -> {
+                        result.success(isVolumeNormalizationSupported())
+                    }
                     "getEqualizerConfig" -> {
                         val audioSessionId = call.argument<Int>("audioSessionId")
                         runCatching {
@@ -862,10 +866,25 @@ class MainActivity : AudioServiceActivity() {
         bassBoostSessionId = null
     }
 
+    private fun isVolumeNormalizationSupported(): Boolean =
+        AudioEffectCompatibility.supportsVolumeNormalization(
+            Build.VERSION.SDK_INT, Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.DEVICE
+        ) && runCatching {
+            AudioEffect.queryEffects()?.any {
+                it.type == AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING
+            } == true
+        }.getOrDefault(false)
+
     private fun configureVolumeNormalization(audioSessionId: Int?, enabled: Boolean): Boolean {
         if (!enabled) {
             releaseDynamicsProcessing()
             return true
+        }
+        // Check before constructing the effect: some vendor implementations
+        // accept initialization but output noise without throwing an exception.
+        if (!isVolumeNormalizationSupported()) {
+            releaseDynamicsProcessing()
+            return false
         }
         if (audioSessionId == null || audioSessionId <= 0) {
             return false
@@ -928,21 +947,31 @@ class MainActivity : AudioServiceActivity() {
                 effect.setLimiterByChannelIndex(c, limiter)
             }
 
-            effect.enabled = true
+            // AudioEffect.setEnabled returns an error code on some devices
+            // instead of throwing. Never leave a failed processor attached.
+            if (!effect.hasControl() ||
+                effect.setEnabled(true) != AudioEffect.SUCCESS ||
+                !effect.enabled
+            ) {
+                Log.w("AudioEffects", "Volume normalization could not be enabled")
+                releaseDynamicsProcessing()
+                return false
+            }
             return true
         } catch (e: Exception) {
+            Log.w("AudioEffects", "Volume normalization failed", e)
             releaseDynamicsProcessing()
             return false
         }
     }
 
     private fun releaseDynamicsProcessing() {
-        dynamicsProcessing?.runCatching {
-            enabled = false
-            release()
-        }
+        val effect = dynamicsProcessing
         dynamicsProcessing = null
         dynamicsProcessingSessionId = null
+        // Release even if the vendor effect rejects the disable operation.
+        effect?.runCatching { enabled = false }
+        effect?.runCatching { release() }
     }
 
     private fun enqueueApkDownload(url: String, fileName: String) {
@@ -1043,6 +1072,7 @@ class MainActivity : AudioServiceActivity() {
         (application as? MusicApplication)?.onUiLaunchEnded()
         releaseEqualizer()
         releaseBassBoost()
+        releaseDynamicsProcessing()
         if (superLyricRegistered) {
             runCatching { SuperLyricHelper.unregisterPublisher() }
             superLyricRegistered = false

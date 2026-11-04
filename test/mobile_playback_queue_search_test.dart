@@ -113,18 +113,22 @@ void main() {
       await tester.tap(find.byTooltip('播放列表'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      final search = find.byKey(const ValueKey('mobile-playback-queue-search'));
       expect(
-        find.descendant(of: search, matching: find.byType(TextField)),
+        find.byKey(const ValueKey('mobile-playback-queue-search')),
         findsNothing,
       );
       expect(find.text('Blue Sky'), findsOneWidget);
       expect(find.text('Golden Hour'), findsOneWidget);
       expect(find.textContaining('正在播放'), findsOneWidget);
-      await tester.tap(search);
+      await tester.binding.handlePopRoute();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(BottomSheet), findsNothing);
+      final search = find.byTooltip('搜索歌曲');
+      expect(search, findsOneWidget);
+      await tester.tap(search);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
       final searchPage = tester.widget<SearchPage>(find.byType(SearchPage));
       expect(searchPage.player, same(player));
       expect(searchPage.auth, same(auth));

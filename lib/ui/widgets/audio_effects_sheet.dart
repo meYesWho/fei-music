@@ -656,9 +656,15 @@ class _EnhancePanel extends StatelessWidget {
               colorScheme: colors,
             ),
             title: const Text('音量均衡'),
-            subtitle: const Text('减少歌曲之间的音量差异'),
+            subtitle: Text(
+              player.isVolumeNormalizationSupported
+                  ? '减少歌曲之间的音量差异'
+                  : '当前设备暂不支持，为避免杂音已停用',
+            ),
             value: player.volumeNormalizationEnabled,
-            onChanged: player.setVolumeNormalizationEnabled,
+            onChanged: player.isVolumeNormalizationSupported
+                ? player.setVolumeNormalizationEnabled
+                : null,
           ),
         ),
         const SizedBox(height: 14),

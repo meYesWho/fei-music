@@ -114,7 +114,12 @@ class PlayerController extends ChangeNotifier {
   /// 本地音乐控制器（由 main.dart 在创建后注入，用于读取内嵌歌词等）。
   LocalMusicController? localMusic;
 
-  PlayerController(this._api, this._audioHandler) {
+  PlayerController(
+    this._api,
+    this._audioHandler, {
+    Future<bool> Function()? reacquireAudioFocus,
+  }) : _reacquireAudioFocus =
+           reacquireAudioFocus ?? _defaultReacquireAudioFocus {
     unawaited(_restoreSettings());
     unawaited(_superLyric.registerPublisher());
     _audioHandler.attachTransportControls(onNext: next, onPrevious: previous);
@@ -173,10 +178,18 @@ class PlayerController extends ChangeNotifier {
       unawaited(_applyVolumeNormalization());
     });
     unawaited(_setupAudioSessionListeners());
+    unawaited(_refreshVolumeNormalizationSupport());
   }
 
   final MusicApi _api;
   final MusicAudioHandler _audioHandler;
+  final Future<bool> Function() _reacquireAudioFocus;
+
+  static Future<bool> _defaultReacquireAudioFocus() async {
+    final session = await AudioSession.instance;
+    await session.setActive(false);
+    return session.setActive(true);
+  }
 
   /// 持久化设置恢复完成信号。
   ///
@@ -235,6 +248,10 @@ class PlayerController extends ChangeNotifier {
   int _personalFmRequestSerial = 0;
   String? _completedSongHash;
   bool _isAppForeground = true;
+  bool _wasAppBackgrounded = false;
+  Song? _songPlayingWhenBackgrounded;
+  bool _isRecoveringForegroundAudio = false;
+  int _playbackIntentRevision = 0;
   bool _desktopLyricsPreviewVisible = false;
 
   Song? currentSong;
@@ -283,6 +300,10 @@ class PlayerController extends ChangeNotifier {
   bool autoResumeAfterInterruption = false;
   bool autoPlayOnDeviceConnected = false;
   bool volumeNormalizationEnabled = false;
+  bool _isVolumeNormalizationSupported = false;
+  bool _isDisposed = false;
+  int _volumeNormalizationRevision = 0;
+  bool get isVolumeNormalizationSupported => _isVolumeNormalizationSupported;
   bool bluetoothLyricsEnabled = true;
   bool desktopLyricsEnabled = false;
   DesktopLyricsSettings desktopLyricsSettings = const DesktopLyricsSettings();
@@ -444,6 +465,7 @@ class PlayerController extends ChangeNotifier {
     List<Song>? queue,
     bool preservePersonalFmSession = false,
   }) async {
+    _playbackIntentRevision++;
     final loadSerial = ++_songLoadSerial;
     _playWhenReady = true;
     final isPlayingWithinCurrentQueue =
@@ -833,6 +855,7 @@ class PlayerController extends ChangeNotifier {
 
   /// 开关音量均衡功能。
   Future<void> setVolumeNormalizationEnabled(bool enabled) async {
+    if (enabled && !isVolumeNormalizationSupported) return;
     if (volumeNormalizationEnabled == enabled) return;
     volumeNormalizationEnabled = enabled;
     final prefs = await SharedPreferences.getInstance();
@@ -1071,6 +1094,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> togglePlay() async {
+    _playbackIntentRevision++;
     try {
       if (isPreparing) {
         _playWhenReady = !_playWhenReady;
@@ -1168,6 +1192,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> play() async {
+    _playbackIntentRevision++;
     if (isPreparing) {
       _playWhenReady = true;
       notifyListeners();
@@ -1179,6 +1204,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> pause() async {
+    _playbackIntentRevision++;
     _playWhenReady = false;
     if (isPreparing) {
       await _audioHandler.pause();
@@ -1829,12 +1855,58 @@ class PlayerController extends ChangeNotifier {
 
   bool get isDesktopLyricsSupported => DesktopLyricsService.isSupportedPlatform;
 
-  void setAppForeground(bool isForeground) {
+  void setAppForeground(bool isForeground, {bool backgrounded = true}) {
+    if (!isForeground && backgrounded && !_wasAppBackgrounded) {
+      _wasAppBackgrounded = true;
+      _songPlayingWhenBackgrounded = isPlaying ? currentSong : null;
+    }
     if (_isAppForeground == isForeground) return;
     _isAppForeground = isForeground;
+    if (isForeground) {
+      final song = _songPlayingWhenBackgrounded;
+      _songPlayingWhenBackgrounded = null;
+      final wasBackgrounded = _wasAppBackgrounded;
+      _wasAppBackgrounded = false;
+      if (wasBackgrounded &&
+          defaultTargetPlatform == TargetPlatform.android &&
+          song != null &&
+          identical(currentSong, song) &&
+          isPlaying) {
+        unawaited(_reactivateAudioAfterForeground(song));
+      }
+    }
     if (desktopLyricsEnabled) {
       _desktopLyrics.setAppForeground(isForeground: isForeground);
       unawaited(_syncDesktopLyricsVisibility());
+    }
+  }
+
+  Future<void> _reactivateAudioAfterForeground(Song song) async {
+    if (_isRecoveringForegroundAudio) return;
+    _isRecoveringForegroundAudio = true;
+    final loadSerial = _songLoadSerial;
+    final playbackIntentRevision = _playbackIntentRevision;
+    bool isStillCurrent() =>
+        _isAppForeground &&
+        identical(currentSong, song) &&
+        loadSerial == _songLoadSerial &&
+        playbackIntentRevision == _playbackIntentRevision;
+    try {
+      if (!await _reacquireAudioFocus() || !isStillCurrent() || !isPlaying) {
+        return;
+      }
+      // just_audio.play() is a no-op while it still reports playing.
+      // Pausing then playing sends a fresh native request at its current position.
+      await _audioHandler.pause();
+      if (!isStillCurrent()) return;
+      await _audioHandler.play();
+    } catch (error) {
+      if (isStillCurrent()) {
+        errorMessage = error.toString();
+        notifyListeners();
+      }
+    } finally {
+      _isRecoveringForegroundAudio = false;
     }
   }
 
@@ -2092,16 +2164,57 @@ class PlayerController extends ChangeNotifier {
     );
   }
 
+  Future<void> _refreshVolumeNormalizationSupport() async {
+    final supported = await _audioEffects.isVolumeNormalizationSupported();
+    await settingsRestored;
+    if (_isDisposed) return;
+    _isVolumeNormalizationSupported = supported;
+    if (!supported && volumeNormalizationEnabled) {
+      volumeNormalizationEnabled = false;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_volumeNormalizationEnabledSettingKey, false);
+    }
+    if (_isDisposed) return;
+    await _applyVolumeNormalization();
+    if (!_isDisposed) notifyListeners();
+  }
+
   Future<void> _applyVolumeNormalization() async {
+    if (_isDisposed) return;
+    final revision = ++_volumeNormalizationRevision;
     if (!isAudioEffectsSupported) {
       return;
     }
 
-    await _audioEffects.configureVolumeNormalization(
-      audioSessionId:
-          _androidAudioSessionId ?? audioPlayer.androidAudioSessionId,
-      enabled: volumeNormalizationEnabled,
+    final sessionId =
+        _androidAudioSessionId ?? audioPlayer.androidAudioSessionId;
+    final enabled =
+        volumeNormalizationEnabled && isVolumeNormalizationSupported;
+    // A session is only available after the native player has been loaded.
+    if (enabled && (sessionId == null || sessionId <= 0)) return;
+    final applied = await _audioEffects.configureVolumeNormalization(
+      audioSessionId: sessionId,
+      enabled: enabled,
     );
+    if (!applied &&
+        !_isDisposed &&
+        revision == _volumeNormalizationRevision &&
+        enabled &&
+        volumeNormalizationEnabled &&
+        sessionId ==
+            (_androidAudioSessionId ?? audioPlayer.androidAudioSessionId)) {
+      volumeNormalizationEnabled = false;
+      _isVolumeNormalizationSupported = false;
+      final prefs = await SharedPreferences.getInstance();
+      if (_isDisposed || revision != _volumeNormalizationRevision) return;
+      await prefs.setBool(_volumeNormalizationEnabledSettingKey, false);
+      if (_isDisposed || revision != _volumeNormalizationRevision) return;
+      await _audioEffects.configureVolumeNormalization(
+        audioSessionId: sessionId,
+        enabled: false,
+      );
+      if (!_isDisposed) notifyListeners();
+    }
   }
 
   void _syncListeningTimeTracker() {
@@ -2355,6 +2468,8 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
+    _volumeNormalizationRevision++;
     _songLoadSerial++;
     _pauseListeningTimeTracker();
     _stopPositionSaving();

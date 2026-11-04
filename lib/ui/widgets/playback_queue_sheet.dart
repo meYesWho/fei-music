@@ -14,7 +14,7 @@ import 'toast.dart';
 Future<void> showPlaybackQueuePanel({
   required BuildContext context,
   required PlayerController player,
-  required VoidCallback onOpenSearch,
+  VoidCallback? onOpenSearch,
   bool showClearAction = false,
 }) async {
   final theme = Theme.of(context);
@@ -23,7 +23,7 @@ Future<void> showPlaybackQueuePanel({
     to: Navigator.of(context, rootNavigator: true).context,
   );
   final reduceMotion = MediaQuery.disableAnimationsOf(context);
-  final openSearch = await showGeneralDialog<bool>(
+  await showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
@@ -52,7 +52,6 @@ Future<void> showPlaybackQueuePanel({
       );
     },
   );
-  if (openSearch == true && context.mounted) onOpenSearch();
 }
 
 class _PlaybackQueuePanel extends StatefulWidget {
@@ -208,49 +207,6 @@ class _PlaybackQueuePanelState extends State<_PlaybackQueuePanel> {
                                 icon: const Icon(Icons.close_rounded),
                               ),
                             ],
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                          child: Material(
-                            color: colors.surfaceContainerHighest.withValues(
-                              alpha: .48,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              side: BorderSide(
-                                color: colors.outlineVariant.withValues(
-                                  alpha: .7,
-                                ),
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              key: const ValueKey('playback-queue-search'),
-                              onTap: () {
-                                AppHaptics.lightImpact();
-                                Navigator.of(context).pop(true);
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 12,
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.search_rounded),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        '搜索全曲库',
-                                        style: theme.textTheme.bodyLarge,
-                                      ),
-                                    ),
-                                    const Icon(Icons.chevron_right_rounded),
-                                  ],
-                                ),
-                              ),
-                            ),
                           ),
                         ),
                         Divider(height: 1, color: colors.outlineVariant),

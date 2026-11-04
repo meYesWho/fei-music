@@ -94,7 +94,6 @@ class _SearchPageState extends State<SearchPage> {
 
   List<SearchHotCategory> _hotCategories = const [];
   var _hotLoading = true;
-  List<String> _suggestions = const [];
   bool _searched = false;
   _SearchPlatform _platform = _SearchPlatform.kugou;
 
@@ -137,6 +136,7 @@ class _SearchPageState extends State<SearchPage> {
   void dispose() {
     _debounce?.cancel();
     _focusNode.removeListener(_onFocusChanged);
+    _controller.removeListener(_onTextChanged);
     _controller.dispose();
     _focusNode.dispose();
     for (final controller in _pageControllers.values) {
@@ -173,31 +173,35 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void _onTextChanged() {
-    _debounce?.cancel();
     final text = _controller.text.trim();
+    // Cursor/selection changes also notify the controller. Keep the active
+    // request and debounce when the actual search term has not changed.
+    if (text == _query) {
+      setState(() {});
+      return;
+    }
+    _debounce?.cancel();
     setState(() {
-      if (text != _query || text.isEmpty) _searched = false;
-      _suggestions = const [];
-    });
-    if (text.isEmpty || _searched) return;
-    _debounce = Timer(const Duration(milliseconds: 300), () {
-      _fetchSuggestions(text);
-    });
-  }
-
-  Future<void> _fetchSuggestions(String keywords) async {
-    try {
-      final suggestions = await widget.api.searchSuggest(keywords);
-      if (mounted && !_searched && _controller.text.trim() == keywords) {
-        setState(() => _suggestions = suggestions);
+      _query = text;
+      _searched = false;
+      // Invalidate responses immediately, including edits back to the same
+      // keyword and clearing while a request is still in flight.
+      for (final buckets in _buckets.values) {
+        for (final bucket in buckets.values) {
+          bucket.reset();
+        }
       }
-    } catch (_) {}
+    });
+    if (text.isEmpty) return;
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      unawaited(_search(text, unfocus: false));
+    });
   }
 
-  Future<void> _search(String keywords) async {
+  Future<void> _search(String keywords, {bool unfocus = true}) async {
     keywords = keywords.trim();
     if (keywords.isEmpty) return;
-    _focusNode.unfocus();
+    if (unfocus) _focusNode.unfocus();
     _debounce?.cancel();
     setState(() {
       if (_query != keywords) {
@@ -208,7 +212,6 @@ class _SearchPageState extends State<SearchPage> {
           }
         }
       }
-      _suggestions = const [];
       _searched = true;
     });
     unawaited(_loadResults(_platform, _type));
@@ -864,10 +867,6 @@ class _SearchPageState extends State<SearchPage> {
             ),
         ],
       );
-    }
-
-    if (_suggestions.isNotEmpty) {
-      return _SuggestionList(suggestions: _suggestions, onTap: _onKeywordTap);
     }
 
     return const SizedBox.shrink();
@@ -1545,45 +1544,6 @@ class _CategoryKeywordList extends StatelessWidget {
       3 => const Color(0xFFFFB020),
       _ => colorScheme.onSurfaceVariant,
     };
-  }
-}
-
-class _SuggestionList extends StatelessWidget {
-  const _SuggestionList({required this.suggestions, required this.onTap});
-
-  final List<String> suggestions;
-  final ValueChanged<String> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(0, 4, 0, 160),
-      itemCount: suggestions.length,
-      separatorBuilder: (_, _) => Divider(
-        height: 1,
-        indent: 62,
-        color: colorScheme.outlineVariant.withValues(alpha: .4),
-      ),
-      itemBuilder: (context, index) {
-        final keyword = suggestions[index];
-        return ListTile(
-          leading: Icon(
-            Icons.search_rounded,
-            color: colorScheme.onSurfaceVariant,
-          ),
-          title: Text(
-            keyword,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          onTap: () => onTap(keyword),
-        );
-      },
-    );
   }
 }
 

@@ -144,6 +144,13 @@ class ClickableArtistText extends StatelessWidget {
     final displayText = song.artist.isEmpty ? '未知艺人' : song.artist;
 
     final color = style?.color ?? Theme.of(context).colorScheme.primary;
+    final textStyle = DefaultTextStyle.of(context).style
+        .merge(style)
+        .copyWith(color: color, decoration: TextDecoration.none);
+    // Roboto's chevron sits below the visual centre of CJK artist names.
+    final arrowOffset = MediaQuery.textScalerOf(
+      context,
+    ).scale((textStyle.fontSize ?? 14) * .1);
     final canOpen =
         onTap != null || (api != null && auth != null && player != null);
     void open() {
@@ -176,25 +183,22 @@ class ClickableArtistText extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
                 children: [
                   Flexible(
                     child: Text(
                       displayText,
                       maxLines: maxLines,
                       overflow: overflow,
-                      style: (style ?? DefaultTextStyle.of(context).style)
-                          .copyWith(
-                            color: color,
-                            decoration: TextDecoration.none,
-                          ),
+                      style: textStyle,
                     ),
                   ),
                   const SizedBox(width: 5),
                   ExcludeSemantics(
-                    child: Icon(
-                      Icons.chevron_right_rounded,
-                      size: 18,
-                      color: color,
+                    child: Transform.translate(
+                      offset: Offset(0, -arrowOffset),
+                      child: Text('›', style: textStyle, maxLines: 1),
                     ),
                   ),
                 ],

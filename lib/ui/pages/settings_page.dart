@@ -154,8 +154,10 @@ class SettingsPage extends StatelessWidget {
                           subtitle: '歌词样式、显示效果、蓝牙歌词与桌面歌词',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) =>
-                                  LyricsSettingsPage(player: player),
+                              builder: (_) => LyricsSettingsPage(
+                                player: player,
+                                theme: theme,
+                              ),
                             ),
                           ),
                         ),
@@ -266,15 +268,15 @@ class SettingsPage extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    // App section
-                    SettingsSectionHeader(title: '应用'),
+                    // About and legal information
+                    SettingsSectionHeader(title: '关于我们'),
                     const SizedBox(height: 8),
                     SettingsCard(
                       children: [
                         SettingsTile(
                           icon: Icons.info_outline_rounded,
                           iconColor: colorScheme.primary,
-                          title: '关于',
+                          title: '关于我们',
                           subtitle: '版本、作者与更新日志',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
@@ -282,13 +284,7 @@ class SettingsPage extends StatelessWidget {
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    const SettingsSectionHeader(title: '法律与许可'),
-                    const SizedBox(height: 8),
-                    SettingsCard(
-                      children: [
+                        const SettingsDivider(),
                         SettingsTile(
                           icon: Icons.description_outlined,
                           iconColor: colorScheme.primary,
@@ -306,7 +302,11 @@ class SettingsPage extends StatelessWidget {
                           iconColor: colorScheme.primary,
                           title: '免责声明',
                           subtitle: '第三方服务、版权与使用责任',
-                          onTap: () => showDisclaimerDialog(context),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const DisclaimerPage(),
+                            ),
+                          ),
                         ),
                       ],
                     ),

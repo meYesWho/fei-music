@@ -702,58 +702,74 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                       SliverToBoxAdapter(
-                        child: Column(
-                          children: [
-                            _PersistentTabPane(
-                              visible: _sectionIndex == 0,
-                              child: Column(
-                                children: [
-                                  _SongSection(
-                                    title: '母带音质·精选',
-                                    songs: data.daily.songs,
-                                    onPlay: _playSong,
-                                    isLiked: (song) =>
-                                        widget.auth.isLiked(song),
-                                    onLikeTap: (song) =>
-                                        toggleSongLikeWithFeedback(
-                                          auth: widget.auth,
-                                          song: song,
-                                        ),
-                                    auth: widget.auth,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final carWide =
+                                isCarMode && constraints.maxWidth >= 1180;
+                            final songs = _SongSection(
+                              title: '母带音质·精选',
+                              songs: data.daily.songs,
+                              onPlay: _playSong,
+                              isLiked: (song) => widget.auth.isLiked(song),
+                              onLikeTap: (song) => toggleSongLikeWithFeedback(
+                                auth: widget.auth,
+                                song: song,
+                              ),
+                              auth: widget.auth,
+                              player: widget.player,
+                              onViewArtist: _openArtist,
+                            );
+                            final discovery = Column(
+                              children: [
+                                _PlaylistRail(
+                                  playlists: data.playlists,
+                                  onTap: _openPlaylist,
+                                ),
+                                if (data.topSongs.isNotEmpty)
+                                  _TopSongRail(
+                                    songs: data.topSongs,
+                                    onPlay: (song) =>
+                                        _playSong(song, data.topSongs),
+                                  ),
+                                if (data.topAlbums.isNotEmpty)
+                                  _TopAlbumRail(
+                                    albums: data.topAlbums,
+                                    onTap: _openTopAlbum,
+                                  ),
+                                if (data.recommendedSongCards.isNotEmpty)
+                                  _RecommendedSongCardRail(
+                                    cards: data.recommendedSongCards,
+                                    onTap: _openRecommendedSongCard,
+                                  ),
+                              ],
+                            );
+
+                            return Column(
+                              children: [
+                                _PersistentTabPane(
+                                  visible: _sectionIndex == 0,
+                                  child: carWide
+                                      ? Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Expanded(flex: 6, child: songs),
+                                            const SizedBox(width: 12),
+                                            Expanded(flex: 4, child: discovery),
+                                          ],
+                                        )
+                                      : Column(children: [songs, discovery]),
+                                ),
+                                _PersistentTabPane(
+                                  visible: _sectionIndex == 1,
+                                  child: _RadioSection(
+                                    api: widget.api,
                                     player: widget.player,
-                                    onViewArtist: _openArtist,
                                   ),
-                                  _PlaylistRail(
-                                    playlists: data.playlists,
-                                    onTap: _openPlaylist,
-                                  ),
-                                  if (data.topSongs.isNotEmpty)
-                                    _TopSongRail(
-                                      songs: data.topSongs,
-                                      onPlay: (song) =>
-                                          _playSong(song, data.topSongs),
-                                    ),
-                                  if (data.topAlbums.isNotEmpty)
-                                    _TopAlbumRail(
-                                      albums: data.topAlbums,
-                                      onTap: _openTopAlbum,
-                                    ),
-                                  if (data.recommendedSongCards.isNotEmpty)
-                                    _RecommendedSongCardRail(
-                                      cards: data.recommendedSongCards,
-                                      onTap: _openRecommendedSongCard,
-                                    ),
-                                ],
-                              ),
-                            ),
-                            _PersistentTabPane(
-                              visible: _sectionIndex == 1,
-                              child: _RadioSection(
-                                api: widget.api,
-                                player: widget.player,
-                              ),
-                            ),
-                          ],
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                       const SliverToBoxAdapter(child: SizedBox(height: 166)),
@@ -817,17 +833,17 @@ class _RecommendHeader extends StatelessWidget {
     final isLandscape = size.width > size.height;
     // 车机模式专属样式仅在开启时生效，普通横屏不受影响。
     final isCarMode = isLandscape && ThemeController.instance.carModeEnabled;
-    // 车机宽屏：三个快捷入口在卡片右侧；车机非宽屏：入口在卡片下方。
-    final isUltraWide =
-        isCarMode &&
-        size.width >= 1150 &&
-        size.height >= 600 &&
-        (size.width / size.height) > 2.0;
+    final isCarWide = isCarMode && size.width >= 1100;
 
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, isCarMode ? 4 : 16, 0, 10),
+        padding: EdgeInsets.fromLTRB(
+          isCarMode ? 20 : 16,
+          isCarMode ? 10 : 16,
+          0,
+          isCarMode ? 12 : 10,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -866,7 +882,7 @@ class _RecommendHeader extends StatelessWidget {
             ],
             if (sectionIndex == 0) ...[
               const SizedBox(height: 14),
-              if (isUltraWide)
+              if (isCarWide)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -960,6 +976,9 @@ class _SmartSearch extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final spacious = MediaQuery.sizeOf(context).width >= 720;
+    final carMode =
+        MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height &&
+        ThemeController.instance.carModeEnabled;
     return Material(
       color: colorScheme.surface.withValues(alpha: spacious ? .72 : .86),
       elevation: spacious ? 1 : 0,
@@ -974,17 +993,24 @@ class _SmartSearch extends StatelessWidget {
       child: InkWell(
         onTap: () => _openSearch(context),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          padding: EdgeInsets.symmetric(
+            horizontal: carMode ? 22 : 16,
+            vertical: carMode ? 20 : 16,
+          ),
           child: Row(
             children: [
-              Icon(Icons.search_rounded, size: 24, color: colorScheme.primary),
-              const SizedBox(width: 12),
+              Icon(
+                Icons.search_rounded,
+                size: carMode ? 28 : 24,
+                color: colorScheme.primary,
+              ),
+              SizedBox(width: carMode ? 16 : 12),
               Expanded(
                 child: Text(
                   '搜索歌曲、歌手或专辑',
                   style: TextStyle(
                     color: colorScheme.onSurface,
-                    fontSize: 15,
+                    fontSize: carMode ? 18 : 15,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -1020,6 +1046,9 @@ class _FeatureShelf extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final carMode =
+        size.width > size.height && ThemeController.instance.carModeEnabled;
     return Padding(
       padding: const EdgeInsets.only(right: 16),
       child: LayoutBuilder(
@@ -1027,7 +1056,7 @@ class _FeatureShelf extends StatelessWidget {
           final cardSize = (constraints.maxWidth - 12) / 2;
           return SizedBox(
             height:
-                cardSize.clamp(156.0, 200.0) *
+                (carMode ? 232.0 : cardSize.clamp(156.0, 200.0)) *
                 MediaQuery.textScalerOf(context).scale(14) /
                 14,
             child: Row(
@@ -1097,7 +1126,10 @@ class _FeatureCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final spacious = MediaQuery.sizeOf(context).width >= 720;
+    final size = MediaQuery.sizeOf(context);
+    final spacious = size.width >= 720;
+    final carMode =
+        size.width > size.height && ThemeController.instance.carModeEnabled;
     final fallback = ColoredBox(
       color: scheme.primaryContainer,
       child: Center(
@@ -1140,16 +1172,16 @@ class _FeatureCard extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: EdgeInsets.all(spacious ? 18 : 14),
+              padding: EdgeInsets.all(carMode ? 24 : (spacious ? 18 : 14)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: Colors.white,
-                      fontSize: 19,
+                      fontSize: carMode ? 25 : 19,
                       height: 1.2,
                       fontWeight: FontWeight.w700,
                     ),
@@ -1163,17 +1195,17 @@ class _FeatureCard extends StatelessWidget {
                           subtitle,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: Color(0xEBFFFFFF),
-                            fontSize: 12,
+                            fontSize: carMode ? 16 : 12,
                             height: 1.3,
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Container(
-                        width: 36,
-                        height: 36,
+                        width: carMode ? 56 : 36,
+                        height: carMode ? 56 : 36,
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(
                             alpha: spacious ? .28 : .22,
@@ -1186,14 +1218,18 @@ class _FeatureCard extends StatelessWidget {
                               : null,
                         ),
                         child: loading
-                            ? const Padding(
-                                padding: EdgeInsets.all(9),
+                            ? Padding(
+                                padding: EdgeInsets.all(carMode ? 16 : 9),
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                   color: Colors.white,
                                 ),
                               )
-                            : Icon(icon, color: Colors.white, size: 26),
+                            : Icon(
+                                icon,
+                                color: Colors.white,
+                                size: carMode ? 36 : 26,
+                              ),
                       ),
                     ],
                   ),

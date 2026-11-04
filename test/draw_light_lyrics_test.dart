@@ -19,6 +19,7 @@ import 'package:kgka_music_hl/ui/widgets/blurred_lyric_view.dart';
 import 'package:kgka_music_hl/ui/widgets/settings_widgets.dart';
 import 'package:kgka_music_hl/ui/widgets/player_artwork_background.dart';
 import 'package:kgka_music_hl/ui/widgets/draw_light_stage_background.dart';
+import 'package:kgka_music_hl/ui/widgets/freeform_lyric_stage.dart';
 
 void main() {
   Future<PlayerController> createPlayer() async {
@@ -92,16 +93,16 @@ void main() {
         selected,
       );
       expect(find.text('原有歌词样式'), findsOneWidget);
-      expect(find.text('星光舞台与逐字辉光'), findsOneWidget);
+      expect(find.text('自由歌词排布与逐字辉光'), findsOneWidget);
     }
 
     await openStyle(false);
-    await tester.tap(find.widgetWithText(RadioListTile<bool>, '绘光'));
+    await tester.tap(find.widgetWithText(RadioListTile<bool>, '舞台'));
     await tester.pumpAndSettle();
     expect(player.drawLightLyricsEnabled, isTrue);
     expect(prefs.getBool('settings.draw_light_lyrics_enabled'), isTrue);
     expect(
-      find.descendant(of: styleEntry, matching: find.text('绘光')),
+      find.descendant(of: styleEntry, matching: find.text('舞台')),
       findsOneWidget,
     );
     await openStyle(true);
@@ -155,15 +156,15 @@ void main() {
       await tester.tap(find.text('歌词样式'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(RadioListTile<bool>, '标准'), findsOneWidget);
-      expect(find.widgetWithText(RadioListTile<bool>, '绘光'), findsOneWidget);
+      expect(find.widgetWithText(RadioListTile<bool>, '舞台'), findsOneWidget);
       expect(player.drawLightLyricsEnabled, isFalse);
-      await tester.tap(find.widgetWithText(RadioListTile<bool>, '绘光'));
+      await tester.tap(find.widgetWithText(RadioListTile<bool>, '舞台'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(player.drawLightLyricsEnabled, isTrue);
       final stage = find.byWidgetPredicate(
         (widget) =>
-            widget is CustomPaint && widget.painter is DrawLightStagePainter,
+            widget is CustomPaint && widget.painter is FreeformLyricAtmospherePainter,
       );
       expect(stage, findsOneWidget);
       expect(tester.getSize(stage), const Size(400, 800));
@@ -174,6 +175,49 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets('freeform stage renders only four synchronized lyric lines', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 420);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = LyricController();
+    controller.loadLyricModel(
+      LyricModel(
+        lines: [
+          for (var index = 0; index < 6; index++)
+            LyricLine(
+              start: Duration(seconds: index * 3),
+              end: Duration(seconds: (index + 1) * 3),
+              text: 'Stage line $index',
+            ),
+        ],
+      ),
+    );
+    controller.setProgress(const Duration(seconds: 9));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FreeformLyricStage(controller: controller, onSeek: (_) {}),
+        ),
+      ),
+    );
+    await tester.pump();
+    Finder lyricText(String value) => find.byWidgetPredicate(
+      (widget) => widget is RichText && widget.text.toPlainText() == value,
+    );
+    expect(lyricText('Stage line 1'), findsOneWidget);
+    expect(lyricText('Stage line 2'), findsOneWidget);
+    expect(lyricText('Stage line 3'), findsOneWidget);
+    expect(lyricText('Stage line 4'), findsOneWidget);
+    expect(lyricText('Stage line 0'), findsNothing);
+    expect(lyricText('Stage line 5'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
 
   testWidgets(
     'background defaults to standard and stage covers its full canvas',

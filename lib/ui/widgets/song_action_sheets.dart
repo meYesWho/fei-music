@@ -21,6 +21,7 @@ class SongSheetAction {
     this.subtitle,
     this.danger = false,
     this.isGrid = false,
+    this.trailingBuilder,
     required this.onTap,
   });
 
@@ -29,6 +30,9 @@ class SongSheetAction {
   final String? subtitle;
   final bool danger;
   final bool isGrid;
+
+  /// An inline control keeps the sheet open when toggled.
+  final WidgetBuilder? trailingBuilder;
   final FutureOr<void> Function() onTap;
 }
 
@@ -235,6 +239,10 @@ class _GridItem extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () {
+        if (action.trailingBuilder != null) {
+          action.onTap();
+          return;
+        }
         Navigator.of(context).pop();
         Future<void>.delayed(
           const Duration(milliseconds: 120),
@@ -359,11 +367,17 @@ class _SongActionTile extends StatelessWidget {
       leading: Icon(action.icon, color: color),
       title: Text(action.title, style: TextStyle(color: color)),
       subtitle: action.subtitle == null ? null : Text(action.subtitle!),
-      trailing: Icon(
-        Icons.chevron_right_rounded,
-        color: colorScheme.onSurfaceVariant.withValues(alpha: .7),
-      ),
+      trailing:
+          action.trailingBuilder?.call(context) ??
+          Icon(
+            Icons.chevron_right_rounded,
+            color: colorScheme.onSurfaceVariant.withValues(alpha: .7),
+          ),
       onTap: () {
+        if (action.trailingBuilder != null) {
+          action.onTap();
+          return;
+        }
         Navigator.of(context).pop();
         Future<void>.delayed(
           const Duration(milliseconds: 120),
@@ -672,6 +686,10 @@ class _CarGridActionItem extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () {
+          if (action.trailingBuilder != null) {
+            action.onTap();
+            return;
+          }
           Navigator.of(context).pop();
           Future<void>.delayed(
             const Duration(milliseconds: 120),
@@ -683,7 +701,10 @@ class _CarGridActionItem extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(action.icon, color: color, size: 22),
+              if (action.trailingBuilder != null)
+                SizedBox(height: 28, child: action.trailingBuilder!(context))
+              else
+                Icon(action.icon, color: color, size: 22),
               const SizedBox(height: 6),
               Text(
                 action.title,

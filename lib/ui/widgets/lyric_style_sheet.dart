@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/player_controller.dart';
 
-String lyricStyleLabel(bool drawLightEnabled) => drawLightEnabled ? '绘光' : '标准';
+String lyricStyleLabel(bool drawLightEnabled) => drawLightEnabled ? '舞台' : '标准';
 
 Future<void> showLyricStyleSheet({
   required BuildContext context,
@@ -39,8 +39,8 @@ Future<void> showLyricStyleSheet({
               ),
               const RadioListTile<bool>(
                 value: true,
-                title: Text('绘光'),
-                subtitle: Text('星光舞台与逐字辉光'),
+                title: Text('舞台'),
+                subtitle: Text('自由歌词排布与逐字辉光'),
               ),
             ],
           ),

@@ -340,11 +340,12 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    if (!_applicationInitialized || !_player.desktopLyricsEnabled) return;
+    if (!_applicationInitialized) return;
     switch (state) {
       case AppLifecycleState.resumed:
         _player.setAppForeground(true);
       case AppLifecycleState.inactive:
+        _player.setAppForeground(false, backgrounded: false);
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
       case AppLifecycleState.hidden:

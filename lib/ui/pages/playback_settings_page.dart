@@ -39,9 +39,13 @@ class PlaybackSettingsPage extends StatelessWidget {
                         icon: Icons.volume_up_rounded,
                         iconColor: colorScheme.primary,
                         title: '音量均衡',
-                        subtitle: '降低各首歌曲音量差异，自动控制音量',
+                        subtitle: player.isVolumeNormalizationSupported
+                            ? '降低各首歌曲音量差异，自动控制音量'
+                            : '当前设备暂不支持，为避免杂音已停用',
                         value: player.volumeNormalizationEnabled,
-                        onChanged: player.setVolumeNormalizationEnabled,
+                        onChanged: player.isVolumeNormalizationSupported
+                            ? player.setVolumeNormalizationEnabled
+                            : null,
                       ),
                       const SettingsDivider(),
                       SettingsSwitchTile(

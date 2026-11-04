@@ -49,9 +49,7 @@ void main() {
     ThemeController();
   });
 
-  testWidgets('queue search opens the global search entry without filtering', (
-    tester,
-  ) async {
+  testWidgets('queue lists songs without a search row', (tester) async {
     final player = _QueuePlayer(_songs, 1);
     var searchCount = 0;
     await tester.pumpWidget(
@@ -82,28 +80,16 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
-    expect(find.text('搜索全曲库'), findsOneWidget);
+    expect(find.text('搜索全曲库'), findsNothing);
+    expect(find.byKey(const ValueKey('playback-queue-search')), findsNothing);
     for (final song in _songs) {
       expect(find.text(song.title), findsOneWidget);
     }
     expect(find.text('正在播放'), findsOneWidget);
     expect(player.queue, _songs);
-    await tester.tap(find.byKey(const ValueKey('playback-queue-search')));
-    await tester.pumpAndSettle();
-    expect(searchCount, 1);
-    expect(find.text('全曲库搜索页面'), findsOneWidget);
-    expect(find.text('播放队列'), findsNothing);
-    expect(player.queue, _songs);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-    for (final song in _songs) {
-      expect(find.text(song.title), findsOneWidget);
-    }
     await tester.tap(find.byTooltip('关闭播放队列'));
     await tester.pumpAndSettle();
-    expect(searchCount, 1);
+    expect(searchCount, 0);
     expect(find.text('播放队列'), findsNothing);
     expect(tester.takeException(), isNull);
   });

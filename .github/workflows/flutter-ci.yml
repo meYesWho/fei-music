@@ -138,7 +138,11 @@ jobs:
             exit 1
           fi
       - name: Build release APK
-        run: flutter build apk --release --no-pub
+        run: |
+          flutter build apk --release --flavor kugouCompat --no-pub
+          # Keep the filename expected by signing, artifacts and release updates.
+          cp build/app/outputs/flutter-apk/app-kugoucompat-release.apk \
+            build/app/outputs/flutter-apk/app-release.apk
       - name: Load signing verifier from this workflow revision
         uses: actions/checkout@v4
         with:

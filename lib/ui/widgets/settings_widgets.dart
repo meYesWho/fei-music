@@ -168,7 +168,7 @@ class SettingsSwitchTile extends StatelessWidget {
   final String title;
   final String? subtitle;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
   final bool enableHaptics;
 
   @override
@@ -217,10 +217,12 @@ class SettingsSwitchTile extends StatelessWidget {
           ),
           Switch(
             value: value,
-            onChanged: (value) {
-              if (enableHaptics) AppHaptics.selectionClick();
-              onChanged(value);
-            },
+            onChanged: onChanged == null
+                ? null
+                : (value) {
+                    if (enableHaptics) AppHaptics.selectionClick();
+                    onChanged!(value);
+                  },
           ),
         ],
       ),

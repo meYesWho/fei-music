@@ -64,19 +64,21 @@ void main() {
           matching: find.byType(Scrollable),
         );
         await tester.scrollUntilVisible(
-          find.text('关于'),
+          find.text('关于我们').last,
           -100,
           scrollable: settingsScroll,
         );
         final scrollState = tester.state<ScrollableState>(settingsScroll);
         final aboutPosition =
-            tester.getTopLeft(find.text('关于')).dy + scrollState.position.pixels;
+            tester.getTopLeft(find.text('关于我们').last).dy +
+            scrollState.position.pixels;
         await tester.scrollUntilVisible(
           find.text('用户协议'),
           100,
           scrollable: settingsScroll,
         );
-        expect(find.text('法律与许可'), findsOneWidget);
+        expect(find.text('法律与许可'), findsNothing);
+        expect(find.text('关于我们'), findsWidgets);
         expect(find.text('用户协议'), findsOneWidget);
         expect(find.text('免责声明'), findsOneWidget);
         expect(
@@ -103,33 +105,30 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(link);
         await tester.pumpAndSettle();
-        expect(find.byType(Dialog), findsOneWidget);
+        expect(find.byType(Dialog), findsNothing);
         expect(find.text('免责声明'), findsOneWidget);
         expect(find.textContaining('官方产品'), findsOneWidget);
-        final disclaimerScroll = find.byKey(
-          const ValueKey('disclaimer-scroll'),
-        );
+        final disclaimerScroll = find.byType(Scrollable).last;
         await tester.drag(disclaimerScroll, const Offset(0, -5000));
         await tester.pumpAndSettle();
-        final acknowledge = find.text('我已知晓');
-        await tester.ensureVisible(acknowledge);
-        await tester.pumpAndSettle();
-        expect(acknowledge.hitTestable(), findsOneWidget);
+        expect(find.text('停止使用与权利保护'), findsOneWidget);
         expect(tester.takeException(), isNull);
-        await tester.tap(acknowledge);
+        await tester.pageBack();
         await tester.pumpAndSettle();
-        expect(find.byType(Dialog), findsNothing);
+        expect(find.text('用户协议'), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('免责声明'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('免责声明'));
         await tester.pumpAndSettle();
-        expect(find.byType(Dialog), findsOneWidget);
-        await tester.tap(find.byTooltip('关闭免责声明'));
-        await tester.pumpAndSettle();
         expect(find.byType(Dialog), findsNothing);
+        expect(find.textContaining('官方产品'), findsOneWidget);
+        expect(find.text('免责声明'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
         expect(find.text('设置'), findsOneWidget);
+        expect(find.text('免责声明'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       });
