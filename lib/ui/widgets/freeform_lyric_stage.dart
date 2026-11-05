@@ -144,7 +144,7 @@ class _StageAtmosphereState extends State<FreeformLyricStageBackground>
     with SingleTickerProviderStateMixin {
   late final _animation = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 16),
+    duration: const Duration(seconds: 8),
   );
 
   @override
@@ -248,28 +248,28 @@ class FreeformLyricAtmospherePainter extends CustomPainter {
       );
     }
 
-    // A moving source opens into spectral rays and a warm lens arc, rather
-    // than static columns. One periodic phase keeps the loop seamless.
+    // A moving source fans out saturated light across the lyric field.
     final source = Offset(
-      size.width * (.5 + math.sin(time) * .30),
-      size.height * (.16 + math.cos(time) * .12),
+      size.width * (.5 + math.sin(time) * .28),
+      size.height * (.12 + math.cos(time * .8) * .1),
     );
     canvas.save();
     canvas.translate(source.dx, source.dy);
-    canvas.rotate(math.sin(time) * .65);
-    final beamLength = size.longestSide * 1.15;
-    for (var ray = 0; ray < 9; ray++) {
-      final angle = (ray - 4) * .115 + math.sin(time * 2) * .16;
+    canvas.rotate(math.sin(time) * .5);
+    final beamLength = size.longestSide * 1.25;
+    for (var ray = 0; ray < 13; ray++) {
+      final angle = (ray - 6) * .125 + math.sin(time * 2) * .18;
       final foot = Offset(
         math.sin(angle) * beamLength,
         math.cos(angle) * beamLength,
       );
+      final rayWidth = beamLength * (.012 + .006 * (ray % 3));
       final path = Path()
         ..moveTo(0, 0)
-        ..lineTo(foot.dx - 5, foot.dy)
-        ..lineTo(foot.dx + 5, foot.dy)
+        ..lineTo(foot.dx - rayWidth, foot.dy)
+        ..lineTo(foot.dx + rayWidth, foot.dy)
         ..close();
-      final color = HSVColor.fromAHSV(1, ray * 32.0 + 20, .65, 1).toColor();
+      final color = HSVColor.fromAHSV(1, ray * 27.5 + 8, .78, 1).toColor();
       canvas.drawPath(
         path,
         Paint()
@@ -278,15 +278,15 @@ class FreeformLyricAtmospherePainter extends CustomPainter {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  color.withValues(alpha: .17),
-                  color.withValues(alpha: .035),
+                  color.withValues(alpha: .46),
+                  color.withValues(alpha: .14),
                   Colors.transparent,
                 ],
               ).createShader(
                 Rect.fromLTWH(-beamLength, 0, beamLength * 2, beamLength),
               )
           ..blendMode = BlendMode.plus
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
       );
     }
     final warm = const Color(0xFFFFE8BB);
@@ -426,7 +426,7 @@ class _StageLyricSlotState extends State<_StageLyricSlot>
   );
   late final _flow = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 12),
+    duration: const Duration(seconds: 4),
   );
 
   @override
@@ -733,19 +733,21 @@ class _KineticGlyphLine extends StatelessWidget {
     final startingAngle = index.isEven ? -.11 : .095;
     final settledAngle = reducedMotion
         ? 0.0
-        : math.sin(time * 2 + index * .72) * .23;
+        : math.sin(time * 2 + index * .72) * .58;
     final angle = startingAngle * (1 - reveal) + settledAngle * reveal;
     final settledScale = reducedMotion
         ? 1.0
-        : .96 + math.sin(time * 2 - index * .63) * .14;
+        : .88 + math.sin(time * 2 - index * .63) * .34;
     final glyphScale = .82 + (settledScale - .82) * reveal;
     final sung = _glyphIsSung(line, position, index);
     final lit = _glyphHasStarted(line, position, index, count);
-    final color = sung
-        ? const Color(0xFFFFF3DB)
-        : lit
-        ? const Color(0xFFE8DCC9)
-        : const Color(0xFF71838D);
+    final hue = (time * 38 + index * 31) % 360;
+    final aura = !lit
+        ? const Color(0xFF708995)
+        : HSVColor.fromAHSV(1, hue, .78, 1).toColor();
+    final color = sung || lit
+        ? const Color(0xFFFFFFFF)
+        : const Color(0xFF9AAAB5);
     final opacity = reveal.clamp(0.0, 1.0);
 
     return Opacity(
@@ -764,7 +766,8 @@ class _KineticGlyphLine extends StatelessWidget {
                       time: time,
                       index: index,
                       fontSize: fontSize,
-                      strength: lit ? .65 : .2,
+                      strength: lit ? 1 : .4,
+                      trailColor: lit ? aura : const Color(0xFF7995A0),
                     ),
               child: Text(
                 glyph,
@@ -776,12 +779,26 @@ class _KineticGlyphLine extends StatelessWidget {
                   shadows: lit
                       ? [
                           Shadow(
-                            color: color.withValues(alpha: .76),
-                            blurRadius: sung ? 18 : 14,
+                            color: aura.withValues(alpha: lit ? .98 : .35),
+                            blurRadius: sung
+                                ? 26
+                                : lit
+                                ? 21
+                                : 9,
                           ),
                           Shadow(
-                            color: color.withValues(alpha: .26),
-                            blurRadius: 34,
+                            color: const Color(0xFFFFC978).withValues(
+                              alpha: sung
+                                  ? .58
+                                  : lit
+                                  ? .38
+                                  : .1,
+                            ),
+                            blurRadius: sung
+                                ? 44
+                                : lit
+                                ? 34
+                                : 18,
                           ),
                         ]
                       : null,
@@ -796,9 +813,11 @@ class _KineticGlyphLine extends StatelessWidget {
 }
 
 Offset _glyphOrbit(double time, int index, double fontSize) => Offset(
-  math.sin(time + index * .83) * fontSize * .28,
-  (math.sin(time * 2 - index * .67) * .42 +
-          math.cos(time + index * .46) * .22) *
+  (math.sin(time * 1.1 + index * .83) * .84 +
+          math.cos(time * .7 - index * .46) * .36) *
+      fontSize,
+  (math.sin(time * 1.4 - index * .67) * .98 +
+          math.cos(time * .6 + index * .46) * .62) *
       fontSize,
 );
 
@@ -808,38 +827,53 @@ class _GlyphTrailPainter extends CustomPainter {
     required this.index,
     required this.fontSize,
     required this.strength,
+    required this.trailColor,
   });
   final double time;
   final int index;
   final double fontSize;
   final double strength;
+  final Color trailColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final current = _glyphOrbit(time, index, fontSize);
     final anchor = Offset(size.width * .5, size.height * .8);
     Offset point(double step) {
-      final past = time - step * .035;
+      final past = time - step * .045;
       return anchor +
           _glyphOrbit(past, index, fontSize) -
           current +
           Offset(
-            math.sin(past * 3 + index) * step * fontSize * .018,
-            step * fontSize * .035,
+            math.sin(past * 3 + index) * step * fontSize * .035,
+            step * fontSize * .065,
           );
     }
 
-    for (var segment = 0; segment < 22; segment++) {
-      canvas.drawLine(
-        point(segment.toDouble()),
-        point(segment + 1.0),
-        Paint()
-          ..color = const Color(
-            0xFFFFEBCB,
-          ).withValues(alpha: strength * (1 - segment / 22))
-          ..strokeWidth = .7
-          ..strokeCap = StrokeCap.round,
-      );
+    Offset? previous;
+    for (var segment = 0; segment < 34; segment++) {
+      final next = point(segment.toDouble());
+      if (previous != null) {
+        final fade = 1 - segment / 34;
+        canvas.drawLine(
+          previous,
+          next,
+          Paint()
+            ..color = trailColor.withValues(alpha: strength * fade * .48)
+            ..strokeWidth = 7
+            ..strokeCap = StrokeCap.round
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        );
+        canvas.drawLine(
+          previous,
+          next,
+          Paint()
+            ..color = trailColor.withValues(alpha: strength * fade)
+            ..strokeWidth = 1.8
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+      previous = next;
     }
   }
 
