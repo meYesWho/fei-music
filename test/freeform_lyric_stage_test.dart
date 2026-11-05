@@ -40,9 +40,8 @@ void main() {
           ),
         ),
       );
-      Finder line(String text) => find.byWidgetPredicate(
-        (widget) => widget is RichText && widget.text.toPlainText() == text,
-      );
+      Finder line(String text) =>
+          find.byKey(ValueKey('stage-line-${text.split(' ').last}'));
       double opacity(String text) => tester
           .widget<FadeTransition>(
             find
@@ -68,7 +67,7 @@ void main() {
     },
   );
 
-  testWidgets('active lyric keeps bouncing while playback continues', (
+  testWidgets('active lyric enters by glyph and settles while playing', (
     tester,
   ) async {
     final controller = LyricController();
@@ -78,7 +77,7 @@ void main() {
           LyricLine(
             start: Duration.zero,
             end: const Duration(seconds: 4),
-            text: 'Bounce',
+            text: 'LOVE',
           ),
         ],
       ),
@@ -90,22 +89,18 @@ void main() {
         ),
       ),
     );
-    final bounce = find.byKey(const ValueKey('stage-active-bounce'));
-    double yOffset() =>
-        tester.widget<Transform>(bounce).transform.getTranslation().y;
+    final firstGlyph = find.byKey(const ValueKey('stage-active-glyph-0'));
+    expect(firstGlyph, findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    final settledPosition = tester.getTopLeft(firstGlyph);
     await tester.pump(const Duration(seconds: 1));
-    final first = yOffset();
-    await tester.pump(const Duration(milliseconds: 250));
-    final second = yOffset();
-    await tester.pump(const Duration(milliseconds: 250));
-    final third = yOffset();
-    expect(first, isNot(second));
-    expect(second, isNot(third));
+    expect(tester.getTopLeft(firstGlyph), settledPosition);
+    expect(tester.binding.hasScheduledFrame, isFalse);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
 
-  testWidgets('active lyric stops bouncing while paused or reduced motion', (
+  testWidgets('active glyph stays still while paused or reduced motion', (
     tester,
   ) async {
     final controller = LyricController();
@@ -114,7 +109,7 @@ void main() {
         lines: [LyricLine(start: Duration.zero, text: 'Still')],
       ),
     );
-    final bounce = find.byKey(const ValueKey('stage-active-bounce'));
+    final glyph = find.byKey(const ValueKey('stage-active-glyph-0'));
     Future<double> render({
       required bool isPlaying,
       bool reduced = false,
@@ -133,7 +128,8 @@ void main() {
           ),
         ),
       );
-      return tester.widget<Transform>(bounce).transform.getTranslation().y;
+      expect(glyph, findsOneWidget);
+      return tester.getTopLeft(glyph).dy;
     }
 
     for (final state in [
@@ -145,10 +141,7 @@ void main() {
         reduced: state.reduced,
       );
       await tester.pump(const Duration(seconds: 1));
-      expect(
-        tester.widget<Transform>(bounce).transform.getTranslation().y,
-        before,
-      );
+      expect(tester.getTopLeft(glyph).dy, before);
       expect(tester.binding.hasScheduledFrame, isFalse);
     }
     await tester.pumpWidget(const SizedBox());
@@ -199,9 +192,7 @@ void main() {
           ],
         ),
       );
-      Finder line(String text) => find.byWidgetPredicate(
-        (widget) => widget is RichText && widget.text.toPlainText() == text,
-      );
+      Finder line(int index) => find.byKey(ValueKey('stage-line-$index'));
       Future<void> render(double gap) => tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -219,12 +210,9 @@ void main() {
       );
       await render(0);
       final original =
-          tester.getCenter(line('Gap 1')).dy -
-          tester.getCenter(line('Gap 0')).dy;
+          tester.getCenter(line(1)).dy - tester.getCenter(line(0)).dy;
       await render(48);
-      final wider =
-          tester.getCenter(line('Gap 1')).dy -
-          tester.getCenter(line('Gap 0')).dy;
+      final wider = tester.getCenter(line(1)).dy - tester.getCenter(line(0)).dy;
       expect(wider, greaterThan(original));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

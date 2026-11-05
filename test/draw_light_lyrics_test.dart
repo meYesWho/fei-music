@@ -164,7 +164,8 @@ void main() {
       expect(player.drawLightLyricsEnabled, isTrue);
       final stage = find.byWidgetPredicate(
         (widget) =>
-            widget is CustomPaint && widget.painter is FreeformLyricAtmospherePainter,
+            widget is CustomPaint &&
+            widget.painter is FreeformLyricAtmospherePainter,
       );
       expect(stage, findsOneWidget);
       expect(tester.getSize(stage), const Size(400, 800));
@@ -205,15 +206,13 @@ void main() {
       ),
     );
     await tester.pump();
-    Finder lyricText(String value) => find.byWidgetPredicate(
-      (widget) => widget is RichText && widget.text.toPlainText() == value,
-    );
-    expect(lyricText('Stage line 1'), findsOneWidget);
-    expect(lyricText('Stage line 2'), findsOneWidget);
-    expect(lyricText('Stage line 3'), findsOneWidget);
-    expect(lyricText('Stage line 4'), findsOneWidget);
-    expect(lyricText('Stage line 0'), findsNothing);
-    expect(lyricText('Stage line 5'), findsNothing);
+    Finder lyricLine(int index) => find.byKey(ValueKey('stage-line-$index'));
+    expect(lyricLine(1), findsOneWidget);
+    expect(lyricLine(2), findsOneWidget);
+    expect(lyricLine(3), findsOneWidget);
+    expect(lyricLine(4), findsOneWidget);
+    expect(lyricLine(0), findsNothing);
+    expect(lyricLine(5), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();

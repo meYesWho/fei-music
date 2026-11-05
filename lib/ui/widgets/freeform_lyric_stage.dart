@@ -308,10 +308,6 @@ class _StageLyricSlotState extends State<_StageLyricSlot>
     vsync: this,
     duration: const Duration(milliseconds: 720),
   );
-  late final _bounce = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  );
   late final _reveal = CurvedAnimation(
     parent: _entrance,
     curve: Curves.easeOutCubic,
@@ -321,14 +317,12 @@ class _StageLyricSlotState extends State<_StageLyricSlot>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _syncEntrance();
-    _syncBounce();
   }
 
   @override
   void didUpdateWidget(covariant _StageLyricSlot oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncEntrance();
-    _syncBounce();
   }
 
   void _syncEntrance() {
@@ -341,22 +335,10 @@ class _StageLyricSlotState extends State<_StageLyricSlot>
     }
   }
 
-  void _syncBounce() {
-    if (!widget.active ||
-        widget.reduceMotion ||
-        !TickerMode.valuesOf(context).enabled) {
-      _bounce.stop();
-      _bounce.value = 0;
-    } else if (!_bounce.isAnimating) {
-      _bounce.repeat();
-    }
-  }
-
   @override
   void dispose() {
     _reveal.dispose();
     _entrance.dispose();
-    _bounce.dispose();
     super.dispose();
   }
 
@@ -408,47 +390,42 @@ class _StageLyricSlotState extends State<_StageLyricSlot>
               begin: index.isEven ? -.018 : .018,
               end: 0,
             ).animate(_reveal),
-            child: AnimatedBuilder(
-              animation: _bounce,
-              child: GestureDetector(
-                key: ValueKey((index, active)),
-                behavior: HitTestBehavior.opaque,
-                onTap: onTap,
-                child: Align(
-                  alignment: alignment,
-                  child: Transform.translate(
-                    offset: Offset(horizontalOffset, verticalOffset),
-                    child: Transform.rotate(
-                      angle: reduceMotion ? 0 : lean,
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: compact ? 8 : 20,
-                        ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1100),
-                          child: ValueListenableBuilder<Duration>(
-                            valueListenable: progress,
-                            builder: (context, position, _) {
-                              final normalColor = active
-                                  ? const Color(0xFFF7F0E7)
-                                  : const Color(
-                                      0xFFB9BBC2,
-                                    ).withValues(alpha: .62);
-                              return Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: active
-                                    ? CrossAxisAlignment.center
-                                    : alignment == Alignment.centerLeft
-                                    ? CrossAxisAlignment.start
-                                    : CrossAxisAlignment.end,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  RichText(
+            child: GestureDetector(
+              key: ValueKey('stage-line-$index'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Align(
+                alignment: alignment,
+                child: Transform.translate(
+                  offset: Offset(horizontalOffset, verticalOffset),
+                  child: Transform.rotate(
+                    angle: reduceMotion ? 0 : lean,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compact ? 8 : 20,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1100),
+                        child: ValueListenableBuilder<Duration>(
+                          valueListenable: progress,
+                          builder: (context, position, _) {
+                            final normalColor = active
+                                ? const Color(0xFFF7F0E7)
+                                : const Color(
+                                    0xFFB9BBC2,
+                                  ).withValues(alpha: .62);
+                            final lyric = active
+                                ? _KineticGlyphLine(
+                                    line: line,
+                                    position: position,
+                                    fontSize: fontSize,
+                                    animation: _entrance,
+                                    reducedMotion: reduceMotion,
+                                  )
+                                : RichText(
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    textAlign: active
-                                        ? TextAlign.center
-                                        : alignment == Alignment.centerLeft
+                                    textAlign: alignment == Alignment.centerLeft
                                         ? TextAlign.left
                                         : TextAlign.right,
                                     text: TextSpan(
@@ -456,70 +433,177 @@ class _StageLyricSlotState extends State<_StageLyricSlot>
                                         line,
                                         position,
                                         normalColor,
-                                        active,
+                                        false,
                                         fontSize,
                                       ),
                                     ),
-                                  ),
-                                  if ((line.translation ?? '').isNotEmpty) ...[
-                                    SizedBox(height: compact ? 2 : 5),
-                                    Text(
-                                      line.translation!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: active
-                                          ? TextAlign.center
-                                          : alignment == Alignment.centerLeft
-                                          ? TextAlign.left
-                                          : TextAlign.right,
-                                      style: TextStyle(
-                                        color: active
-                                            ? const Color(
-                                                0xFFFFE7C3,
-                                              ).withValues(alpha: .84)
-                                            : normalColor.withValues(alpha: .7),
-                                        fontSize: fontSize * .34,
-                                        fontWeight: FontWeight.w500,
-                                        shadows: active
-                                            ? const [
-                                                Shadow(
-                                                  color: Color(0x99FFDCA5),
-                                                  blurRadius: 12,
-                                                ),
-                                              ]
-                                            : null,
-                                      ),
+                                  );
+                            return Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: active
+                                  ? CrossAxisAlignment.center
+                                  : alignment == Alignment.centerLeft
+                                  ? CrossAxisAlignment.start
+                                  : CrossAxisAlignment.end,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                lyric,
+                                if ((line.translation ?? '').isNotEmpty) ...[
+                                  SizedBox(height: compact ? 2 : 5),
+                                  Text(
+                                    line.translation!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: active
+                                        ? TextAlign.center
+                                        : alignment == Alignment.centerLeft
+                                        ? TextAlign.left
+                                        : TextAlign.right,
+                                    style: TextStyle(
+                                      color: active
+                                          ? const Color(
+                                              0xFFFFE7C3,
+                                            ).withValues(alpha: .84)
+                                          : normalColor.withValues(alpha: .7),
+                                      fontSize: fontSize * .34,
+                                      fontWeight: FontWeight.w500,
+                                      shadows: active
+                                          ? const [
+                                              Shadow(
+                                                color: Color(0x99FFDCA5),
+                                                blurRadius: 12,
+                                              ),
+                                            ]
+                                          : null,
                                     ),
-                                  ],
+                                  ),
                                 ],
-                              );
-                            },
-                          ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-              builder: (context, child) {
-                // Each cycle rises and lands, then briefly rests before the
-                // next jump. This remains visible after the entrance settles.
-                final cycle = _bounce.value / .85;
-                final phase = active && !reduceMotion && cycle < 1
-                    ? math.sin(math.pi * cycle)
-                    : 0.0;
-                return Transform.translate(
-                  key: active ? const ValueKey('stage-active-bounce') : null,
-                  offset: Offset(0, -14 * phase),
-                  child: Transform.scale(scale: 1 + .05 * phase, child: child),
-                );
-              },
             ),
           ),
         ),
       ),
     );
   }
+}
+
+class _KineticGlyphLine extends StatelessWidget {
+  const _KineticGlyphLine({
+    required this.line,
+    required this.position,
+    required this.fontSize,
+    required this.animation,
+    required this.reducedMotion,
+  });
+
+  final LyricLine line;
+  final Duration position;
+  final double fontSize;
+  final Animation<double> animation;
+  final bool reducedMotion;
+
+  @override
+  Widget build(BuildContext context) {
+    final glyphs = line.text.runes.map(String.fromCharCode).toList();
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) => Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: fontSize * .06,
+        runSpacing: fontSize * .02,
+        children: [
+          for (var index = 0; index < glyphs.length; index++)
+            _buildGlyph(glyphs[index], index, glyphs.length),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGlyph(String glyph, int index, int count) {
+    final start = count <= 1 ? 0.0 : (index / count) * .42;
+    final end = (start + .58).clamp(0.0, 1.0);
+    final reveal = reducedMotion
+        ? 1.0
+        : Interval(
+            start,
+            end,
+            curve: Curves.easeOutCubic,
+          ).transform(animation.value);
+    final settledX = math.sin((index + 1) * 1.85) * fontSize * .18;
+    final settledY = math.cos((index + 2) * 1.35) * fontSize * .24;
+    final initialX =
+        settledX + (index.isEven ? -fontSize * .72 : fontSize * .72);
+    final initialY =
+        settledY + (index.isEven ? fontSize * .44 : -fontSize * .36);
+    final x = initialX + (settledX - initialX) * reveal;
+    final y = initialY + (settledY - initialY) * reveal;
+    final startingAngle = index.isEven ? -.11 : .095;
+    final settledAngle = math.sin((index + 1) * 1.7) * .09;
+    final angle = startingAngle * (1 - reveal) + settledAngle * reveal;
+    final settledScale = .88 + ((index * 7) % 10) / 100;
+    final glyphScale = .82 + (settledScale - .82) * reveal;
+    final sung = _glyphIsSung(line, position, index);
+    final color = sung ? const Color(0xFFFFE2B5) : const Color(0xFFF7F0E7);
+    final opacity = reveal.clamp(0.0, 1.0);
+
+    return Opacity(
+      opacity: opacity,
+      child: Transform.translate(
+        offset: Offset(x, y),
+        child: Transform.rotate(
+          key: ValueKey('stage-active-glyph-$index'),
+          angle: angle,
+          child: Transform.scale(
+            scale: glyphScale,
+            child: Text(
+              glyph,
+              style: TextStyle(
+                color: color,
+                fontSize: fontSize,
+                height: 1.12,
+                fontWeight: FontWeight.w800,
+                shadows: [
+                  Shadow(
+                    color: color.withValues(alpha: .76),
+                    blurRadius: sung ? 18 : 14,
+                  ),
+                  Shadow(color: color.withValues(alpha: .26), blurRadius: 34),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+bool _glyphIsSung(LyricLine line, Duration position, int glyphIndex) {
+  final words = line.words;
+  if (words == null ||
+      words.isEmpty ||
+      words.map((word) => word.text).join() != line.text) {
+    return false;
+  }
+  var offset = 0;
+  for (final word in words) {
+    final length = word.text.runes.length;
+    final end = word.end;
+    if (glyphIndex >= offset && glyphIndex < offset + length) {
+      return end != null && position >= word.start && position < end;
+    }
+    offset += length;
+  }
+  return false;
 }
 
 List<TextSpan> _highlightedSpans(
