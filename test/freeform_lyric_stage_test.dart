@@ -5,6 +5,105 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kgka_music_hl/ui/widgets/freeform_lyric_stage.dart';
 
 void main() {
+  testWidgets('all four edge lyrics have distinct seekable slots', (
+    tester,
+  ) async {
+    final controller = LyricController();
+    controller.loadLyricModel(
+      LyricModel(
+        lines: [
+          for (var i = 0; i < 8; i++)
+            LyricLine(
+              start: Duration(seconds: i * 4),
+              text: 'Line $i',
+            ),
+        ],
+      ),
+    );
+    Duration? sought;
+    for (final active in [0, 7]) {
+      controller.setProgress(Duration(seconds: active * 4));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 400,
+              child: FreeformLyricStage(
+                controller: controller,
+                onSeek: (v) => sought = v,
+                isPlaying: false,
+                lineGap: 48,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final indices = visibleLyricIndices(lineCount: 8, activeIndex: active);
+      final positions = <double>[];
+      for (final i in indices) {
+        final line = find.byKey(ValueKey('stage-line-$i'));
+        positions.add(tester.getCenter(line).dy);
+        await tester.tap(line);
+        expect(sought, Duration(seconds: i * 4));
+      }
+      expect(positions.toSet().length, indices.length);
+    }
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+  for (final size in [
+    const Size(240, 150),
+    const Size(390, 680),
+    const Size(760, 340),
+  ]) {
+    testWidgets('long stage lyrics fit and resume motion at $size', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final controller = LyricController();
+      controller.loadLyricModel(
+        LyricModel(
+          lines: [
+            LyricLine(
+              start: Duration.zero,
+              end: const Duration(seconds: 10),
+              text: '可是时光匆匆转眼已经长大 Long lyrics 👨‍👩‍👧‍👦',
+              translation: 'Time keeps moving forward',
+            ),
+            LyricLine(start: const Duration(seconds: 10), text: '就像候鸟离别了灯塔'),
+          ],
+        ),
+      );
+      Future<void> render(bool playing) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: FreeformLyricStage(
+              controller: controller,
+              onSeek: (_) {},
+              isPlaying: playing,
+            ),
+          ),
+        ),
+      );
+      await render(true);
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.takeException(), isNull);
+      await render(false);
+      final glyph = find.byKey(const ValueKey('stage-active-glyph-0'));
+      final paused = tester.getTopLeft(glyph);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getTopLeft(glyph), paused);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await render(true);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getTopLeft(glyph), isNot(paused));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    });
+  }
   test('stage window contains at most four lines and fills song edges', () {
     expect(visibleLyricIndices(lineCount: 1, activeIndex: 0), [0]);
     expect(visibleLyricIndices(lineCount: 2, activeIndex: 0), [0, 1]);
@@ -67,7 +166,7 @@ void main() {
     },
   );
 
-  testWidgets('active lyric enters by glyph and settles while playing', (
+  testWidgets('active glyphs keep flowing independently after entrance', (
     tester,
   ) async {
     final controller = LyricController();
@@ -93,9 +192,18 @@ void main() {
     expect(firstGlyph, findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     final settledPosition = tester.getTopLeft(firstGlyph);
+    final secondGlyph = find.byKey(const ValueKey('stage-active-glyph-1'));
+    final secondPosition = tester.getTopLeft(secondGlyph);
     await tester.pump(const Duration(seconds: 1));
-    expect(tester.getTopLeft(firstGlyph), settledPosition);
-    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(
+      (tester.getTopLeft(firstGlyph) - settledPosition).distance,
+      greaterThan(2),
+    );
+    expect(
+      tester.getTopLeft(firstGlyph) - settledPosition,
+      isNot(tester.getTopLeft(secondGlyph) - secondPosition),
+    );
+    expect(tester.binding.hasScheduledFrame, isTrue);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });

@@ -65,11 +65,36 @@ class FreeformLyricStage extends StatelessWidget {
                         : constraints.maxHeight * .102;
                     final fontSize = baseSize.clamp(17.0, 62.0) * scale;
                     final gap = lineGap.clamp(0.0, constraints.maxHeight / 12);
-                    return Column(
+                    final slotHeight = constraints.maxHeight * .22;
+                    final step = (constraints.maxHeight * .22 + gap).clamp(
+                      0.0,
+                      (constraints.maxHeight - slotHeight) /
+                          math.max(1, indices.length - 1),
+                    );
+                    final blockTop =
+                        (constraints.maxHeight * .44 -
+                                slotHeight / 2 -
+                                (activeIndex - indices.first) * step)
+                            .clamp(
+                              0.0,
+                              constraints.maxHeight -
+                                  slotHeight -
+                                  (indices.length - 1) * step,
+                            );
+                    return Stack(
+                      clipBehavior: Clip.none,
                       children: [
-                        for (final index in indices) ...[
-                          if (index != indices.first) SizedBox(height: gap),
-                          Expanded(
+                        for (final index in indices)
+                          AnimatedPositioned(
+                            key: ValueKey('stage-position-$index'),
+                            duration: reduceMotion
+                                ? Duration.zero
+                                : const Duration(milliseconds: 900),
+                            curve: Curves.easeInOutCubic,
+                            left: 0,
+                            right: 0,
+                            top: blockTop + (index - indices.first) * step,
+                            height: slotHeight,
                             child: _StageLyricSlot(
                               key: ValueKey((index, index == activeIndex)),
                               line: lines[index],
@@ -84,7 +109,6 @@ class FreeformLyricStage extends StatelessWidget {
                               compact: compact,
                             ),
                           ),
-                        ],
                       ],
                     );
                   },
@@ -120,7 +144,7 @@ class _StageAtmosphereState extends State<FreeformLyricStageBackground>
     with SingleTickerProviderStateMixin {
   late final _animation = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 22),
+    duration: const Duration(seconds: 16),
   );
 
   @override
@@ -224,6 +248,94 @@ class FreeformLyricAtmospherePainter extends CustomPainter {
       );
     }
 
+    // A moving source opens into spectral rays and a warm lens arc, rather
+    // than static columns. One periodic phase keeps the loop seamless.
+    final source = Offset(
+      size.width * (.5 + math.sin(time) * .30),
+      size.height * (.16 + math.cos(time) * .12),
+    );
+    canvas.save();
+    canvas.translate(source.dx, source.dy);
+    canvas.rotate(math.sin(time) * .65);
+    final beamLength = size.longestSide * 1.15;
+    for (var ray = 0; ray < 9; ray++) {
+      final angle = (ray - 4) * .115 + math.sin(time * 2) * .16;
+      final foot = Offset(
+        math.sin(angle) * beamLength,
+        math.cos(angle) * beamLength,
+      );
+      final path = Path()
+        ..moveTo(0, 0)
+        ..lineTo(foot.dx - 5, foot.dy)
+        ..lineTo(foot.dx + 5, foot.dy)
+        ..close();
+      final color = HSVColor.fromAHSV(1, ray * 32.0 + 20, .65, 1).toColor();
+      canvas.drawPath(
+        path,
+        Paint()
+          ..shader =
+              LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  color.withValues(alpha: .17),
+                  color.withValues(alpha: .035),
+                  Colors.transparent,
+                ],
+              ).createShader(
+                Rect.fromLTWH(-beamLength, 0, beamLength * 2, beamLength),
+              )
+          ..blendMode = BlendMode.plus
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+      );
+    }
+    final warm = const Color(0xFFFFE8BB);
+    for (var ring = 1; ring <= 4; ring++) {
+      final radius = size.shortestSide * (.08 + ring * .075);
+      canvas.drawArc(
+        Rect.fromCircle(center: Offset.zero, radius: radius),
+        .23 + math.sin(time) * .3,
+        2.6,
+        false,
+        Paint()
+          ..color = warm.withValues(alpha: .06)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .65,
+      );
+    }
+    canvas.drawLine(
+      Offset(0, -size.height),
+      Offset(0, size.height),
+      Paint()
+        ..color = warm.withValues(alpha: .16)
+        ..strokeWidth = 3
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    canvas.restore();
+    canvas.drawCircle(
+      source,
+      22,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            warm.withValues(alpha: .65),
+            warm.withValues(alpha: .12),
+            Colors.transparent,
+          ],
+        ).createShader(Rect.fromCircle(center: source, radius: 22))
+        ..blendMode = BlendMode.plus,
+    );
+    final flarePaint = Paint()
+      ..shader = RadialGradient(
+        colors: [warm.withValues(alpha: .75), Colors.transparent],
+      ).createShader(Rect.fromCircle(center: source, radius: size.width * .38))
+      ..strokeWidth = .8;
+    canvas.drawLine(
+      source - Offset(size.width * .38, 0),
+      source + Offset(size.width * .38, 0),
+      flarePaint,
+    );
+
     final random = math.Random(613);
     final count = (size.width * size.height / 3200).clamp(36, 180).round();
     for (var index = 0; index < count; index++) {
@@ -236,7 +348,7 @@ class FreeformLyricAtmospherePainter extends CustomPainter {
       final bright = index % 11 == 0;
       final point = Offset(x + drift, y);
       final color = index % 3 == 0
-          ? const Color(0xFF9EFFE9)
+          ? const Color(0xFFFFE8BB)
           : const Color(0xFFBCE9E2);
       final radius = bright ? 1.25 : .4 + random.nextDouble() * .55;
       final alpha = bright ? .48 + twinkle * .3 : .12 + twinkle * .2;
@@ -312,6 +424,10 @@ class _StageLyricSlotState extends State<_StageLyricSlot>
     parent: _entrance,
     curve: Curves.easeOutCubic,
   );
+  late final _flow = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 12),
+  );
 
   @override
   void didChangeDependencies() {
@@ -327,16 +443,20 @@ class _StageLyricSlotState extends State<_StageLyricSlot>
 
   void _syncEntrance() {
     if (widget.reduceMotion) {
+      _flow.stop();
       _entrance.value = 1;
     } else if (!TickerMode.valuesOf(context).enabled) {
       _entrance.stop();
-    } else if (!_entrance.isCompleted && !_entrance.isAnimating) {
-      _entrance.forward();
+      _flow.stop();
+    } else {
+      if (!_entrance.isCompleted && !_entrance.isAnimating) _entrance.forward();
+      if (!_flow.isAnimating) _flow.repeat();
     }
   }
 
   @override
   void dispose() {
+    _flow.dispose();
     _reveal.dispose();
     _entrance.dispose();
     super.dispose();
@@ -420,21 +540,64 @@ class _StageLyricSlotState extends State<_StageLyricSlot>
                                     position: position,
                                     fontSize: fontSize,
                                     animation: _entrance,
+                                    motion: _flow,
                                     reducedMotion: reduceMotion,
                                   )
-                                : RichText(
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: alignment == Alignment.centerLeft
-                                        ? TextAlign.left
-                                        : TextAlign.right,
-                                    text: TextSpan(
-                                      children: _highlightedSpans(
-                                        line,
-                                        position,
-                                        normalColor,
-                                        false,
-                                        fontSize,
+                                : AnimatedBuilder(
+                                    animation: _flow,
+                                    builder: (context, child) =>
+                                        Transform.translate(
+                                          offset: reduceMotion
+                                              ? Offset.zero
+                                              : Offset(
+                                                  math.sin(
+                                                        _flow.value *
+                                                                math.pi *
+                                                                2 +
+                                                            index,
+                                                      ) *
+                                                      fontSize *
+                                                      .45,
+                                                  math.cos(
+                                                        _flow.value *
+                                                                math.pi *
+                                                                2 +
+                                                            index * .8,
+                                                      ) *
+                                                      fontSize *
+                                                      .35,
+                                                ),
+                                          child: Transform.rotate(
+                                            angle: reduceMotion
+                                                ? 0
+                                                : math.sin(
+                                                        _flow.value *
+                                                                math.pi *
+                                                                2 +
+                                                            index,
+                                                      ) *
+                                                      .065,
+                                            child: child,
+                                          ),
+                                        ),
+                                    child: RichText(
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign:
+                                          alignment == Alignment.centerLeft
+                                          ? TextAlign.left
+                                          : TextAlign.right,
+                                      text: TextSpan(
+                                        style: DefaultTextStyle.of(
+                                          context,
+                                        ).style,
+                                        children: _highlightedSpans(
+                                          line,
+                                          position,
+                                          normalColor,
+                                          false,
+                                          fontSize,
+                                        ),
                                       ),
                                     ),
                                   );
@@ -447,7 +610,22 @@ class _StageLyricSlotState extends State<_StageLyricSlot>
                                   : CrossAxisAlignment.end,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                lyric,
+                                Flexible(
+                                  child: LayoutBuilder(
+                                    builder: (context, bounds) => FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: SizedBox(
+                                        width: bounds.maxWidth,
+                                        child: Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            vertical: fontSize * .55,
+                                          ),
+                                          child: lyric,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                                 if ((line.translation ?? '').isNotEmpty) ...[
                                   SizedBox(height: compact ? 2 : 5),
                                   Text(
@@ -501,6 +679,7 @@ class _KineticGlyphLine extends StatelessWidget {
     required this.position,
     required this.fontSize,
     required this.animation,
+    required this.motion,
     required this.reducedMotion,
   });
 
@@ -508,18 +687,19 @@ class _KineticGlyphLine extends StatelessWidget {
   final Duration position;
   final double fontSize;
   final Animation<double> animation;
+  final Animation<double> motion;
   final bool reducedMotion;
 
   @override
   Widget build(BuildContext context) {
-    final glyphs = line.text.runes.map(String.fromCharCode).toList();
+    final glyphs = line.text.characters.toList();
     return AnimatedBuilder(
-      animation: animation,
+      animation: Listenable.merge([animation, motion]),
       builder: (context, _) => Wrap(
         alignment: WrapAlignment.center,
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: fontSize * .06,
-        runSpacing: fontSize * .02,
+        runSpacing: fontSize * .38,
         children: [
           for (var index = 0; index < glyphs.length; index++)
             _buildGlyph(glyphs[index], index, glyphs.length),
@@ -538,8 +718,12 @@ class _KineticGlyphLine extends StatelessWidget {
             end,
             curve: Curves.easeOutCubic,
           ).transform(animation.value);
-    final settledX = math.sin((index + 1) * 1.85) * fontSize * .18;
-    final settledY = math.cos((index + 2) * 1.35) * fontSize * .24;
+    final time = motion.value * math.pi * 2;
+    final orbit = reducedMotion
+        ? Offset.zero
+        : _glyphOrbit(time, index, fontSize);
+    final settledX = orbit.dx;
+    final settledY = orbit.dy;
     final initialX =
         settledX + (index.isEven ? -fontSize * .72 : fontSize * .72);
     final initialY =
@@ -547,12 +731,21 @@ class _KineticGlyphLine extends StatelessWidget {
     final x = initialX + (settledX - initialX) * reveal;
     final y = initialY + (settledY - initialY) * reveal;
     final startingAngle = index.isEven ? -.11 : .095;
-    final settledAngle = math.sin((index + 1) * 1.7) * .09;
+    final settledAngle = reducedMotion
+        ? 0.0
+        : math.sin(time * 2 + index * .72) * .23;
     final angle = startingAngle * (1 - reveal) + settledAngle * reveal;
-    final settledScale = .88 + ((index * 7) % 10) / 100;
+    final settledScale = reducedMotion
+        ? 1.0
+        : .96 + math.sin(time * 2 - index * .63) * .14;
     final glyphScale = .82 + (settledScale - .82) * reveal;
     final sung = _glyphIsSung(line, position, index);
-    final color = sung ? const Color(0xFFFFE2B5) : const Color(0xFFF7F0E7);
+    final lit = _glyphHasStarted(line, position, index, count);
+    final color = sung
+        ? const Color(0xFFFFF3DB)
+        : lit
+        ? const Color(0xFFE8DCC9)
+        : const Color(0xFF71838D);
     final opacity = reveal.clamp(0.0, 1.0);
 
     return Opacity(
@@ -564,20 +757,35 @@ class _KineticGlyphLine extends StatelessWidget {
           angle: angle,
           child: Transform.scale(
             scale: glyphScale,
-            child: Text(
-              glyph,
-              style: TextStyle(
-                color: color,
-                fontSize: fontSize,
-                height: 1.12,
-                fontWeight: FontWeight.w800,
-                shadows: [
-                  Shadow(
-                    color: color.withValues(alpha: .76),
-                    blurRadius: sung ? 18 : 14,
-                  ),
-                  Shadow(color: color.withValues(alpha: .26), blurRadius: 34),
-                ],
+            child: CustomPaint(
+              painter: reducedMotion || glyph.trim().isEmpty
+                  ? null
+                  : _GlyphTrailPainter(
+                      time: time,
+                      index: index,
+                      fontSize: fontSize,
+                      strength: lit ? .65 : .2,
+                    ),
+              child: Text(
+                glyph,
+                style: TextStyle(
+                  color: color,
+                  fontSize: fontSize,
+                  height: 1.12,
+                  fontWeight: FontWeight.w800,
+                  shadows: lit
+                      ? [
+                          Shadow(
+                            color: color.withValues(alpha: .76),
+                            blurRadius: sung ? 18 : 14,
+                          ),
+                          Shadow(
+                            color: color.withValues(alpha: .26),
+                            blurRadius: 34,
+                          ),
+                        ]
+                      : null,
+                ),
               ),
             ),
           ),
@@ -585,6 +793,79 @@ class _KineticGlyphLine extends StatelessWidget {
       ),
     );
   }
+}
+
+Offset _glyphOrbit(double time, int index, double fontSize) => Offset(
+  math.sin(time + index * .83) * fontSize * .28,
+  (math.sin(time * 2 - index * .67) * .42 +
+          math.cos(time + index * .46) * .22) *
+      fontSize,
+);
+
+class _GlyphTrailPainter extends CustomPainter {
+  const _GlyphTrailPainter({
+    required this.time,
+    required this.index,
+    required this.fontSize,
+    required this.strength,
+  });
+  final double time;
+  final int index;
+  final double fontSize;
+  final double strength;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final current = _glyphOrbit(time, index, fontSize);
+    final anchor = Offset(size.width * .5, size.height * .8);
+    Offset point(double step) {
+      final past = time - step * .035;
+      return anchor +
+          _glyphOrbit(past, index, fontSize) -
+          current +
+          Offset(
+            math.sin(past * 3 + index) * step * fontSize * .018,
+            step * fontSize * .035,
+          );
+    }
+
+    for (var segment = 0; segment < 22; segment++) {
+      canvas.drawLine(
+        point(segment.toDouble()),
+        point(segment + 1.0),
+        Paint()
+          ..color = const Color(
+            0xFFFFEBCB,
+          ).withValues(alpha: strength * (1 - segment / 22))
+          ..strokeWidth = .7
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _GlyphTrailPainter oldDelegate) =>
+      oldDelegate.time != time ||
+      oldDelegate.strength != strength ||
+      oldDelegate.fontSize != fontSize ||
+      oldDelegate.index != index;
+}
+
+bool _glyphHasStarted(LyricLine line, Duration position, int index, int count) {
+  final words = line.words;
+  if (words != null &&
+      words.isNotEmpty &&
+      words.map((word) => word.text).join() == line.text) {
+    var offset = 0;
+    for (final word in words) {
+      offset += word.text.characters.length;
+      if (index < offset) return position >= word.start;
+    }
+  }
+  final duration =
+      (line.end ?? line.start + const Duration(seconds: 5)) - line.start;
+  return (position - line.start).inMicroseconds >=
+      duration.inMicroseconds * index / math.max(1, count);
 }
 
 bool _glyphIsSung(LyricLine line, Duration position, int glyphIndex) {
@@ -596,7 +877,7 @@ bool _glyphIsSung(LyricLine line, Duration position, int glyphIndex) {
   }
   var offset = 0;
   for (final word in words) {
-    final length = word.text.runes.length;
+    final length = word.text.characters.length;
     final end = word.end;
     if (glyphIndex >= offset && glyphIndex < offset + length) {
       return end != null && position >= word.start && position < end;
