@@ -34,7 +34,7 @@ void main() {
   }
 
   testWidgets(
-    'car stage uses two whole lines and resumes the standard renderer',
+    'car stage uses three whole lines and resumes the standard renderer',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final player = await createPlayer();
@@ -53,7 +53,7 @@ void main() {
       expect(find.byType(BlurredLyricView), findsNothing);
       expect(find.text('Car line 0'), findsOneWidget);
       expect(find.text('Car line 1'), findsOneWidget);
-      expect(find.text('Car line 2'), findsNothing);
+      expect(find.text('Car line 2'), findsOneWidget);
       player.position = const Duration(seconds: 8);
       player.notifyListeners();
       await tester.pump();
@@ -215,7 +215,7 @@ void main() {
     },
   );
 
-  testWidgets('stage renders only current and next synchronized lyric lines', (
+  testWidgets('stage renders current and next two synchronized lyric lines', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(760, 420);
@@ -249,8 +249,8 @@ void main() {
     expect(lyricLine(2), findsNothing);
     expect(lyricLine(3), findsOneWidget);
     expect(lyricLine(4), findsOneWidget);
+    expect(lyricLine(5), findsOneWidget);
     expect(lyricLine(0), findsNothing);
-    expect(lyricLine(5), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
