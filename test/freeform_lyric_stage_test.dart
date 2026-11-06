@@ -1,129 +1,33 @@
+import 'dart:ui' show FrameTiming;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_lyric/core/lyric_controller.dart';
 import 'package:flutter_lyric/core/lyric_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgka_music_hl/ui/widgets/freeform_lyric_stage.dart';
+import 'package:kgka_music_hl/ui/widgets/draw_light_stage_background.dart';
 
 void main() {
-  testWidgets('all four edge lyrics have distinct seekable slots', (
-    tester,
-  ) async {
-    final controller = LyricController();
-    controller.loadLyricModel(
-      LyricModel(
-        lines: [
-          for (var i = 0; i < 8; i++)
-            LyricLine(
-              start: Duration(seconds: i * 4),
-              text: 'Line $i',
-            ),
-        ],
-      ),
-    );
-    Duration? sought;
-    for (final active in [0, 7]) {
-      controller.setProgress(Duration(seconds: active * 4));
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              height: 400,
-              child: FreeformLyricStage(
-                controller: controller,
-                onSeek: (v) => sought = v,
-                isPlaying: false,
-                lineGap: 48,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      final indices = visibleLyricIndices(lineCount: 8, activeIndex: active);
-      final positions = <double>[];
-      for (final i in indices) {
-        final line = find.byKey(ValueKey('stage-line-$i'));
-        positions.add(tester.getCenter(line).dy);
-        await tester.tap(line);
-        expect(sought, Duration(seconds: i * 4));
-      }
-      expect(positions.toSet().length, indices.length);
-    }
-    await tester.pumpWidget(const SizedBox());
-    controller.dispose();
-  });
-  for (final size in [
-    const Size(240, 150),
-    const Size(390, 680),
-    const Size(760, 340),
-  ]) {
-    testWidgets('long stage lyrics fit and resume motion at $size', (
-      tester,
-    ) async {
-      await tester.binding.setSurfaceSize(size);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final controller = LyricController();
-      controller.loadLyricModel(
-        LyricModel(
-          lines: [
-            LyricLine(
-              start: Duration.zero,
-              end: const Duration(seconds: 10),
-              text: '可是时光匆匆转眼已经长大 Long lyrics 👨‍👩‍👧‍👦',
-              translation: 'Time keeps moving forward',
-            ),
-            LyricLine(start: const Duration(seconds: 10), text: '就像候鸟离别了灯塔'),
-          ],
-        ),
-      );
-      Future<void> render(bool playing) => tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: FreeformLyricStage(
-              controller: controller,
-              onSeek: (_) {},
-              isPlaying: playing,
-            ),
-          ),
-        ),
-      );
-      await render(true);
-      await tester.pump(const Duration(seconds: 2));
-      expect(tester.takeException(), isNull);
-      await render(false);
-      final glyph = find.byKey(const ValueKey('stage-active-glyph-0'));
-      final paused = tester.getTopLeft(glyph);
-      await tester.pump(const Duration(seconds: 1));
-      expect(tester.getTopLeft(glyph), paused);
-      expect(tester.binding.hasScheduledFrame, isFalse);
-      await render(true);
-      await tester.pump(const Duration(seconds: 1));
-      expect(tester.getTopLeft(glyph), isNot(paused));
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      controller.dispose();
-    });
-  }
-  test('stage window contains at most four lines and fills song edges', () {
+  test('stage window contains only the current and next line', () {
+    expect(visibleLyricIndices(lineCount: 0, activeIndex: 0), isEmpty);
     expect(visibleLyricIndices(lineCount: 1, activeIndex: 0), [0]);
     expect(visibleLyricIndices(lineCount: 2, activeIndex: 0), [0, 1]);
-    expect(visibleLyricIndices(lineCount: 6, activeIndex: 0), [0, 1, 2, 3]);
-    expect(visibleLyricIndices(lineCount: 6, activeIndex: 3), [1, 2, 3, 4]);
-    expect(visibleLyricIndices(lineCount: 6, activeIndex: 5), [2, 3, 4, 5]);
+    expect(visibleLyricIndices(lineCount: 6, activeIndex: 0), [0, 1]);
+    expect(visibleLyricIndices(lineCount: 6, activeIndex: 3), [3, 4]);
+    expect(visibleLyricIndices(lineCount: 6, activeIndex: 5), [5]);
   });
 
   testWidgets(
-    'new stage lyrics visibly enter before settling and remain seekable',
+    'stage shows two whole lines, seeks and follows forward and backward jumps',
     (tester) async {
       final controller = LyricController();
       controller.loadLyricModel(
         LyricModel(
           lines: [
-            for (var index = 0; index < 6; index++)
+            for (var i = 0; i < 6; i++)
               LyricLine(
-                start: Duration(seconds: index * 3),
-                end: Duration(seconds: (index + 1) * 3),
-                text: 'Stage $index',
+                start: Duration(seconds: i * 4),
+                text: 'Line $i',
               ),
           ],
         ),
@@ -131,42 +35,33 @@ void main() {
       Duration? sought;
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: FreeformLyricStage(
-              controller: controller,
-              onSeek: (value) => sought = value,
-            ),
+          home: FreeformLyricStage(
+            controller: controller,
+            onSeek: (value) => sought = value,
           ),
         ),
       );
-      Finder line(String text) =>
-          find.byKey(ValueKey('stage-line-${text.split(' ').last}'));
-      double opacity(String text) => tester
-          .widget<FadeTransition>(
-            find
-                .ancestor(of: line(text), matching: find.byType(FadeTransition))
-                .first,
-          )
-          .opacity
-          .value;
-      expect(opacity('Stage 0'), lessThan(1));
-      await tester.pump(const Duration(milliseconds: 240));
-      expect(opacity('Stage 0'), greaterThan(0));
-      expect(opacity('Stage 0'), lessThan(1));
-      await tester.pump(const Duration(seconds: 1));
-      expect(opacity('Stage 0'), 1);
-      controller.setProgress(const Duration(seconds: 9));
-      await tester.pump();
-      expect(opacity('Stage 3'), lessThan(1));
-      await tester.pump(const Duration(seconds: 1));
-      await tester.tap(line('Stage 3'));
-      expect(sought, const Duration(seconds: 9));
+      for (final active in [0, 3, 5, 1]) {
+        controller.setProgress(Duration(seconds: active * 4));
+        await tester.pump();
+        expect(find.byType(Text).evaluate().length, active == 5 ? 1 : 2);
+        expect(find.text('Line $active'), findsOneWidget);
+        expect(find.text('Line ${active - 1}'), findsNothing);
+        if (active < 5) {
+          final current = tester.widget<Text>(find.text('Line $active'));
+          final next = tester.widget<Text>(find.text('Line ${active + 1}'));
+          expect(current.style!.fontSize, greaterThan(next.style!.fontSize!));
+          await tester.tap(find.byKey(ValueKey('stage-line-${active + 1}')));
+          expect(sought, Duration(seconds: (active + 1) * 4));
+        }
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      }
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
     },
   );
 
-  testWidgets('active glyphs keep flowing independently after entrance', (
+  testWidgets('stage ignores word progress and retains both text paragraphs', (
     tester,
   ) async {
     final controller = LyricController();
@@ -175,195 +70,341 @@ void main() {
         lines: [
           LyricLine(
             start: Duration.zero,
-            end: const Duration(seconds: 4),
-            text: 'LOVE',
+            text: 'Current line',
+            words: [
+              LyricWord(
+                text: 'Current ',
+                start: Duration.zero,
+                end: const Duration(milliseconds: 400),
+              ),
+              LyricWord(
+                text: 'line',
+                start: const Duration(milliseconds: 500),
+                end: const Duration(seconds: 2),
+              ),
+            ],
           ),
+          LyricLine(start: const Duration(seconds: 4), text: 'Next line'),
         ],
       ),
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: FreeformLyricStage(controller: controller, onSeek: (_) {}),
-        ),
+        home: FreeformLyricStage(controller: controller, onSeek: (_) {}),
       ),
     );
-    final firstGlyph = find.byKey(const ValueKey('stage-active-glyph-0'));
-    expect(firstGlyph, findsOneWidget);
-    await tester.pump(const Duration(seconds: 2));
-    final settledPosition = tester.getTopLeft(firstGlyph);
-    final secondGlyph = find.byKey(const ValueKey('stage-active-glyph-1'));
-    final secondPosition = tester.getTopLeft(secondGlyph);
-    await tester.pump(const Duration(seconds: 1));
-    expect(
-      (tester.getTopLeft(firstGlyph) - settledPosition).distance,
-      greaterThan(2),
-    );
-    expect(
-      tester.getTopLeft(firstGlyph) - settledPosition,
-      isNot(tester.getTopLeft(secondGlyph) - secondPosition),
-    );
-    expect(tester.binding.hasScheduledFrame, isTrue);
-    await tester.pumpWidget(const SizedBox());
-    controller.dispose();
-  });
-
-  testWidgets('active glyph stays still while paused or reduced motion', (
-    tester,
-  ) async {
-    final controller = LyricController();
-    controller.loadLyricModel(
-      LyricModel(
-        lines: [LyricLine(start: Duration.zero, text: 'Still')],
-      ),
-    );
-    final glyph = find.byKey(const ValueKey('stage-active-glyph-0'));
-    Future<double> render({
-      required bool isPlaying,
-      bool reduced = false,
-    }) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: MediaQuery(
-            data: MediaQueryData(disableAnimations: reduced),
-            child: Scaffold(
-              body: FreeformLyricStage(
-                controller: controller,
-                onSeek: (_) {},
-                isPlaying: isPlaying,
-              ),
-            ),
-          ),
-        ),
-      );
-      expect(glyph, findsOneWidget);
-      return tester.getTopLeft(glyph).dy;
-    }
-
-    for (final state in [
-      (playing: false, reduced: false),
-      (playing: true, reduced: true),
-    ]) {
-      final before = await render(
-        isPlaying: state.playing,
-        reduced: state.reduced,
-      );
-      await tester.pump(const Duration(seconds: 1));
-      expect(tester.getTopLeft(glyph).dy, before);
+    final current = tester.widget<Text>(find.text('Current line'));
+    final next = tester.widget<Text>(find.text('Next line'));
+    for (var i = 1; i <= 60; i++) {
+      controller.setProgress(Duration(milliseconds: i * 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.widget<Text>(find.text('Current line')), same(current));
+      expect(tester.widget<Text>(find.text('Next line')), same(next));
       expect(tester.binding.hasScheduledFrame, isFalse);
     }
+    expect(find.byType(Wrap), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(FreeformLyricStage),
+        matching: find.byType(FadeTransition),
+      ),
+      findsNothing,
+    );
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
 
-  testWidgets(
-    'lyrics do not paint a separate atmosphere inside their viewport',
-    (tester) async {
+  for (final size in [
+    const Size(240, 150),
+    const Size(390, 680),
+    const Size(760, 340),
+  ]) {
+    testWidgets('two long stage lines fit at $size with enlarged text', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final controller = LyricController();
-      controller.loadLyricModel(
-        LyricModel(
-          lines: [LyricLine(start: Duration.zero, text: 'Stage')],
-        ),
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: FreeformLyricStage(controller: controller, onSeek: (_) {}),
-          ),
-        ),
-      );
-      expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is CustomPaint &&
-              widget.painter is FreeformLyricAtmospherePainter,
-        ),
-        findsNothing,
-      );
-      await tester.pumpWidget(const SizedBox());
-      controller.dispose();
-    },
-  );
-
-  testWidgets(
-    'line gap spreads stage lyrics without overflowing the viewport',
-    (tester) async {
-      final controller = LyricController();
+      final longText = List.filled(100, '歌词👨‍👩‍👧‍👦').join();
       controller.loadLyricModel(
         LyricModel(
           lines: [
-            for (var index = 0; index < 4; index++)
-              LyricLine(
-                start: Duration(seconds: index * 3),
-                text: 'Gap $index',
-              ),
+            LyricLine(start: Duration.zero, text: longText),
+            LyricLine(start: const Duration(seconds: 5), text: 'Next'),
           ],
         ),
       );
-      Finder line(int index) => find.byKey(ValueKey('stage-line-$index'));
-      Future<void> render(double gap) => tester.pumpWidget(
+      await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              height: 400,
-              child: FreeformLyricStage(
-                controller: controller,
-                onSeek: (_) {},
-                isPlaying: false,
-                lineGap: gap,
-              ),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              textScaler: TextScaler.linear(2),
+              disableAnimations: true,
+            ),
+            child: FreeformLyricStage(
+              controller: controller,
+              onSeek: (_) {},
+              scale: 1.6,
+              lineGap: 48,
             ),
           ),
         ),
       );
-      await render(0);
-      final original =
-          tester.getCenter(line(1)).dy - tester.getCenter(line(0)).dy;
-      await render(48);
-      final wider = tester.getCenter(line(1)).dy - tester.getCenter(line(0)).dy;
-      expect(wider, greaterThan(original));
+      expect(find.byType(Text).evaluate().length, 2);
+      expect(tester.widget<Text>(find.text(longText)).maxLines, 1);
+      final current = tester.getRect(
+        find.byKey(const ValueKey('stage-line-0')),
+      );
+      final next = tester.getRect(find.byKey(const ValueKey('stage-line-1')));
+      expect(current.bottom, lessThanOrEqualTo(next.top));
+      expect(next.bottom, lessThanOrEqualTo(size.height));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
-    },
-  );
+    });
+  }
 
-  testWidgets(
-    'paused and reduced-motion lyrics stay visible without scheduling animation',
-    (tester) async {
-      final controller = LyricController();
-      controller.loadLyricModel(
-        LyricModel(
-          lines: [LyricLine(start: Duration.zero, text: 'Still')],
+  testWidgets('replacing lyrics and controllers updates the two-line stage', (
+    tester,
+  ) async {
+    final first = LyricController();
+    final second = LyricController();
+    first.loadLyricModel(
+      LyricModel(
+        lines: [LyricLine(start: Duration.zero, text: 'First')],
+      ),
+    );
+    second.loadLyricModel(
+      LyricModel(
+        lines: [LyricLine(start: Duration.zero, text: 'Second')],
+      ),
+    );
+    Future<void> render(LyricController controller) => tester.pumpWidget(
+      MaterialApp(
+        home: FreeformLyricStage(controller: controller, onSeek: (_) {}),
+      ),
+    );
+    await render(first);
+    expect(find.text('First'), findsOneWidget);
+    first.loadLyricModel(
+      LyricModel(
+        lines: [LyricLine(start: Duration.zero, text: 'Reloaded')],
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Reloaded'), findsOneWidget);
+    await render(second);
+    expect(find.text('Reloaded'), findsNothing);
+    expect(find.text('Second'), findsOneWidget);
+    first.setProgress(const Duration(seconds: 10));
+    await tester.pump();
+    expect(find.text('Second'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    first.dispose();
+    second.dispose();
+  });
+
+  test('both stage backgrounds keep paint work bounded on large screens', () {
+    for (final painter in [
+      const DrawLightStagePainter(phase: .4),
+      const FreeformLyricAtmospherePainter(phase: .4),
+    ]) {
+      for (final size in [const Size(240, 150), const Size(3840, 2160)]) {
+        final canvas = _StageBudgetCanvas();
+        painter.paint(canvas, size);
+        expect(canvas.operations, inInclusiveRange(1, 80));
+        expect(canvas.layers, 0);
+        expect(canvas.blurOperations, 0);
+      }
+    }
+  });
+
+  test('reduced stage motion stays bounded on unusually large canvases', () {
+    final canvas = _StageBudgetCanvas();
+    const DrawLightStageMotionPainter(
+      reducedQuality: true,
+    ).paint(canvas, const Size(8000, 8000));
+    expect(canvas.operations, lessThanOrEqualTo(30));
+  });
+
+  testWidgets('batched slow frames reduce stage work and then stop motion', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: FreeformLyricStageBackground()),
+    );
+    final finder = find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint &&
+          widget.painter is FreeformLyricAtmospherePainter,
+    );
+    FreeformLyricAtmospherePainter painter() =>
+        tester.widget<CustomPaint>(finder).painter!
+            as FreeformLyricAtmospherePainter;
+    void report(int count) {
+      tester.binding.platformDispatcher.onReportTimings!(
+        List.generate(
+          count,
+          (i) => FrameTiming(
+            vsyncStart: i * 50000,
+            buildStart: i * 50000,
+            buildFinish: i * 50000 + 3000,
+            rasterStart: i * 50000 + 3000,
+            rasterFinish: i * 50000 + 35000,
+            rasterFinishWallTime: i * 50000 + 35000,
+          ),
         ),
       );
-      for (final reduced in [false, true]) {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: reduced),
-              child: Scaffold(
-                body: FreeformLyricStage(
-                  controller: controller,
-                  onSeek: (_) {},
-                  isPlaying: reduced,
-                ),
-              ),
-            ),
+    }
+
+    report(3);
+    await tester.pump();
+    expect(painter().reducedQuality, isTrue);
+    final reduced = painter().phase;
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(painter().phase, reduced);
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(painter().phase, isNot(reduced));
+
+    report(6);
+    await tester.pump();
+    expect(painter().reducedQuality, isTrue);
+    final stopped = painter().phase;
+    await tester.pump(const Duration(seconds: 2));
+    expect(painter().phase, stopped);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    // Pausing/resuming must not restart animation after the emergency stop.
+    await tester.pumpWidget(
+      const MaterialApp(home: FreeformLyricStageBackground(isPlaying: false)),
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: FreeformLyricStageBackground()),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(painter().phase, stopped);
+    await tester.pumpWidget(const SizedBox());
+    // Timing callbacks must have been removed when the stage is disposed.
+    tester.binding.platformDispatcher.onReportTimings?.call([]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('one timing batch does not skip reduced-quality motion', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: FreeformLyricStageBackground()),
+    );
+    final finder = find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint &&
+          widget.painter is FreeformLyricAtmospherePainter,
+    );
+    FreeformLyricAtmospherePainter painter() =>
+        tester.widget<CustomPaint>(finder).painter!
+            as FreeformLyricAtmospherePainter;
+    tester.binding.platformDispatcher.onReportTimings!(
+      List.generate(
+        9,
+        (i) => FrameTiming(
+          vsyncStart: i * 50000,
+          buildStart: i * 50000,
+          buildFinish: i * 50000 + 3000,
+          rasterStart: i * 50000 + 3000,
+          rasterFinish: i * 50000 + 35000,
+          rasterFinishWallTime: i * 50000 + 35000,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(painter().reducedQuality, isTrue);
+    final before = painter().phase;
+    await tester.pump(const Duration(milliseconds: 125));
+    expect(painter().phase, isNot(before));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('stage quality recovers only after sustained healthy frames', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: FreeformLyricStageBackground()),
+    );
+    final finder = find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint &&
+          widget.painter is FreeformLyricAtmospherePainter,
+    );
+    bool reduced() =>
+        (tester.widget<CustomPaint>(finder).painter!
+                as FreeformLyricAtmospherePainter)
+            .reducedQuality;
+    void report(
+      int count, {
+      required int work,
+      required int step,
+      int start = 0,
+    }) {
+      tester.binding.platformDispatcher.onReportTimings!(
+        List.generate(count, (i) {
+          final timestamp = start + i * step;
+          return FrameTiming(
+            vsyncStart: timestamp,
+            buildStart: timestamp,
+            buildFinish: timestamp + 1000,
+            rasterStart: timestamp + 1000,
+            rasterFinish: timestamp + work,
+            rasterFinishWallTime: timestamp + work,
+          );
+        }),
+      );
+    }
+
+    report(1, work: 35000, step: 50000);
+    report(1, work: 4000, step: 50000);
+    report(2, work: 35000, step: 50000);
+    await tester.pump();
+    expect(reduced(), isFalse, reason: 'Isolated slow frames must not degrade');
+    report(1, work: 35000, step: 50000);
+    await tester.pump();
+    expect(reduced(), isTrue);
+
+    report(60, work: 4000, step: 16000, start: 1000000);
+    await tester.pump();
+    expect(reduced(), isTrue, reason: 'A short burst must not restore quality');
+    report(81, work: 4000, step: 125000, start: 2000000);
+    await tester.pump();
+    expect(reduced(), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('static stage paint is retained while the motion layer updates', (
+    tester,
+  ) async {
+    var paints = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StageBackgroundCanvas(
+          isPlaying: true,
+          basePainterBuilder: () => _CountStagePaint(() => paints++),
+          painterBuilder: (phase, reduced) => DrawLightStageMotionPainter(
+            phase: phase,
+            reducedQuality: reduced,
           ),
-        );
-        final fades = find.descendant(
-          of: find.byType(FreeformLyricStage),
-          matching: find.byType(FadeTransition),
-        );
-        expect(tester.widget<FadeTransition>(fades.first).opacity.value, 1);
-        await tester.pump(const Duration(seconds: 1));
-        expect(tester.binding.hasScheduledFrame, isFalse);
-      }
-      await tester.pumpWidget(const SizedBox());
-      controller.dispose();
-    },
-  );
+        ),
+      ),
+    );
+    expect(paints, 1);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(paints, 1);
+    await tester.binding.setSurfaceSize(const Size(600, 400));
+    await tester.pump();
+    expect(paints, 2);
+    await tester.pumpWidget(const SizedBox());
+    await tester.binding.setSurfaceSize(null);
+  });
 
   testWidgets('stage atmosphere animates unless reduced motion is enabled', (
     tester,
@@ -419,4 +460,91 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
+
+  testWidgets('stage background limits updates and freezes with visibility', (
+    tester,
+  ) async {
+    Future<void> render({bool playing = true, bool visible = true}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: TickerMode(
+              enabled: visible,
+              child: FreeformLyricStageBackground(isPlaying: playing),
+            ),
+          ),
+        );
+    double phase() =>
+        (tester
+                    .widget<CustomPaint>(
+                      find.byWidgetPredicate(
+                        (widget) =>
+                            widget is CustomPaint &&
+                            widget.painter is FreeformLyricAtmospherePainter,
+                      ),
+                    )
+                    .painter
+                as FreeformLyricAtmospherePainter)
+            .phase;
+
+    await render();
+    final initial = phase();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(phase(), initial);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    }
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(phase(), isNot(initial));
+
+    for (final state in [
+      (playing: false, visible: true),
+      (playing: true, visible: false),
+    ]) {
+      await render(playing: state.playing, visible: state.visible);
+      final frozen = phase();
+      await tester.pump(const Duration(seconds: 1));
+      expect(phase(), frozen);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    }
+    await render();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    final hidden = phase();
+    await tester.pump(const Duration(seconds: 1));
+    expect(phase(), hidden);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(phase(), isNot(hidden));
+    await tester.pumpWidget(const SizedBox());
+  });
+}
+
+class _CountStagePaint extends CustomPainter {
+  _CountStagePaint(this.onPaint);
+  final VoidCallback onPaint;
+
+  @override
+  void paint(Canvas canvas, Size size) => onPaint();
+
+  @override
+  bool shouldRepaint(covariant _CountStagePaint oldDelegate) => false;
+}
+
+class _StageBudgetCanvas implements Canvas {
+  int operations = 0;
+  int layers = 0;
+  int blurOperations = 0;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    operations++;
+    if (invocation.memberName == #saveLayer) layers++;
+    for (final argument in invocation.positionalArguments) {
+      if (argument is Paint &&
+          (argument.maskFilter != null || argument.imageFilter != null)) {
+        blurOperations++;
+      }
+    }
+    return null;
+  }
 }

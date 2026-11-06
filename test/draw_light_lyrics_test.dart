@@ -20,6 +20,7 @@ import 'package:kgka_music_hl/ui/widgets/settings_widgets.dart';
 import 'package:kgka_music_hl/ui/widgets/player_artwork_background.dart';
 import 'package:kgka_music_hl/ui/widgets/draw_light_stage_background.dart';
 import 'package:kgka_music_hl/ui/widgets/freeform_lyric_stage.dart';
+import 'package:kgka_music_hl/ui/widgets/car_panel_lyrics.dart';
 
 void main() {
   Future<PlayerController> createPlayer() async {
@@ -31,6 +32,43 @@ void main() {
     await player.settingsRestored;
     return player;
   }
+
+  testWidgets(
+    'car stage uses two whole lines and resumes the standard renderer',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final player = await createPlayer();
+      player.drawLightLyricsEnabled = true;
+      player.lyrics = [
+        for (var i = 0; i < 4; i++)
+          models.LyricLine(
+            time: Duration(seconds: i * 4),
+            text: 'Car line $i',
+          ),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(home: CarPanelLyrics(player: player)),
+      );
+      expect(find.byType(FreeformLyricStage), findsOneWidget);
+      expect(find.byType(BlurredLyricView), findsNothing);
+      expect(find.text('Car line 0'), findsOneWidget);
+      expect(find.text('Car line 1'), findsOneWidget);
+      expect(find.text('Car line 2'), findsNothing);
+      player.position = const Duration(seconds: 8);
+      player.notifyListeners();
+      await tester.pump();
+      expect(find.text('Car line 1'), findsNothing);
+      expect(find.text('Car line 2'), findsOneWidget);
+      expect(find.text('Car line 3'), findsOneWidget);
+      player.drawLightLyricsEnabled = false;
+      player.notifyListeners();
+      await tester.pump();
+      expect(find.byType(FreeformLyricStage), findsNothing);
+      expect(find.byType(BlurredLyricView), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      player.dispose();
+    },
+  );
 
   testWidgets('stage mode defaults off and persists independently of blur', (
     tester,
@@ -93,7 +131,7 @@ void main() {
         selected,
       );
       expect(find.text('原有歌词样式'), findsOneWidget);
-      expect(find.text('自由歌词排布与逐字辉光'), findsOneWidget);
+      expect(find.text('当前句与下一句，简洁舞台歌词'), findsOneWidget);
     }
 
     await openStyle(false);
@@ -177,7 +215,7 @@ void main() {
     },
   );
 
-  testWidgets('freeform stage renders only four synchronized lyric lines', (
+  testWidgets('stage renders only current and next synchronized lyric lines', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(760, 420);
@@ -207,8 +245,8 @@ void main() {
     );
     await tester.pump();
     Finder lyricLine(int index) => find.byKey(ValueKey('stage-line-$index'));
-    expect(lyricLine(1), findsOneWidget);
-    expect(lyricLine(2), findsOneWidget);
+    expect(lyricLine(1), findsNothing);
+    expect(lyricLine(2), findsNothing);
     expect(lyricLine(3), findsOneWidget);
     expect(lyricLine(4), findsOneWidget);
     expect(lyricLine(0), findsNothing);

@@ -8,6 +8,7 @@ import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart' as models;
 import '../../services/lyric_converter.dart';
 import 'blurred_lyric_view.dart';
+import 'freeform_lyric_stage.dart';
 
 /// Uses the same timed lyric renderer as the full player, sized for a sidebar.
 class CarPanelLyrics extends StatefulWidget {
@@ -110,12 +111,19 @@ class _CarPanelLyricsState extends State<CarPanelLyrics>
         ),
       );
     }
+    if (widget.player.drawLightLyricsEnabled) {
+      return FreeformLyricStage(
+        controller: _controller,
+        onSeek: widget.player.seek,
+        compact: true,
+        isPlaying: widget.player.isPlaying && !widget.player.isScrubbing,
+      );
+    }
     final scale = MediaQuery.textScalerOf(context);
     return ExcludeSemantics(
       child: BlurredLyricView(
         controller: _controller,
         maxBlurSigma: 0,
-        drawLightEnabled: widget.player.drawLightLyricsEnabled,
         style: lyricStyleWithoutLineTransitions(
           LyricStyles.default1.copyWith(
             textStyle: theme.textTheme.titleMedium!.copyWith(

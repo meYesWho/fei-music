@@ -68,6 +68,7 @@ class CarLeftPlayerPanel extends StatelessWidget {
               builder: (context, _) => PlayerArtworkBackground(
                 song: player.currentSong,
                 drawLightEnabled: player.drawLightLyricsEnabled,
+                isPlaying: player.isPlaying && !player.isScrubbing,
               ),
             ),
             SafeArea(

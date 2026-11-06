@@ -40,7 +40,7 @@ Future<void> showLyricStyleSheet({
               const RadioListTile<bool>(
                 value: true,
                 title: Text('舞台'),
-                subtitle: Text('自由歌词排布与逐字辉光'),
+                subtitle: Text('当前句与下一句，简洁舞台歌词'),
               ),
             ],
           ),

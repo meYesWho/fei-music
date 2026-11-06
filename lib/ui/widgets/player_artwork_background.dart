@@ -14,10 +14,12 @@ class PlayerArtworkBackground extends StatefulWidget {
     super.key,
     required this.song,
     this.drawLightEnabled = false,
+    this.isPlaying = true,
   });
 
   final Song? song;
   final bool drawLightEnabled;
+  final bool isPlaying;
 
   @override
   State<PlayerArtworkBackground> createState() =>
@@ -58,7 +60,9 @@ class _PlayerArtworkBackgroundState extends State<PlayerArtworkBackground> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.drawLightEnabled) return const DrawLightStageBackground();
+    if (widget.drawLightEnabled) {
+      return DrawLightStageBackground(isPlaying: widget.isPlaying);
+    }
     final coverUrl = _coverUrl;
     return RepaintBoundary(
       child: ExcludeSemantics(
