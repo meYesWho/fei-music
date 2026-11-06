@@ -1,1 +1,1 @@
-3d0d176d89a9dd32781b56923edc9a063707f2fb3c05f23ecd36d4f2817b42b7  慧声飞扬_v9.1.4_914_kugouCompat_arm64_release.apk
+a20b76cec4468095c874ebd836439f4a41bfe84d7ef9941bafca0fdcdb38e0ee  慧声飞扬_v9.2.0_920_a62f97e-dirty_kugouCompat_arm64_release.apk

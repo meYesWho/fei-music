@@ -56,3 +56,7 @@ key.properties
 .session/
 .cache/
 logs/
+
+# APK build outputs (kept locally, not in VCS)
+dist/*.apk
+dist/archive/
