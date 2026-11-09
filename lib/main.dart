@@ -21,6 +21,7 @@ import 'services/download_service.dart';
 import 'services/music_audio_handler.dart';
 import 'services/music_api.dart';
 import 'services/app_update_service.dart';
+import 'services/ios_live_activity_service.dart';
 import 'ui/adaptive_layout.dart';
 import 'ui/app_theme.dart';
 import 'ui/pages/app_shell.dart';
@@ -164,6 +165,7 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
   late PlayerController _player;
   late ThemeController _theme;
   late LocalMusicController _localMusic;
+  late IosLiveActivityService _liveActivity;
   late final AppUpdateService _updateService;
   AppVersionInfo? _requiredUpdate;
   String? _forceUpdateError;
@@ -272,6 +274,8 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
       ..downloadController = _downloads
       ..cacheService = _cacheService
       ..localMusic = _localMusic;
+    _liveActivity = IosLiveActivityService(_player);
+    unawaited(_liveActivity.initialize());
     _auth.restore();
     _downloads.initialize();
     _restorePlaybackState();
@@ -327,6 +331,7 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
     if (_applicationInitialized) _auth.dispose();
     // 退出前保存播放状态
     if (_applicationInitialized) {
+      _liveActivity.dispose();
       _player.persistCurrentStateSync();
       _player.dispose();
       _downloads.dispose();

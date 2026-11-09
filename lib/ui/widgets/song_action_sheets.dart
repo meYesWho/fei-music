@@ -40,6 +40,9 @@ Future<void> showSongActionSheet({
   required BuildContext context,
   required Song song,
   required List<SongSheetAction> actions,
+  int gridColumns = 3,
+  bool compactGrid = false,
+  bool showSongHeader = true,
 }) {
   final isLandscape =
       MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
@@ -97,7 +100,9 @@ Future<void> showSongActionSheet({
           borderRadius: 28,
           child: SafeArea(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+              padding: compactGrid
+                  ? const EdgeInsets.fromLTRB(12, 4, 12, 14)
+                  : const EdgeInsets.fromLTRB(20, 4, 20, 18),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -116,53 +121,57 @@ Future<void> showSongActionSheet({
                       ),
                     ),
                   ),
-                  Row(
-                    children: [
-                      SongArtwork(song: song, size: 56, borderRadius: 12),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              song.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(sheetContext)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              song.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(sheetContext).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                            ),
-                          ],
+                  if (showSongHeader)
+                    Row(
+                      children: [
+                        SongArtwork(song: song, size: 56, borderRadius: 12),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                song.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(sheetContext)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                song.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(sheetContext)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
                   if (gridActions.isNotEmpty || listActions.isNotEmpty) ...[
-                    const SizedBox(height: 18),
+                    SizedBox(height: showSongHeader ? 18 : 4),
                     if (gridActions.isNotEmpty) ...[
                       _ActionSectionLabel(title: '快捷操作'),
-                      const SizedBox(height: 6),
+                      SizedBox(height: compactGrid ? 10 : 6),
                       _ActionGroupSurface(
+                        plain: compactGrid,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             for (
                               var row = 0;
-                              row * 3 < gridActions.length;
+                              row * gridColumns < gridActions.length;
                               row++
                             ) ...[
-                              if (row > 0)
+                              if (row > 0 && !compactGrid)
                                 Divider(
                                   height: 1,
                                   indent: 12,
@@ -173,14 +182,21 @@ Future<void> showSongActionSheet({
                                 ),
                               Row(
                                 children: [
-                                  for (var col = 0; col < 3; col++)
+                                  for (var col = 0; col < gridColumns; col++)
                                     Expanded(
-                                      child: row * 3 + col < gridActions.length
+                                      child:
+                                          row * gridColumns + col <
+                                              gridActions.length
                                           ? _GridItem(
                                               action:
-                                                  gridActions[row * 3 + col],
+                                                  gridActions[row *
+                                                          gridColumns +
+                                                      col],
+                                              compact: compactGrid,
                                             )
-                                          : const SizedBox(height: 80),
+                                          : SizedBox(
+                                              height: compactGrid ? 94 : 80,
+                                            ),
                                     ),
                                 ],
                               ),
@@ -227,9 +243,10 @@ Future<void> showSongActionSheet({
 }
 
 class _GridItem extends StatelessWidget {
-  const _GridItem({required this.action});
+  const _GridItem({required this.action, this.compact = false});
 
   final SongSheetAction action;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -250,32 +267,39 @@ class _GridItem extends StatelessWidget {
         );
       },
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 82),
+        constraints: BoxConstraints(minHeight: compact ? 94 : 82),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 3 : 4,
+            vertical: 8,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: compact ? 52 : 44,
+                height: compact ? 52 : 44,
                 decoration: BoxDecoration(
                   color: action.danger
                       ? colorScheme.errorContainer.withValues(alpha: .62)
                       : colorScheme.surfaceContainerHighest.withValues(
                           alpha: .84,
                         ),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: action.danger
-                        ? colorScheme.error.withValues(alpha: .2)
-                        : colorScheme.outlineVariant.withValues(alpha: .58),
-                  ),
+                  borderRadius: BorderRadius.circular(compact ? 17 : 14),
+                  border: compact
+                      ? null
+                      : Border.all(
+                          color: action.danger
+                              ? colorScheme.error.withValues(alpha: .2)
+                              : colorScheme.outlineVariant.withValues(
+                                  alpha: .58,
+                                ),
+                        ),
                 ),
-                child: Icon(action.icon, color: color, size: 21),
+                child: Icon(action.icon, color: color, size: compact ? 27 : 21),
               ),
-              const SizedBox(height: 5),
+              SizedBox(height: compact ? 7 : 5),
               Text(
                 action.title,
                 maxLines: 1,
@@ -283,7 +307,7 @@ class _GridItem extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: color,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: compact ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),
               if (action.subtitle != null)
@@ -294,6 +318,7 @@ class _GridItem extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
+                    fontSize: compact ? 10 : null,
                   ),
                 ),
             ],
@@ -326,13 +351,17 @@ class _ActionSectionLabel extends StatelessWidget {
 }
 
 class _ActionGroupSurface extends StatelessWidget {
-  const _ActionGroupSurface({required this.child});
+  const _ActionGroupSurface({required this.child, this.plain = false});
 
   final Widget child;
+  final bool plain;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    if (plain) {
+      return Material(color: Colors.transparent, child: child);
+    }
     return Material(
       color: colors.surfaceContainerLow.withValues(alpha: .76),
       borderRadius: BorderRadius.circular(18),

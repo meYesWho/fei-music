@@ -7,6 +7,8 @@ import '../config/app_config.dart';
 import '../core/api_client.dart';
 import '../models/app_version.dart';
 import '../models/music_models.dart';
+import '../models/music_rank.dart';
+import 'playback_failure.dart';
 import 'qq_playlist_service.dart';
 
 class MusicApi {
@@ -287,8 +289,14 @@ class MusicApi {
   }
 
   /// 新碟上架。
-  Future<List<TopAlbumItem>> topAlbums({int page = 1, int pageSize = 30}) async {
-    final raw = await _client.get('/top/album', {'page': page, 'pagesize': pageSize});
+  Future<List<TopAlbumItem>> topAlbums({
+    int page = 1,
+    int pageSize = 30,
+  }) async {
+    final raw = await _client.get('/top/album', {
+      'page': page,
+      'pagesize': pageSize,
+    });
     final json = asMap(raw);
     // ApiClient 可能已经把 data 解包了，此时 raw 本身就是含 chn 的对象
     final data = asMap(json['data'] ?? json);
@@ -336,7 +344,10 @@ class MusicApi {
     return cards.whereType<RecommendedSongCard>().toList();
   }
 
-  Future<List<AlbumShopItem>> albumShop({int page = 1, int pageSize = 30}) async {
+  Future<List<AlbumShopItem>> albumShop({
+    int page = 1,
+    int pageSize = 30,
+  }) async {
     final json = asMap(
       await _client.get('/album/shop', {'page': page, 'pagesize': pageSize}),
     );
@@ -422,6 +433,7 @@ class MusicApi {
     );
     return LatestListenResult.fromJson(asMap(json['data']));
   }
+
   Future<VipReceiveHistory> vipReceiveHistory() async {
     final json = asMap(await _client.get('/youth/month/vip/record'));
     return VipReceiveHistory.fromJson(json);
@@ -515,13 +527,112 @@ class MusicApi {
         .toList();
   }
 
+  Future<List<MusicRank>> ranks() async {
+    final json = asMap(
+      await _client.get('/rank/list').timeout(const Duration(seconds: 15)),
+    );
+    final ranks = asList(json['info'])
+        .whereType<Map<String, dynamic>>()
+        .map(MusicRank.fromJson)
+        .where((rank) => rank.id.isNotEmpty)
+        .toList();
+    if (ranks.isEmpty) throw ApiException('排行榜暂时无法加载');
+    return ranks;
+  }
+
+  Future<SongPage> rankSongPage(
+    String id, {
+    int page = 1,
+    int pageSize = 50,
+  }) async {
+    final json = asMap(
+      await _client
+          .get('/rank/audio', {
+            'rankid': id,
+            'page': page,
+            'pagesize': pageSize,
+          })
+          .timeout(const Duration(seconds: 15)),
+    );
+    if (json['songlist'] is! List) {
+      throw ApiException('榜单曲目加载失败');
+    }
+    final items = asList(json['songlist']);
+    final total = asInt(json['total']);
+    final songs = items
+        .whereType<Map<String, dynamic>>()
+        .map(songFromRankJson)
+        .where((song) => song.hash.isNotEmpty)
+        .toList();
+    if ((items.isNotEmpty && songs.isEmpty) ||
+        (items.isEmpty && total != null && (page - 1) * pageSize < total)) {
+      throw ApiException('榜单曲目返回异常，请重试');
+    }
+    return SongPage(
+      songs: songs,
+      rawItemCount: items.length,
+      totalCount: total,
+    );
+  }
+
+  Future<List<Song>> rankSongs(String id) async {
+    const pageSize = 50;
+    final songs = <Song>[];
+    final hashes = <String>{};
+    var page = 1;
+    var rawCount = 0;
+    while (true) {
+      final result = await rankSongPage(id, page: page, pageSize: pageSize);
+      final added = result.songs
+          .where((song) => hashes.add(song.hash))
+          .toList();
+      if (result.rawItemCount > 0 && added.isEmpty) {
+        throw ApiException('榜单分页返回重复数据，请重试');
+      }
+      songs.addAll(added);
+      rawCount += result.rawItemCount;
+      if ((result.totalCount != null && rawCount >= result.totalCount!) ||
+          result.rawItemCount < pageSize) {
+        break;
+      }
+      page++;
+    }
+    return songs;
+  }
+
   Future<List<Song>> albumSongs(
     String id, {
     int page = 1,
     int pageSize = 30,
+    bool fetchAll = false,
   }) async {
-    final songPage = await albumSongPage(id, page: page, pageSize: pageSize);
-    return songPage.songs;
+    if (!fetchAll) {
+      final songPage = await albumSongPage(id, page: page, pageSize: pageSize);
+      return songPage.songs;
+    }
+
+    // 专辑接口在 pagesize 过大时会直接返回空数组，完整曲目必须逐页获取。
+    const perPage = 50;
+    final allSongs = <Song>[];
+    final seenHashes = <String>{};
+    var currentPage = 1;
+    while (true) {
+      final songPage = await albumSongPage(
+        id,
+        page: currentPage,
+        pageSize: perPage,
+      );
+      final newSongs = songPage.songs
+          .where((song) => seenHashes.add(song.hash))
+          .toList();
+      if (songPage.rawItemCount > 0 && newSongs.isEmpty) {
+        throw ApiException('专辑曲目加载异常，请重试');
+      }
+      allSongs.addAll(newSongs);
+      if (songPage.rawItemCount < perPage) break;
+      currentPage++;
+    }
+    return allSongs;
   }
 
   Future<SongPage> albumSongPage(
@@ -585,18 +696,20 @@ class MusicApi {
   Future<List<PlaylistSummary>> similarPlaylists(String id) async {
     final raw = await _client.get('/playlist/similar', {'ids': id});
     final json = asMap(raw);
-    final groups = asList(json['data'])
-        .whereType<Map<String, dynamic>>()
-        .toList();
+    final groups = asList(
+      json['data'],
+    ).whereType<Map<String, dynamic>>().toList();
     final items = groups.isEmpty
         ? const <Map<String, dynamic>>[]
-        : asList(groups.first['collection_list'])
-            .whereType<Map<String, dynamic>>();
+        : asList(
+            groups.first['collection_list'],
+          ).whereType<Map<String, dynamic>>();
     return items
         .map(PlaylistSummary.fromSimilar)
         .where((playlist) => playlist.id.isNotEmpty)
         .toList();
   }
+
   Future<PlaylistSummary> playlistInfo(String id) async {
     final json = asMap(await _client.get('/playlist/detail', {'ids': id}));
     return PlaylistSummary.fromDetail(json);
@@ -609,7 +722,11 @@ class MusicApi {
     bool fetchAll = false,
   }) async {
     if (!fetchAll) {
-      final songPage = await playlistSongPage(id, page: page, pageSize: pageSize);
+      final songPage = await playlistSongPage(
+        id,
+        page: page,
+        pageSize: pageSize,
+      );
       return songPage.songs;
     }
 
@@ -672,9 +789,7 @@ class MusicApi {
   Future<SongClimax?> songClimax(String hash) async {
     final raw = await _client.get('/song/climax', {'hash': hash});
     // 兼容两种形态：已解包的数组，或仍带 data 字段的对象
-    final list = raw is List
-        ? raw
-        : asList(asMap(raw)['data']);
+    final list = raw is List ? raw : asList(asMap(raw)['data']);
     for (final item in list) {
       if (item is Map) {
         final climax = SongClimax.fromJson(asMap(item));
@@ -683,30 +798,38 @@ class MusicApi {
     }
     return null;
   }
+
   Future<PlayUrl> songUrl(
     Song song, {
     AudioQuality quality = AudioQuality.standard,
     bool hashOnly = false,
   }) async {
-    final json = asMap(
-      await _client.get('/song/url', {
-        'hash': song.hash,
-        'quality': quality.apiValue,
-        if (!hashOnly) ...{
-          'album_id': song.albumId,
-          'album_audio_id': song.albumAudioId,
-        },
-        'free_part': false,
-      }),
-    );
-    return PlayUrl.fromJson(json);
+    final Map<String, dynamic> json;
+    try {
+      json = asMap(
+        await _client.get('/song/url', {
+          'hash': song.hash,
+          'quality': quality.apiValue,
+          if (!hashOnly) ...{
+            'album_id': song.albumId,
+            'album_audio_id': song.albumAudioId,
+          },
+          'free_part': false,
+        }),
+      );
+    } on ApiException catch (error) {
+      throw PlaybackFailure.fromResponse(
+        error.message,
+        statusCode: error.statusCode,
+      );
+    }
+    final playUrl = PlayUrl.fromJson(json);
+    if (playUrl.url.isEmpty) throw PlaybackFailure.fromResponse(json);
+    return playUrl;
   }
 
   /// 获取云盘歌曲列表（分页）。
-  Future<CloudDriveResult> cloudDrive({
-    int page = 1,
-    int pageSize = 30,
-  }) async {
+  Future<CloudDriveResult> cloudDrive({int page = 1, int pageSize = 30}) async {
     final json = asMap(
       await _client.get('/user/cloud', {'page': page, 'pagesize': pageSize}),
     );
@@ -794,7 +917,8 @@ class MusicApi {
 
   void _checkPlaylistMutation(dynamic result) {
     final json = asMap(result);
-    if (asInt(json['status']) == 0 || json['success'] == false ||
+    if (asInt(json['status']) == 0 ||
+        json['success'] == false ||
         (json['code'] != null && ![0, 200].contains(asInt(json['code'])))) {
       throw ApiException('歌单操作失败${_failureSuffix(json)}');
     }
@@ -945,6 +1069,98 @@ class MusicApi {
         .toList();
   }
 
+  Future<List<ArtistRef>> searchArtists(String keywords, {int page = 1}) async {
+    final raw = await _client
+        .get('/search/author', {'keywords': keywords, 'page': page})
+        .timeout(const Duration(seconds: 15));
+    final items = raw is List
+        ? raw
+        : asList(asMap(raw)['authors'] ?? asMap(raw)['lists']);
+    return items
+        .whereType<Map>()
+        .map((raw) {
+          final artist = asMap(raw);
+          return ArtistRef(
+            id: asString(artist['AuthorId'] ?? artist['author_id']) ?? '',
+            name: asString(artist['AuthorName'] ?? artist['author_name']) ?? '',
+            avatarUrl: normalizeImageUrl(
+              asString(artist['Avatar'] ?? artist['avatar']),
+            ),
+          );
+        })
+        .where((artist) => artist.id.isNotEmpty && artist.name.isNotEmpty)
+        .toList();
+  }
+
+  Future<List<ArtistRef>> searchNetEaseArtists(
+    String keywords, {
+    int limit = 30,
+    int offset = 0,
+  }) async {
+    final json = asMap(
+      await _client
+          .getRaw(
+            Uri.https('wyy.music.api.hoilai.cn', '/search', {
+              'keywords': keywords,
+              'type': '100',
+              'limit': '$limit',
+              'offset': '$offset',
+            }),
+          )
+          .timeout(const Duration(seconds: 15)),
+    );
+    if (asInt(json['code']) != 200) {
+      throw StateError('网易云歌手搜索暂时不可用');
+    }
+    return asList(asMap(json['result'])['artists'])
+        .whereType<Map>()
+        .map((raw) {
+          final artist = asMap(raw);
+          return ArtistRef(
+            id: asString(artist['id']) ?? '',
+            name: asString(artist['name']) ?? '',
+            avatarUrl: normalizeImageUrl(
+              asString(artist['img1v1Url'] ?? artist['picUrl']),
+            ),
+          );
+        })
+        .where((artist) => artist.id.isNotEmpty && artist.name.isNotEmpty)
+        .toList();
+  }
+
+  Future<SongPage> netEaseArtistSongPage(
+    String artistId, {
+    int page = 1,
+    int pageSize = 30,
+  }) async {
+    final json = asMap(
+      await _client
+          .getRaw(
+            Uri.https('wyy.music.api.hoilai.cn', '/artist/songs', {
+              'id': artistId,
+              'limit': '$pageSize',
+              'offset': '${(page - 1) * pageSize}',
+              'order': 'hot',
+            }),
+          )
+          .timeout(const Duration(seconds: 15)),
+    );
+    if (asInt(json['code']) != 200 || json['songs'] is! List) {
+      throw StateError('网易云歌手歌曲暂时不可用');
+    }
+    final items = asList(json['songs']);
+    return SongPage(
+      songs: items
+          .whereType<Map>()
+          .map((item) => NetEaseSong.fromJson(asMap(item)))
+          .where((song) => song.id > 0)
+          .map((song) => song.toSong())
+          .toList(),
+      rawItemCount: items.length,
+      totalCount: asInt(json['total']),
+    );
+  }
+
   /// 网易云专辑搜索，与单曲搜索共用标准搜索接口（type=10）。
   Future<List<ArtistAlbum>> searchNetEaseAlbums(
     String keywords, {
@@ -978,10 +1194,9 @@ class MusicApi {
             authorName: artists.isNotEmpty
                 ? artists
                 : asString(asMap(album['artist'])['name']),
-            publishDate: releaseDateFromMillis(asInt(album['publishTime']))
-                ?.toIso8601String()
-                .split('T')
-                .first,
+            publishDate: releaseDateFromMillis(
+              asInt(album['publishTime']),
+            )?.toIso8601String().split('T').first,
           );
         })
         .where((album) => album.id.isNotEmpty)
@@ -1027,9 +1242,11 @@ class MusicApi {
     );
     final searchResponse = await _client.getRaw(searchUri);
     final searchJson = asMap(searchResponse);
-    final rawSongs = asList(searchJson['result'] is Map
-        ? asMap(searchJson['result'])['songs']
-        : searchJson['songs']);
+    final rawSongs = asList(
+      searchJson['result'] is Map
+          ? asMap(searchJson['result'])['songs']
+          : searchJson['songs'],
+    );
     final ids = rawSongs
         .whereType<Map>()
         .map((item) => asInt(asMap(item)['id']))
@@ -1088,10 +1305,9 @@ class MusicApi {
         : song.hash.replaceFirst('ne_', '');
     if (neteaseId.isEmpty) return const [];
     try {
-      final uri = Uri.parse('https://wyy.music.api.hoilai.cn').replace(
-        path: '/lyric',
-        queryParameters: {'id': neteaseId},
-      );
+      final uri = Uri.parse(
+        'https://wyy.music.api.hoilai.cn',
+      ).replace(path: '/lyric', queryParameters: {'id': neteaseId});
       final raw = await _client.getRaw(uri);
       final json = asMap(raw);
       final lrc = asString(asMap(json['lrc'])['lyric']);
@@ -1269,9 +1485,7 @@ List<LyricLine> parseLyrics(String? content) {
   }
 
   final normalized = _normalizeLyricContent(content);
-  final variants = _parseLyricVariants(
-    originalContent: normalized,
-  );
+  final variants = _parseLyricVariants(originalContent: normalized);
   final krcLines = _parseKrc(normalized, variants: variants);
   final parsed = krcLines.isNotEmpty
       ? krcLines
@@ -1566,9 +1780,7 @@ int _lyricContentScore(String content) {
   return score;
 }
 
-_ParsedLyricVariants _parseLyricVariants({
-  required String originalContent,
-}) {
+_ParsedLyricVariants _parseLyricVariants({required String originalContent}) {
   // decodedTranslation 是纯文本，没有行号/时间戳信息，无法与主歌词逐行对应。
   // 翻译/音译只从 decodedContent 中的 [language:...] 标签解析，
   // 其 lyricContent 下标与主歌词行序严格一致。
@@ -1610,7 +1822,9 @@ _ParsedLyricVariants _parseKrcLanguageVariants(String content) {
       romanizationByTime: romanizationByTime,
       romanizationByIndex: romanizationByIndex,
     );
-    _debugLyricLog('language: transByIndex=${translationByIndex.length} transByTime=${translationByTime.length} romanByIndex=${romanizationByIndex.length} romanByTime=${romanizationByTime.length}');
+    _debugLyricLog(
+      'language: transByIndex=${translationByIndex.length} transByTime=${translationByTime.length} romanByIndex=${romanizationByIndex.length} romanByTime=${romanizationByTime.length}',
+    );
     for (var i = 0; i < translationByIndex.length; i++) {
       final t = translationByIndex[i];
       if (t.isNotEmpty) {
@@ -1702,7 +1916,9 @@ void _collectKrcLanguageRows(
     return (time: null, text: '');
   }
 
-  final time = row.length == 2 && row[0] is num ? (row[0] as num).toInt() : null;
+  final time = row.length == 2 && row[0] is num
+      ? (row[0] as num).toInt()
+      : null;
   if (time != null) {
     final text = asString(row[1]) ?? '';
     return (time: time, text: text);
@@ -1755,14 +1971,11 @@ List<LyricLine> _mergeLyricVariants(
           variants.romanization.byTime,
         ) ??
         indexedRomanizations[index];
-    merged.add(
-      line.copyWith(
-        translation: trans,
-        romanization: roma,
-      ),
-    );
+    merged.add(line.copyWith(translation: trans, romanization: roma));
     if (trans != null && trans.isNotEmpty) {
-      _debugLyricLog('merge[$index]: "${line.text}" → "$trans" (byTime=$byTime nearest=$nearest indexed=$indexed)');
+      _debugLyricLog(
+        'merge[$index]: "${line.text}" → "$trans" (byTime=$byTime nearest=$nearest indexed=$indexed)',
+      );
     }
   }
   return merged;
@@ -1788,7 +2001,9 @@ Map<int, String> _indexedLyricVariants(
       ? 0
       : (lines.length - variant.byIndex.length).clamp(0, lines.length);
 
-  _debugLyricLog('indexedVariants: lines=${lines.length} variants=${variant.byIndex.length} leadingEmpty=$leadingEmpty offset=$offset');
+  _debugLyricLog(
+    'indexedVariants: lines=${lines.length} variants=${variant.byIndex.length} leadingEmpty=$leadingEmpty offset=$offset',
+  );
 
   for (var i = 0; i < variant.byIndex.length; i++) {
     final lineIndex = i + offset;
@@ -1799,7 +2014,9 @@ Map<int, String> _indexedLyricVariants(
       continue;
     }
     result[lineIndex] = text;
-    _debugLyricLog('indexedVariants[$i→$lineIndex]: "${lines[lineIndex].text}" → "$text"');
+    _debugLyricLog(
+      'indexedVariants[$i→$lineIndex]: "${lines[lineIndex].text}" → "$text"',
+    );
   }
 
   _debugLyricLog('indexedVariants: assigned=${result.length} entries');

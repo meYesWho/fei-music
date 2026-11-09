@@ -225,6 +225,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     }
   }
 
+  Future<void>? _initialLoadFuture;
   Future<void>? _allSongsFuture;
   Future<List<Song>>? _freshPlaybackQueueFuture;
 
@@ -237,12 +238,14 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
         ? (widget.playlist.albumId ?? widget.playlist.id)
         : widget.playlist.id;
     return _isAlbum
-        ? widget.api.albumSongs(id, page: 1, pageSize: 5000)
+        ? widget.api.albumSongs(id, fetchAll: true)
         : widget.api.playlistSongs(id, fetchAll: true);
   }
 
   /// 加载完整歌单（已加载/正在加载时复用同一个 Future）。
   Future<void> _loadAllSongs() {
+    final freshQueue = _freshPlaybackQueueFuture;
+    if (freshQueue != null) return freshQueue.then<void>((_) {});
     if (_isStaticCollection || _allSongsLoaded) return Future.value();
     return _allSongsFuture ??= _fetchAllSongs();
   }
@@ -250,6 +253,11 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   Future<void> _fetchAllSongs() async {
     setState(() => _isLoadingAllSongs = true);
     try {
+      // 先等首屏与在途分页落地，避免完整列表被晚返回的请求覆盖或重复追加。
+      await _initialLoadFuture;
+      await _loadMoreFuture;
+      if (!mounted) return;
+
       // 优先尝试从完整歌单缓存读取（命中则跳过网络请求）
       CacheResult<Map<String, dynamic>>? fullCached;
       try {
@@ -268,7 +276,14 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
             .where((song) => song.hash.isNotEmpty)
             .toList();
       } else {
+        allSongs = const [];
+      }
+      // 旧版本的大 pagesize 请求可能已缓存空专辑，重新按页获取以恢复。
+      if (fullCached == null || (_isAlbum && allSongs.isEmpty)) {
         allSongs = await _requestAllSongs();
+        if (_isAlbum && allSongs.isEmpty && _songs.isNotEmpty) {
+          throw StateError('专辑曲目返回为空');
+        }
         // 写入完整歌单缓存，后续播放可直接复用
         await _cache.write(_fullSongsCacheKey, {
           'songs': allSongs.map((s) => s.toCache()).toList(),
@@ -413,8 +428,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
 
   /// 确保播放队列包含完整歌单内容。
   ///
-  /// 当歌单因分页仅加载前 N 首时，对比播放队列与歌单总歌曲数量。
-  /// 若不一致则自动获取完整歌单数据（优先读缓存），保障播放队列完整。
+  /// 首屏尚未刷新完成或仍有下一页时，先获取完整歌曲列表（优先读缓存）。
+  /// 不能把“总数未知”当作已加载完整，否则单首播放只会拿到第一页。
   /// 搜索模式下仅返回过滤后的结果。
   Future<List<Song>> _ensureFullQueueForPlayback({bool refresh = false}) async {
     // 搜索模式下仅播放搜索结果
@@ -425,14 +440,21 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       return _freshPlaybackQueueFuture ??= _refreshFullQueueForPlayback()
           .whenComplete(() => _freshPlaybackQueueFuture = null);
     }
-    // 已加载全部或总数未知，直接返回当前列表
-    final totalCount = _currentPlaylist.songCount;
-    if (_allSongsLoaded || totalCount == null || _songs.length >= totalCount) {
+    final freshQueue = _freshPlaybackQueueFuture;
+    if (freshQueue != null) return freshQueue;
+    if (_isStaticCollection ||
+        _allSongsLoaded ||
+        (_initialLoadFuture == null && !_hasMore)) {
       return _filteredSongs;
     }
-    // 队列数量与歌单总数不一致，需要加载完整歌单
+    // 首屏或分页尚未确认完整，需要先补齐队列。
     Toast.info('正在加载完整歌单…');
     await _loadAllSongs();
+    if (!mounted) return const [];
+    if (!_allSongsLoaded) {
+      Toast.error(_isAlbum ? '专辑曲目加载失败，请重试' : '完整歌单加载失败，请重试');
+      return const [];
+    }
     return _filteredSongs;
   }
 
@@ -441,10 +463,20 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   /// 这里不读取完整歌单缓存，也不做增量追加，确保已在其他入口删除的
   /// 歌曲不会继续残留在新的播放队列中。
   Future<List<Song>> _refreshFullQueueForPlayback() async {
+    final pendingAllSongs = _allSongsFuture;
     if (mounted) setState(() => _isLoadingAllSongs = true);
     try {
+      await _initialLoadFuture;
+      await pendingAllSongs;
+      await _loadMoreFuture;
+      if (!mounted) return const [];
+      // 等待中的缓存全量加载可能结束了 loading 状态，刷新请求仍需保持锁定。
+      setState(() => _isLoadingAllSongs = true);
       final allSongs = await _requestAllSongs();
       if (!mounted) return const [];
+      if (_isAlbum && allSongs.isEmpty && _songs.isNotEmpty) {
+        throw StateError('专辑曲目返回为空');
+      }
 
       setState(() {
         _songs
@@ -466,13 +498,22 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
     } catch (_) {
       if (mounted) {
         setState(() => _isLoadingAllSongs = false);
-        Toast.error('刷新歌单失败，请检查网络后重试');
+        Toast.error(
+          _isAlbum
+              ? '专辑曲目加载失败，已保留原列表，请重试'
+              : '刷新歌单失败，请检查网络后重试',
+        );
       }
       return const [];
     }
   }
 
-  Future<void> _loadInitial() async {
+  Future<void> _loadInitial() {
+    return _initialLoadFuture ??= _fetchInitial()
+        .whenComplete(() => _initialLoadFuture = null);
+  }
+
+  Future<void> _fetchInitial() async {
     setState(() {
       _isInitialLoading = true;
       _isLoadingMore = false;
@@ -480,6 +521,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
       _loadMoreError = null;
       _nextPage = 1;
       _hasMore = true;
+      _allSongsLoaded = false;
       _info = null;
       _songs.clear();
     });
@@ -628,7 +670,10 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   }
 
   void _maybeLoadMore() {
-    if (!_scrollController.hasClients || !_hasMore || _isLoadingMore) {
+    if (!_scrollController.hasClients ||
+        !_hasMore ||
+        _isLoadingMore ||
+        _isLoadingAllSongs) {
       return;
     }
 
@@ -652,17 +697,25 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
 
   /// 加载下一页（进行中的请求复用同一个 Future）。
   Future<void> _loadMore() {
-    if (!_hasMore) return Future.value();
-    return _loadMoreFuture ??= _fetchMore();
+    if (!_hasMore ||
+        _isLoadingAllSongs ||
+        _allSongsFuture != null ||
+        _freshPlaybackQueueFuture != null) {
+      return Future.value();
+    }
+    return _loadMoreFuture ??= _fetchMore()
+        .whenComplete(() => _loadMoreFuture = null);
   }
 
   Future<void> _fetchMore() async {
-    setState(() {
-      _isLoadingMore = true;
-      _loadMoreError = null;
-    });
-
     try {
+      // 缓存首屏可提前触发滚动/自动定位，必须等网络首屏确定后再取下一页。
+      await _initialLoadFuture;
+      if (!mounted || !_hasMore || _isLoadingAllSongs) return;
+      setState(() {
+        _isLoadingMore = true;
+        _loadMoreError = null;
+      });
       final songPage = _isAlbum
           ? await widget.api.albumSongPage(
               widget.playlist.albumId ?? widget.playlist.id,
@@ -678,7 +731,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
 
       setState(() {
         final songs = songPage.songs;
-        _songs.addAll(songs);
+        final existingHashes = _songs.map((song) => song.hash).toSet();
+        _songs.addAll(songs.where((song) => existingHashes.add(song.hash)));
         _nextPage++;
         _hasMore =
             songPage.rawItemCount == _pageSize &&
@@ -691,8 +745,6 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
         _loadMoreError = error.toString();
         _isLoadingMore = false;
       });
-    } finally {
-      _loadMoreFuture = null;
     }
   }
 

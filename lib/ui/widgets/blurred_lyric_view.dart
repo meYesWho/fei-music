@@ -19,7 +19,7 @@ import 'package:flutter_lyric/widgets/mixins/lyric_touch_mixin.dart';
 import '../../core/lyric_visual_effects.dart';
 
 /// 在 flutter_lyric 的基础上给非当前行增加随距离递增的高斯模糊。
-class BlurredLyricView extends StatefulWidget {
+class BlurredLyricView extends StatelessWidget {
   const BlurredLyricView({
     super.key,
     required this.controller,
@@ -44,10 +44,32 @@ class BlurredLyricView extends StatefulWidget {
   final double blurStep;
 
   @override
-  State<BlurredLyricView> createState() => _BlurredLyricViewState();
+  Widget build(BuildContext context) => _BlurredLyricSurface(
+    // The upstream mixins attach listeners once in initState. Recreate their
+    // state when the controller changes so every listener follows its source.
+    key: ObjectKey(controller),
+    view: this,
+  );
 }
 
-class _BlurredLyricViewState extends State<BlurredLyricView>
+class _BlurredLyricSurface extends StatefulWidget {
+  const _BlurredLyricSurface({super.key, required this.view});
+
+  final BlurredLyricView view;
+
+  LyricController get controller => view.controller;
+  LyricStyle? get style => view.style;
+  double? get width => view.width;
+  double? get height => view.height;
+  double get maxBlurSigma => view.maxBlurSigma;
+  double get blurStep => view.blurStep;
+  bool get drawLightEnabled => view.drawLightEnabled;
+
+  @override
+  State<_BlurredLyricSurface> createState() => _BlurredLyricViewState();
+}
+
+class _BlurredLyricViewState extends State<_BlurredLyricSurface>
     with
         TickerProviderStateMixin,
         LyricLayoutMixin,
@@ -111,7 +133,7 @@ class _BlurredLyricViewState extends State<BlurredLyricView>
   }
 
   @override
-  void didUpdateWidget(covariant BlurredLyricView oldWidget) {
+  void didUpdateWidget(covariant _BlurredLyricSurface oldWidget) {
     if (widget.style != oldWidget.style ||
         widget.maxBlurSigma != oldWidget.maxBlurSigma ||
         widget.blurStep != oldWidget.blurStep ||

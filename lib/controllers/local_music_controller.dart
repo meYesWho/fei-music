@@ -5,11 +5,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/folder_filter.dart';
 import '../models/music_models.dart';
 import '../services/local_lyrics_service.dart';
+import '../services/local_audio_import_service.dart';
 
 class LocalMusicController extends ChangeNotifier {
-  LocalMusicController() {
-    _init();
+  LocalMusicController({LocalAudioImportService? importer})
+    : _importer = importer ?? LocalAudioImportService() {
+    ready = _init();
   }
+
+  final LocalAudioImportService _importer;
+  late final Future<void> ready;
+  bool _disposed = false;
+  bool _isImporting = false;
+  String? _importError;
+  bool get supportsFileImport =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  bool get isImporting => _isImporting;
+  String? get importError => _importError;
 
   static const _channel = MethodChannel('kgka_music_hl/local_music');
   static const _excludedFoldersKey = 'settings.local_music_excluded_folders';
@@ -52,7 +64,46 @@ class LocalMusicController extends ChangeNotifier {
 
   Future<void> _init() async {
     await _loadExcludedFolders();
+    if (_disposed) return;
+    if (supportsFileImport) {
+      await _reloadImportedSongs();
+      return;
+    }
     await _checkPermission();
+  }
+
+  Future<void> _reloadImportedSongs() async {
+    try {
+      _rawSongs = await _importer.loadSongs();
+      _applyFolderFilter();
+      _importError = null;
+    } catch (error) {
+      _importError = '无法读取已导入的音乐，请稍后重试。';
+      debugPrint('Could not restore imported music: $error');
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<AudioImportResult> importAudioFiles() async {
+    await ready;
+    if (_disposed || !supportsFileImport || _isImporting) {
+      return const AudioImportResult(cancelled: true);
+    }
+    _isImporting = true;
+    _importError = null;
+    if (!_disposed) notifyListeners();
+    try {
+      final result = await _importer.importAudio();
+      if (!result.cancelled) await _reloadImportedSongs();
+      return result;
+    } catch (error) {
+      _importError = '导入失败，请确认文件已下载到设备后重试。';
+      debugPrint('Could not import audio selection: $error');
+      return const AudioImportResult(failed: 1);
+    } finally {
+      _isImporting = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   Future<void> _loadExcludedFolders() async {
@@ -221,5 +272,11 @@ class LocalMusicController extends ChangeNotifier {
       debugPrint('Error getting embedded lyrics: $e');
       return null;
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }

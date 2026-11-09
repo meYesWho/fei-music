@@ -381,7 +381,7 @@ void main() {
         }
 
         await showStage(false);
-        final dynamic sourceState = tester.state(find.byType(BlurredLyricView));
+        final dynamic sourceState = tester.state(find.byKey(ObjectKey(controller)));
         expect(sourceState.style.textStyle, style.textStyle);
         expect(sourceState.style.activeStyle, style.activeStyle);
         expect(sourceState.style.translationStyle, style.translationStyle);
@@ -398,7 +398,7 @@ void main() {
           ),
           findsNothing,
         );
-        final dynamic state = tester.state(find.byType(BlurredLyricView));
+        final dynamic state = tester.state(find.byKey(ObjectKey(controller)));
         final rects = state.showLineRects as Map<int, Rect>;
         final visible = rects.entries.firstWhere(
           (entry) =>
@@ -412,7 +412,7 @@ void main() {
         expect(controller.activeIndexNotifiter.value, 1);
         await showStage(false);
         final dynamic restoredState = tester.state(
-          find.byType(BlurredLyricView),
+          find.byKey(ObjectKey(controller)),
         );
         expect(restoredState.style.textStyle, style.textStyle);
         expect(restoredState.style.activeStyle, style.activeStyle);

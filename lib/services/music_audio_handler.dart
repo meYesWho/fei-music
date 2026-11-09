@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../models/music_models.dart';
@@ -8,30 +9,73 @@ import '../models/music_models.dart';
 class MusicAudioHandler extends BaseAudioHandler
     with QueueHandler, SeekHandler {
   MusicAudioHandler() {
-    audioPlayer.playbackEventStream
-        .map(_playbackStateForEvent)
-        .pipe(playbackState);
+    _playbackSubscription = audioPlayer.playbackEventStream.listen((event) {
+      playbackState.add(_playbackStateForEvent(event));
+    });
+    _durationSubscription = audioPlayer.durationStream.listen((duration) {
+      final current = mediaItem.value;
+      if (duration == null || current == null || current.duration == duration) {
+        return;
+      }
+      mediaItem.add(current.copyWith(duration: duration));
+    });
   }
 
-  final AudioPlayer audioPlayer = AudioPlayer();
+  late final StreamSubscription<PlaybackEvent> _playbackSubscription;
+  late final StreamSubscription<Duration?> _durationSubscription;
+
+  // iOS interruption recovery is owned by PlayerController so it respects
+  // the user's auto-resume setting and the system's shouldResume flag.
+  final AudioPlayer audioPlayer = AudioPlayer(
+    handleInterruptions: defaultTargetPlatform != TargetPlatform.iOS,
+  );
 
   Future<void> Function()? _onNext;
   Future<void> Function()? _onPrevious;
+  Future<void> Function()? _onPlay;
+  Future<void> Function()? _onPause;
+  Future<void> Function(Duration)? _onSeek;
+  bool _controllerCommand = false;
   int _queueIndex = 0;
   Song? _currentSong;
 
   void attachTransportControls({
     required Future<void> Function() onNext,
     required Future<void> Function() onPrevious,
+    Future<void> Function()? onPlay,
+    Future<void> Function()? onPause,
+    Future<void> Function(Duration)? onSeek,
   }) {
     _onNext = onNext;
     _onPrevious = onPrevious;
+    _onPlay = onPlay;
+    _onPause = onPause;
+    _onSeek = onSeek;
   }
 
   void detachTransportControls() {
     _onNext = null;
     _onPrevious = null;
+    _onPlay = null;
+    _onPause = null;
+    _onSeek = null;
   }
+
+  // Scope only the synchronous dispatch. Awaiting a native operation must not
+  // prevent a concurrent lock-screen command from reaching the controller.
+  Future<void> _fromController(Future<void> Function() command) {
+    _controllerCommand = true;
+    try {
+      return command();
+    } finally {
+      _controllerCommand = false;
+    }
+  }
+
+  Future<void> playFromController() => _fromController(play);
+  Future<void> pauseFromController() => _fromController(pause);
+  Future<void> seekFromController(Duration position) =>
+      _fromController(() => seek(position));
 
   Future<void> loadSong({
     required Song song,
@@ -100,7 +144,7 @@ class MusicAudioHandler extends BaseAudioHandler
       album: song.albumName,
       title: song.title,
       artist: song.artist,
-      duration: song.duration,
+      duration: mediaItem.value?.duration ?? song.duration,
       artUri: song.coverUrl == null ? null : Uri.tryParse(song.coverUrl!),
       extras: extras,
     );
@@ -109,6 +153,7 @@ class MusicAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> play() async {
+    if (!_controllerCommand && _onPlay != null) return _onPlay!();
     // just_audio completes play() when playback ends, so do not await it.
     // Errors are reported through audioPlayer.errorStream to the controller.
     unawaited(audioPlayer.play().catchError((Object _) {}));
@@ -116,11 +161,13 @@ class MusicAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> pause() async {
+    if (!_controllerCommand && _onPause != null) return _onPause!();
     await audioPlayer.pause();
   }
 
   @override
   Future<void> seek(Duration position) async {
+    if (!_controllerCommand && _onSeek != null) return _onSeek!(position);
     await audioPlayer.seek(position);
   }
 
@@ -140,6 +187,8 @@ class MusicAudioHandler extends BaseAudioHandler
   }
 
   Future<void> close() async {
+    await _playbackSubscription.cancel();
+    await _durationSubscription.cancel();
     await audioPlayer.dispose();
   }
 

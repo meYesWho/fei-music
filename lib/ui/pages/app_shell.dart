@@ -13,6 +13,7 @@ import '../../controllers/theme_controller.dart';
 import '../../controllers/local_music_controller.dart';
 import '../../services/cache_service.dart';
 import '../../services/music_api.dart';
+import '../../services/ios_live_activity_service.dart';
 import '../widgets/liquid_glass_ui.dart';
 import '../widgets/music_navigation_sidebar.dart';
 import '../widgets/liquid_navigation_track.dart';
@@ -56,11 +57,17 @@ class _AppShellState extends State<AppShell>
     with SingleTickerProviderStateMixin {
   var _index = 1; // Default to '推荐' tab (index 1) in landscape
   var _lastHomeTab =
-      1; // Tracks the last active Home sub-tab (1 for Recommend, 2 for Radio)
+      1; // 首页分区：1 推荐、2 电台、3 排行榜。
+  int get _homeSectionIndex {
+    final tab = _index == 0 ? _lastHomeTab : _index;
+    return switch (tab) { 3 => 1, 2 => 2, _ => 0 };
+  }
   final _navigatorKey = GlobalKey<NavigatorState>();
 
   // 播放页覆盖层
   bool _playerVisible = false;
+  int _playerInitialPage = 0;
+  int _playerOpenRequestId = 0;
   late final AnimationController _playerController;
   double _playerDragStartValue = 1.0; // 手势开始时动画值
   double _playerDragDistance = 0; // 跟随手指的累计拖动距离
@@ -73,16 +80,51 @@ class _AppShellState extends State<AppShell>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     );
+    IosLiveActivityService.openLyricsRequests.addListener(
+      _openPlayerFromLiveActivity,
+    );
+    widget.player.addListener(_handlePendingLiveActivityLink);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (IosLiveActivityService.hasPendingOpenLyricsRequest) {
+        _openPlayerFromLiveActivity();
+      }
+    });
   }
 
   @override
   void dispose() {
+    IosLiveActivityService.openLyricsRequests.removeListener(
+      _openPlayerFromLiveActivity,
+    );
+    widget.player.removeListener(_handlePendingLiveActivityLink);
     _playerController.dispose();
     super.dispose();
   }
 
+  void _openPlayerFromLiveActivity() {
+    if (!mounted || widget.player.currentSong == null) return;
+    IosLiveActivityService.consumeOpenLyricsRequest();
+    setState(() {
+      _playerInitialPage = 1;
+      _playerOpenRequestId += 1;
+      _playerVisible = true;
+    });
+    _playerController.forward(from: 0);
+  }
+
+  void _handlePendingLiveActivityLink() {
+    if (IosLiveActivityService.hasPendingOpenLyricsRequest &&
+        widget.player.currentSong != null) {
+      _openPlayerFromLiveActivity();
+    }
+  }
+
   void _openPlayer() {
-    setState(() => _playerVisible = true);
+    setState(() {
+      _playerInitialPage = 0;
+      _playerOpenRequestId += 1;
+      _playerVisible = true;
+    });
     _playerController.forward(from: 0);
   }
 
@@ -134,9 +176,11 @@ class _AppShellState extends State<AppShell>
           child: RepaintBoundary(
             child: ClipRect(
               child: PlayerPage(
+                key: ValueKey(_playerOpenRequestId),
                 player: widget.player,
                 auth: widget.auth,
                 onClose: _closePlayer,
+                initialPage: _playerInitialPage,
               ),
             ),
           ),
@@ -267,11 +311,11 @@ class _AppShellState extends State<AppShell>
                               theme: widget.theme,
                               downloads: widget.downloads,
                               localMusic: widget.localMusic,
-                              sectionIndex: _index == 2 ? 1 : 0,
+                              sectionIndex: _homeSectionIndex,
                               onTabSwitch: (index) {
                                 setState(() {
                                   _index = index;
-                                  if (index == 1 || index == 2) {
+                                  if (index >= 1 && index <= 3) {
                                     _lastHomeTab = index;
                                   }
                                 });
@@ -330,11 +374,11 @@ class _AppShellState extends State<AppShell>
       theme: widget.theme,
       downloads: widget.downloads,
       localMusic: widget.localMusic,
-      sectionIndex: _index == 2 ? 1 : 0,
+      sectionIndex: _homeSectionIndex,
       onTabSwitch: (index) {
         setState(() {
           _index = index;
-          if (index == 1 || index == 2) {
+          if (index >= 1 && index <= 3) {
             _lastHomeTab = index;
           }
         });
@@ -415,7 +459,7 @@ class _AppShellState extends State<AppShell>
   }
 
   Widget _buildCarTopNavBar(BuildContext context, ColorScheme colorScheme) {
-    final tabs = ['我的', '推荐', '电台'];
+    const tabs = [(0, '我的'), (1, '推荐'), (3, '排行榜'), (2, '电台')];
     final topInset = MediaQuery.paddingOf(context).top;
     return Container(
       // 顶部加上状态栏高度，避免导航栏内容被状态栏遮挡
@@ -496,7 +540,7 @@ class _AppShellState extends State<AppShell>
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      for (final entry in tabs.indexed)
+                      for (final entry in tabs)
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
@@ -518,7 +562,7 @@ class _AppShellState extends State<AppShell>
                                 AppHaptics.selectionClick();
                                 setState(() {
                                   _index = entry.$1;
-                                  if (entry.$1 == 1 || entry.$1 == 2) {
+                                  if (entry.$1 >= 1 && entry.$1 <= 3) {
                                     _lastHomeTab = entry.$1;
                                   }
                                 });
@@ -706,22 +750,21 @@ class _LiquidGlassBottomBar extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 360),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(100),
-              // iOS 26 超柔焦散深度悬浮阴影
               boxShadow: [
                 BoxShadow(
                   color: isDark
-                      ? Colors.black.withValues(alpha: .45)
-                      : scheme.primary.withValues(alpha: .18),
-                  blurRadius: 36,
-                  spreadRadius: -4,
-                  offset: const Offset(0, 14),
+                      ? Colors.black.withValues(alpha: .28)
+                      : scheme.shadow.withValues(alpha: .07),
+                  blurRadius: 24,
+                  spreadRadius: -6,
+                  offset: const Offset(0, 8),
                 ),
                 BoxShadow(
                   color: isDark
-                      ? Colors.black.withValues(alpha: .20)
-                      : const Color(0x0A000000),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
+                      ? Colors.black.withValues(alpha: .12)
+                      : scheme.shadow.withValues(alpha: .025),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
                 ),
                 if (!isDark)
                   BoxShadow(
@@ -734,7 +777,11 @@ class _LiquidGlassBottomBar extends StatelessWidget {
             ),
             foregroundDecoration: BoxDecoration(
               borderRadius: BorderRadius.circular(100),
-              border: Border.all(color: scheme.primary.withValues(alpha: .16)),
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(
+                  alpha: isDark ? .16 : .20,
+                ),
+              ),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(100),
@@ -743,35 +790,35 @@ class _LiquidGlassBottomBar extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(100),
-                    // iOS 26 极透微光物理透镜折射渐变
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       stops: const [0, .28, .68, 1],
                       colors: isDark
                           ? [
-                              Colors.white.withValues(alpha: .18),
-                              const Color(0xFF1E2433).withValues(alpha: .38),
-                              const Color(0xFF10141D).withValues(alpha: .25),
-                              Colors.white.withValues(alpha: .14),
+                              Colors.white.withValues(alpha: .10),
+                              scheme.surface.withValues(alpha: .58),
+                              scheme.surface.withValues(alpha: .48),
+                              Colors.white.withValues(alpha: .07),
                             ]
                           : [
-                              Colors.white.withValues(alpha: .65),
-                              Colors.white.withValues(alpha: .22),
-                              scheme.primaryContainer.withValues(alpha: .10),
-                              Colors.white.withValues(alpha: .48),
+                              Colors.white.withValues(alpha: .80),
+                              scheme.surface.withValues(alpha: .64),
+                              scheme.surface.withValues(alpha: .56),
+                              Colors.white.withValues(alpha: .72),
                             ],
                     ),
                     border: Border.all(
                       color: isDark
-                          ? Colors.white.withValues(alpha: .22)
-                          : Colors.white.withValues(alpha: .92),
-                      width: 1.6,
+                          ? Colors.white.withValues(alpha: .14)
+                          : Colors.white.withValues(alpha: .85),
+                      width: 1,
                     ),
                   ),
                   child: LiquidNavigationTrack(
                     selectedIndex: currentIndex,
                     onChanged: onTap,
+                    subtle: true,
                     child: Row(
                       children: [
                         _LiquidNavItem(

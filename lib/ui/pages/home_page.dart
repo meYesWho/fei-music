@@ -28,6 +28,7 @@ import '../widgets/toast.dart';
 import '../widgets/home_top_tabs.dart';
 import 'artist_detail_page.dart';
 import 'playlist_detail_page.dart';
+import 'ranking_page.dart';
 import 'search_page.dart';
 import '../../controllers/theme_controller.dart';
 import '../../controllers/download_controller.dart';
@@ -70,6 +71,7 @@ class _HomePageState extends State<HomePage> {
   static bool _hasAutoPlayed = false;
 
   final _scrollController = ScrollController();
+  final _rankingKey = GlobalKey<RankingSectionState>();
   Future<_HomeData>? _future;
   StreamSubscription<Map<String, dynamic>>? _feedSubscription;
   int _feedGeneration = 0;
@@ -627,31 +629,17 @@ class _HomePageState extends State<HomePage> {
             builder: (context, snapshot) {
               final data = _cachedData ?? snapshot.data;
               return RefreshIndicator(
-                onRefresh: _refresh,
+                onRefresh: _sectionIndex == 1
+                    ? () => _rankingKey.currentState?.refresh() ?? Future<void>.value()
+                    : _refresh,
                 child: CustomScrollView(
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
-                    if (data == null &&
-                        (_future == null ||
-                            snapshot.connectionState ==
-                                ConnectionState.waiting))
-                      const SliverToBoxAdapter(child: _HomeSkeleton())
-                    else if (data == null && snapshot.hasError)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: AppErrorView(
-                          title: '暂时连接不上音乐服务',
-                          icon: Icons.wifi_off_rounded,
-                          message: snapshot.error.toString(),
-                          onRetry: _refresh,
-                        ),
-                      )
-                    else ...[
                       SliverToBoxAdapter(
                         child: _RecommendHeader(
                           auth: widget.auth,
-                          albums: data!.albums,
+                          albums: data?.albums ?? const [],
                           sectionIndex: _sectionIndex,
                           onSectionChanged: (value) {
                             if (value == -1) {
@@ -669,7 +657,14 @@ class _HomePageState extends State<HomePage> {
                                 return;
                               }
                               setState(() => _sectionIndex = value);
-                              widget.onTabSwitch?.call(value == 0 ? 1 : 2);
+                              if (_scrollController.hasClients) {
+                                _scrollController.jumpTo(0);
+                              }
+                              widget.onTabSwitch?.call(switch (value) {
+                                1 => 3,
+                                2 => 2,
+                                _ => 1,
+                              });
                             }
                           },
                           onPersonalFmPlay: _startPersonalFm,
@@ -701,7 +696,29 @@ class _HomePageState extends State<HomePage> {
                           onSettingsTap: _openSettings,
                         ),
                       ),
-                      SliverToBoxAdapter(
+                      if (_sectionIndex == 1)
+                        RankingSection(
+                          key: _rankingKey,
+                          api: widget.api,
+                          auth: widget.auth,
+                          player: widget.player,
+                          cache: widget.cache,
+                        )
+                      else if (data == null &&
+                          (_future == null ||
+                              snapshot.connectionState == ConnectionState.waiting))
+                        const SliverToBoxAdapter(child: _HomeSkeleton())
+                      else if (data == null)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: AppErrorView(
+                            title: '暂时连接不上音乐服务',
+                            icon: Icons.wifi_off_rounded,
+                            message: snapshot.error?.toString() ?? '请稍后重试',
+                            onRetry: _refresh,
+                          ),
+                        )
+                      else SliverToBoxAdapter(
                         child: LayoutBuilder(
                           builder: (context, constraints) {
                             final carWide =
@@ -761,7 +778,7 @@ class _HomePageState extends State<HomePage> {
                                       : Column(children: [songs, discovery]),
                                 ),
                                 _PersistentTabPane(
-                                  visible: _sectionIndex == 1,
+                                  visible: _sectionIndex == 2,
                                   child: _RadioSection(
                                     api: widget.api,
                                     player: widget.player,
@@ -773,7 +790,6 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                       const SliverToBoxAdapter(child: SizedBox(height: 166)),
-                    ],
                   ],
                 ),
               );
@@ -984,34 +1000,36 @@ class _SmartSearch extends StatelessWidget {
       elevation: spacious ? 1 : 0,
       shadowColor: colorScheme.primary.withValues(alpha: .06),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(
-          color: colorScheme.primary.withValues(alpha: spacious ? .16 : .35),
+          color: colorScheme.outlineVariant.withValues(alpha: .45),
         ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _openSearch(context),
-        child: Padding(
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
           padding: EdgeInsets.symmetric(
-            horizontal: carMode ? 22 : 16,
-            vertical: carMode ? 20 : 16,
+            horizontal: carMode ? 22 : 14,
+            vertical: carMode ? 20 : 12,
           ),
           child: Row(
             children: [
               Icon(
                 Icons.search_rounded,
-                size: carMode ? 28 : 24,
+                size: carMode ? 28 : 20,
                 color: colorScheme.primary,
               ),
-              SizedBox(width: carMode ? 16 : 12),
+              SizedBox(width: carMode ? 16 : 8),
               Expanded(
                 child: Text(
                   '搜索歌曲、歌手或专辑',
                   style: TextStyle(
-                    color: colorScheme.onSurface,
-                    fontSize: carMode ? 18 : 15,
-                    fontWeight: FontWeight.w500,
+                    color: colorScheme.onSurfaceVariant,
+                    fontSize: carMode ? 18 : 14,
+                    fontWeight: FontWeight.w400,
+                    height: 1.4,
                   ),
                 ),
               ),

@@ -844,6 +844,7 @@ class Song {
         'albumName': albumName,
         'coverUrl': coverUrl,
         'durationMs': duration?.inMilliseconds,
+        'source': source.name,
         // 发行日期必须持久化：否则重启后从缓存恢复的歌曲会显示「未知」
         'releaseDate': releaseDate?.toIso8601String(),
         'artists': artists
@@ -857,6 +858,17 @@ class Song {
       };
 
   factory Song.fromCache(Map<String, dynamic> json) {
+    final id = asString(json['id']) ?? '';
+    final sourceName = asString(json['source']);
+    final source =
+        SongSource.values
+            .where((value) => value.name == sourceName)
+            .firstOrNull ??
+        (id.startsWith('/') ||
+                id.startsWith('content://') ||
+                RegExp(r'^[A-Za-z]:[/\\]').hasMatch(id)
+            ? SongSource.local
+            : SongSource.kugou);
     return Song(
       id: asString(json['id']) ?? '',
       title: asString(json['title']) ?? '未知歌曲',
@@ -878,6 +890,7 @@ class Song {
           .where((artist) => artist.name.isNotEmpty)
           .toList(),
       isCloudDrive: json['isCloudDrive'] == true,
+      source: source,
     );
   }
 }
@@ -1104,10 +1117,11 @@ class PlaylistDetail {
 }
 
 class SongPage {
-  const SongPage({required this.songs, required this.rawItemCount});
+  const SongPage({required this.songs, required this.rawItemCount, this.totalCount});
 
   final List<Song> songs;
   final int rawItemCount;
+  final int? totalCount;
 }
 
 class ArtistRef {
@@ -1333,7 +1347,12 @@ class PlayUrl {
   final String hash;
 
   factory PlayUrl.fromJson(Map<String, dynamic> json) {
-    final urls = asList(json['url']).whereType<String>().toList();
+    final raw = json['url'];
+    final urls = (raw is String ? [raw] : asList(raw))
+        .whereType<String>()
+        .map((url) => url.trim())
+        .where((url) => url.isNotEmpty)
+        .toList();
     return PlayUrl(
       url: urls.isNotEmpty ? urls.first : '',
       hash: asString(json['hash']) ?? '',

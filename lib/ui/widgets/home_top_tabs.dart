@@ -10,15 +10,17 @@ class HomeTopTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     const tabs = <(String, IconData)>[
       ('推荐', Icons.auto_awesome_rounded),
+      ('排行榜', Icons.leaderboard_rounded),
       ('电台', Icons.radio_rounded),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth.clamp(0.0, 184.0).toDouble();
+        final width = constraints.maxWidth.clamp(0.0, 320.0).toDouble();
         final fontSize = MediaQuery.textScalerOf(context).scale(14);
-        final stacked = (width - 16) / 2 < fontSize * 2 + 32;
+        final stacked = (width - 24) / tabs.length < fontSize * 3 + 32;
         final visualHeight =
             (stacked ? 18 + 4 + fontSize * 1.25 + 8 : fontSize * 1.25 + 12)
                 .clamp(36.0, double.infinity)
@@ -38,6 +40,10 @@ class HomeTopTabs extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(12),
+                        splashFactory: NoSplash.splashFactory,
+                        highlightColor: scheme.primary.withValues(alpha: .045),
+                        hoverColor: scheme.primary.withValues(alpha: .035),
+                        focusColor: scheme.primary.withValues(alpha: .10),
                         onTap: () {
                           AppHaptics.selectionClick();
                           onChanged(tab.$1);
@@ -55,13 +61,18 @@ class HomeTopTabs extends StatelessWidget {
                             height: visualHeight,
                             decoration: BoxDecoration(
                               color: index == tab.$1
-                                  ? scheme.primaryContainer
-                                  : scheme.surface.withValues(alpha: .55),
+                                  ? Color.alphaBlend(
+                                      scheme.primary.withValues(
+                                        alpha: dark ? .18 : .085,
+                                      ),
+                                      scheme.surface.withValues(alpha: .80),
+                                    )
+                                  : scheme.surface.withValues(alpha: .35),
                               border: Border.all(
                                 color: index == tab.$1
-                                    ? scheme.primary.withValues(alpha: .16)
+                                    ? scheme.primary.withValues(alpha: .14)
                                     : scheme.outlineVariant.withValues(
-                                        alpha: .45,
+                                        alpha: .20,
                                       ),
                               ),
                               borderRadius: BorderRadius.circular(10),
@@ -70,7 +81,7 @@ class HomeTopTabs extends StatelessWidget {
                               data: IconThemeData(
                                 size: 18,
                                 color: index == tab.$1
-                                    ? scheme.onPrimaryContainer
+                                    ? scheme.primary
                                     : scheme.onSurfaceVariant,
                               ),
                               child: Builder(
@@ -87,6 +98,8 @@ class HomeTopTabs extends StatelessWidget {
                                     ),
                                     Text(
                                       tab.$2.$1,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 14,
                                         height: 1.25,

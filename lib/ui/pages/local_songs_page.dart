@@ -60,6 +60,26 @@ class _LocalSongsPageState extends State<LocalSongsPage> {
     }
   }
 
+  Future<void> _importAudio() async {
+    final result = await widget.localMusic.importAudioFiles();
+    if (!mounted || result.cancelled) return;
+    final error = widget.localMusic.importError;
+    if (error != null) {
+      Toast.error(error);
+      return;
+    }
+    final summary = [
+      if (result.imported > 0) '已导入 ${result.imported} 首',
+      if (result.duplicates > 0) '跳过 ${result.duplicates} 首重复音乐',
+      if (result.failed > 0) '${result.failed} 个文件导入失败',
+    ].join('，');
+    if (result.failed > 0) {
+      Toast.error(summary);
+    } else {
+      Toast.success(summary);
+    }
+  }
+
   /// 打开「扫描目录设置」：勾选/取消勾选文件夹以排除录音等目录。
   void _showFolderFilterSheet() {
     showModalBottomSheet<void>(
@@ -224,6 +244,24 @@ class _LocalSongsPageState extends State<LocalSongsPage> {
           AnimatedBuilder(
             animation: widget.localMusic,
             builder: (context, _) {
+              if (widget.localMusic.supportsFileImport) {
+                return widget.localMusic.isImporting
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16),
+                        child: Center(
+                          child: SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                      )
+                    : IconButton(
+                        tooltip: '导入音频',
+                        onPressed: _importAudio,
+                        icon: const Icon(Icons.file_open_rounded),
+                      );
+              }
               if (widget.localMusic.isScanning) {
                 return const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16),
@@ -263,7 +301,7 @@ class _LocalSongsPageState extends State<LocalSongsPage> {
           animation: Listenable.merge([widget.localMusic, widget.player]),
           builder: (context, _) {
             // 非 Android 平台提示不支持
-            if (!Platform.isAndroid) {
+            if (!Platform.isAndroid && !widget.localMusic.supportsFileImport) {
               return _buildEmptyState(
                 context,
                 colorScheme,
@@ -274,7 +312,7 @@ class _LocalSongsPageState extends State<LocalSongsPage> {
             }
 
             // 未授权状态
-            if (!widget.localMusic.hasPermission) {
+            if (Platform.isAndroid && !widget.localMusic.hasPermission) {
               return _buildEmptyState(
                 context,
                 colorScheme,
@@ -312,7 +350,9 @@ class _LocalSongsPageState extends State<LocalSongsPage> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '已扫描到本地音乐',
+                              widget.localMusic.supportsFileImport
+                                  ? '已导入本地音乐'
+                                  : '已扫描到本地音乐',
                               style: TextStyle(
                                 fontSize: 13,
                                 color: colorScheme.onSurfaceVariant,
@@ -370,8 +410,33 @@ class _LocalSongsPageState extends State<LocalSongsPage> {
                               context,
                               colorScheme,
                               icon: Icons.library_music_rounded,
-                              title: allSongs.isEmpty ? '未找到本地音乐' : '没有检索到匹配的歌曲',
-                              subtitle: allSongs.isEmpty ? '设备上没有可播放的音频文件' : '尝试其他关键词搜索',
+                              title: allSongs.isEmpty
+                                  ? (widget.localMusic.supportsFileImport
+                                        ? '导入你的音乐'
+                                        : '未找到本地音乐')
+                                  : '没有检索到匹配的歌曲',
+                              subtitle: allSongs.isEmpty
+                                  ? (widget.localMusic.supportsFileImport
+                                        ? widget.localMusic.importError ??
+                                              '从“文件”或 iCloud Drive 选择音频，导入后可离线播放'
+                                        : '设备上没有可播放的音频文件')
+                                  : '尝试其他关键词搜索',
+                              action: allSongs.isEmpty &&
+                                      widget.localMusic.supportsFileImport
+                                  ? FilledButton.icon(
+                                      onPressed: widget.localMusic.isImporting
+                                          ? null
+                                          : _importAudio,
+                                      icon: const Icon(
+                                        Icons.file_open_rounded,
+                                      ),
+                                      label: Text(
+                                        widget.localMusic.isImporting
+                                            ? '正在导入…'
+                                            : '导入音频',
+                                      ),
+                                    )
+                                  : null,
                             )
                           : ListView.builder(
                               padding: const EdgeInsets.only(bottom: 120),

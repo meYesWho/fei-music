@@ -11,12 +11,14 @@ class LiquidNavigationTrack extends StatefulWidget {
     required this.child,
     this.centerWidth = 54,
     this.onChanged,
+    this.subtle = false,
   });
 
   final int selectedIndex;
   final Widget child;
   final double centerWidth;
   final ValueChanged<int>? onChanged;
+  final bool subtle;
 
   @override
   State<LiquidNavigationTrack> createState() => _LiquidNavigationTrackState();
@@ -64,6 +66,7 @@ class _LiquidNavigationTrackState extends State<LiquidNavigationTrack>
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final animate = !MediaQuery.disableAnimationsOf(context);
+    final subtle = widget.subtle;
     return LayoutBuilder(
       builder: (context, constraints) {
         final tabWidth = (constraints.maxWidth - widget.centerWidth) / 2;
@@ -146,11 +149,15 @@ class _LiquidNavigationTrackState extends State<LiquidNavigationTrack>
                               borderRadius: BorderRadius.circular(40),
                               boxShadow: [
                                 BoxShadow(
-                                  color: scheme.primary.withValues(
-                                    alpha: dark ? .30 : .22,
-                                  ),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 3),
+                                  color:
+                                      (subtle ? scheme.shadow : scheme.primary)
+                                          .withValues(
+                                            alpha: subtle
+                                                ? (dark ? .16 : .06)
+                                                : (dark ? .30 : .22),
+                                          ),
+                                  blurRadius: subtle ? 8 : 12,
+                                  offset: Offset(0, subtle ? 2 : 3),
                                 ),
                               ],
                             ),
@@ -165,6 +172,7 @@ class _LiquidNavigationTrackState extends State<LiquidNavigationTrack>
                                     scheme.primary,
                                     dark,
                                     wave,
+                                    subtle,
                                   ),
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
@@ -174,16 +182,24 @@ class _LiquidNavigationTrackState extends State<LiquidNavigationTrack>
                                         stops: const [0, .24, .55, 1],
                                         colors: [
                                           Colors.white.withValues(
-                                            alpha: dark ? .22 : .8,
+                                            alpha: subtle
+                                                ? (dark ? .14 : .68)
+                                                : (dark ? .22 : .8),
                                           ),
                                           scheme.primary.withValues(
-                                            alpha: dark ? .32 : .20,
+                                            alpha: subtle
+                                                ? (dark ? .14 : .045)
+                                                : (dark ? .32 : .20),
                                           ),
                                           scheme.primary.withValues(
-                                            alpha: dark ? .22 : .27,
+                                            alpha: subtle
+                                                ? (dark ? .10 : .075)
+                                                : (dark ? .22 : .27),
                                           ),
                                           Colors.white.withValues(
-                                            alpha: dark ? .13 : .65,
+                                            alpha: subtle
+                                                ? (dark ? .08 : .48)
+                                                : (dark ? .13 : .65),
                                           ),
                                         ],
                                       ),
@@ -237,10 +253,11 @@ class _DropletClipper extends CustomClipper<Path> {
 }
 
 class _LensEdgePainter extends CustomPainter {
-  const _LensEdgePainter(this.tint, this.dark, this.wave);
+  const _LensEdgePainter(this.tint, this.dark, this.wave, this.subtle);
   final Color tint;
   final bool dark;
   final double wave;
+  final bool subtle;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -253,14 +270,16 @@ class _LensEdgePainter extends CustomPainter {
       shape,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
+        ..strokeWidth = subtle ? 1 : 1.5
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: .95),
-            tint.withValues(alpha: .12),
-            Colors.white.withValues(alpha: dark ? .35 : .8),
+            Colors.white.withValues(alpha: subtle ? (dark ? .45 : .85) : .95),
+            tint.withValues(alpha: subtle ? (dark ? .10 : .06) : .12),
+            Colors.white.withValues(
+              alpha: subtle ? (dark ? .22 : .60) : (dark ? .35 : .8),
+            ),
           ],
         ).createShader(rect),
     );
@@ -270,5 +289,6 @@ class _LensEdgePainter extends CustomPainter {
   bool shouldRepaint(_LensEdgePainter oldDelegate) =>
       oldDelegate.tint != tint ||
       oldDelegate.dark != dark ||
+      oldDelegate.subtle != subtle ||
       oldDelegate.wave != wave;
 }
