@@ -52,3 +52,35 @@ Future<void> showLyricStyleSheet({
     await player.setDrawLightLyricsEnabled(selected);
   }
 }
+
+/// Inline selection in the player's lyric layout sheet.
+class LyricStyleSelector extends StatelessWidget {
+  const LyricStyleSelector({super.key, required this.player});
+
+  final PlayerController player;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: player,
+    builder: (context, _) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('歌词样式'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final enabled in [false, true])
+              ChoiceChip(
+                label: Text(lyricStyleLabel(enabled)),
+                selected: player.drawLightLyricsEnabled == enabled,
+                onSelected: (_) => player.setDrawLightLyricsEnabled(enabled),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+}

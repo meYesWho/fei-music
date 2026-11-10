@@ -38,7 +38,6 @@ class ThemeController extends ChangeNotifier {
   static const _uiScaleKey = 'theme.ui_scale';
   static const _themeModeKey = 'theme.mode';
   static const _lyricLineGapKey = 'theme.lyric_line_gap';
-  static const _dynamicCoverEnabledKey = 'theme.dynamic_cover_enabled';
 
   /// 全局字体大小档位（1.0 = 标准，1.1 = 大，1.2 = 特大）。
   static const fontScaleOptions = [1.0, 1.1, 1.2];
@@ -73,7 +72,6 @@ class ThemeController extends ChangeNotifier {
   double _fontScale = 1.0;
   double _uiScale = 0.96;
   double _lyricLineGap = 0;
-  bool _dynamicCoverEnabled = false;
   // 车机检测结果缓存（设备不变，启动时检测一次）。
   bool _isAutomotiveDevice = false;
 
@@ -111,7 +109,6 @@ class ThemeController extends ChangeNotifier {
 
   /// Additional spacing between lyric lines in logical pixels.
   double get lyricLineGap => _lyricLineGap;
-  bool get dynamicCoverEnabled => _dynamicCoverEnabled;
   bool get isAutomotiveDevice => _isAutomotiveDevice;
 
   /// 是否使用了非默认种子色。
@@ -149,7 +146,6 @@ class ThemeController extends ChangeNotifier {
     _fontScale = prefs.getDouble(_fontScaleKey) ?? 1.0;
     final lineGap = prefs.getDouble(_lyricLineGapKey) ?? 0;
     _lyricLineGap = lineGap.isFinite ? lineGap.clamp(0, 48) : 0;
-    _dynamicCoverEnabled = prefs.getBool(_dynamicCoverEnabledKey) ?? false;
     final uiScale = prefs.getDouble(_uiScaleKey) ?? 0.96;
     _uiScale = uiScale.isFinite ? uiScale.clamp(0.8, 1.3) : 0.96;
     final opacity = prefs.getDouble(_bgOpacityKey);
@@ -240,14 +236,6 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble(_lyricLineGapKey, value);
-  }
-
-  Future<void> setDynamicCoverEnabled(bool enabled) async {
-    if (_dynamicCoverEnabled == enabled) return;
-    _dynamicCoverEnabled = enabled;
-    notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_dynamicCoverEnabledKey, enabled);
   }
 
   Future<void> setCarModeEnabled(bool enabled) async {

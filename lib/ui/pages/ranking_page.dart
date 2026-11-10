@@ -133,7 +133,7 @@ class RankingSectionState extends State<RankingSection> {
         itemBuilder: (context, index) {
           if (index == 0) {
             return Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 16),
+              padding: const EdgeInsets.only(bottom: 12),
               child: Row(
                 children: [
                   Icon(
@@ -151,28 +151,22 @@ class RankingSectionState extends State<RankingSection> {
                       ),
                     ),
                   ),
-                  if (_error != null)
-                    IconButton(
-                      tooltip: '更新失败，点击重试',
-                      onPressed: _loading ? null : refresh,
-                      icon: Icon(
-                        Icons.refresh_rounded,
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    )
-                  else
-                    IconButton(
-                      tooltip: '刷新排行榜',
-                      onPressed: _loading ? null : refresh,
-                      icon: const Icon(Icons.refresh_rounded),
+                  IconButton.filledTonal(
+                    tooltip: _error != null ? '更新失败，点击重试' : '刷新',
+                    onPressed: _loading ? null : refresh,
+                    icon: const Icon(Icons.refresh_rounded),
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size.square(42),
+                      shape: const CircleBorder(),
                     ),
+                  ),
                 ],
               ),
             );
           }
           final rank = _ranks[index - 1];
           return Padding(
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.only(bottom: 10),
             child: _RankCard(
               rank: rank,
               busy: _playingRank == rank.id,
@@ -214,24 +208,30 @@ class _RankCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Material(
-      color: colors.surfaceContainerLow,
-      elevation: 1,
+      color: Color.alphaBlend(
+        colors.primary.withValues(alpha: .06),
+        colors.surfaceContainerHigh,
+      ),
+      elevation: 0,
       shadowColor: colors.shadow.withValues(alpha: .08),
-      borderRadius: BorderRadius.circular(24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colors.primary.withValues(alpha: .24)),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onOpen,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(10),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final coverSize = math.min(156.0, constraints.maxWidth * .41);
+              final coverSize = math.min(112.0, constraints.maxWidth * .34);
               final cover = Stack(
                 children: [
                   Artwork(
                     url: rank.displayCover,
                     size: coverSize,
-                    borderRadius: 18,
+                    borderRadius: 12,
                   ),
                   Positioned(
                     right: 4,
@@ -259,15 +259,15 @@ class _RankCard extends StatelessWidget {
                     rank.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   for (final item in rank.preview.indexed)
                     Padding(
                       padding: EdgeInsets.only(
-                        bottom: item.$1 == rank.preview.length - 1 ? 0 : 8,
+                        bottom: item.$1 == rank.preview.length - 1 ? 0 : 6,
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -319,14 +319,14 @@ class _RankCard extends StatelessWidget {
               if (constraints.maxWidth < 240) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [cover, const SizedBox(height: 16), tracks],
+                  children: [cover, const SizedBox(height: 10), tracks],
                 );
               }
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   cover,
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 12),
                   Expanded(child: tracks),
                 ],
               );
@@ -369,6 +369,7 @@ class _RankingDetailPageState extends State<RankingDetailPage> {
   var _loading = false;
   var _complete = false;
   var _loadingAll = false;
+  var _preparingPlayback = false;
   String? _error;
 
   @override
@@ -435,12 +436,15 @@ class _RankingDetailPageState extends State<RankingDetailPage> {
 
   Future<void> _prepareAndPlay(Song? selected) async {
     AppHaptics.lightImpact();
-    setState(() => _loadingAll = true);
+    setState(() {
+      _preparingPlayback = true;
+      _loadingAll = selected == null;
+    });
     try {
-      // 首屏和滚动分页结束后才替换全量结果，期间禁止发起新分页。
-      await _pageFuture;
+      // 单曲直接使用已显示的队列；播放全部时等待分页并补齐榜单。
+      if (selected == null) await _pageFuture;
       if (!mounted) return;
-      if (!_complete) {
+      if (selected == null && !_complete) {
         final songs = await widget.api.rankSongs(widget.rank.id);
         if (!mounted) return;
         if (songs.isEmpty) throw StateError('榜单暂无曲目');
@@ -466,9 +470,14 @@ class _RankingDetailPageState extends State<RankingDetailPage> {
       }
       await widget.player.playSong(song, queue: List<Song>.of(_songs));
     } catch (_) {
-      if (mounted) Toast.error('完整榜单加载或播放失败，请重试');
+      if (mounted) Toast.error('榜单播放失败，请重试');
     } finally {
-      if (mounted) setState(() => _loadingAll = false);
+      if (mounted) {
+        setState(() {
+          _loadingAll = false;
+          _preparingPlayback = false;
+        });
+      }
     }
   }
 
@@ -527,16 +536,16 @@ class _RankingDetailPageState extends State<RankingDetailPage> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     child: FilledButton.icon(
-                      onPressed: _songs.isEmpty || _loadingAll
+                      onPressed: _songs.isEmpty || _preparingPlayback
                           ? null
                           : () => _play(),
-                      icon: _loadingAll
+                      icon: _preparingPlayback
                           ? const SizedBox.square(
                               dimension: 20,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.play_arrow_rounded),
-                      label: Text(_loadingAll ? '正在准备完整榜单…' : '播放全部'),
+                      label: Text(_preparingPlayback ? '加载中…' : '播放全部'),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(0, 48),
                       ),
@@ -548,7 +557,7 @@ class _RankingDetailPageState extends State<RankingDetailPage> {
                   itemBuilder: (context, index) {
                     final song = _songs[index];
                     return ListTile(
-                      enabled: !_loadingAll,
+                      enabled: !_preparingPlayback,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 4,

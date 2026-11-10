@@ -73,7 +73,7 @@ class _SearchBucket {
   }
 }
 
-class _SearchPageState extends State<SearchPage> {
+class _SearchPageState extends State<SearchPage> with TickerProviderStateMixin {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
   static const _pageSize = 30;
@@ -84,10 +84,7 @@ class _SearchPageState extends State<SearchPage> {
   final _selectedTypes = {
     for (final platform in _SearchPlatform.values) platform: _SearchType.song,
   };
-  final _pageControllers = {
-    for (final platform in _SearchPlatform.values)
-      platform: PageController(keepPage: false),
-  };
+  final _tabControllers = <_SearchPlatform, TabController>{};
   String _query = '';
   _SearchType get _type => _selectedTypes[_platform]!;
   _SearchBucket get _currentBucket => _buckets[_platform]![_type]!;
@@ -131,6 +128,29 @@ class _SearchPageState extends State<SearchPage> {
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_tabControllers.isNotEmpty) return;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 260);
+    for (final platform in _SearchPlatform.values) {
+      final controller = TabController(
+        length: _SearchType.values.length,
+        vsync: this,
+        animationDuration: duration,
+      );
+      _tabControllers[platform] = controller;
+      controller.addListener(() {
+        if (_platform == platform &&
+            _selectedTypes[platform]!.index != controller.index) {
+          _selectType(platform, _SearchType.values[controller.index]);
+        }
+      });
+    }
+  }
+
   void _onFocusChanged() {
     if (mounted) setState(() {});
   }
@@ -142,7 +162,7 @@ class _SearchPageState extends State<SearchPage> {
     _controller.removeListener(_onTextChanged);
     _controller.dispose();
     _focusNode.dispose();
-    for (final controller in _pageControllers.values) {
+    for (final controller in _tabControllers.values) {
       controller.dispose();
     }
     for (final buckets in _buckets.values) {
@@ -327,29 +347,6 @@ class _SearchPageState extends State<SearchPage> {
     if (_platform == platform) return;
     setState(() => _platform = platform);
     if (_searched) _loadResults(platform, _type);
-  }
-
-  void _switchType(_SearchType type) {
-    if (_type == type) return;
-    final controller = _pageControllers[_platform]!;
-    _selectType(_platform, type);
-    if (controller.hasClients) {
-      if (MediaQuery.disableAnimationsOf(context)) {
-        controller.jumpToPage(type.index);
-      } else {
-        controller.animateToPage(
-          type.index,
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
-        );
-      }
-    } else {
-      controller.dispose();
-      _pageControllers[_platform] = PageController(
-        initialPage: type.index,
-        keepPage: false,
-      );
-    }
   }
 
   void _selectType(_SearchPlatform platform, _SearchType type) {
@@ -573,10 +570,16 @@ class _SearchPageState extends State<SearchPage> {
           elevation: 0,
           toolbarHeight: 64,
           titleSpacing: 4,
-          title: LiquidGlassCapsule(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+          title: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: colorScheme.outlineVariant.withValues(alpha: .35),
+              ),
+            ),
             child: SizedBox(
-              height: 38,
+              height: 44,
               child: Stack(
                 alignment: Alignment.centerLeft,
                 children: [
@@ -587,7 +590,7 @@ class _SearchPageState extends State<SearchPage> {
                     onSubmitted: (_) => _onSubmit(),
                     textAlignVertical: TextAlignVertical.center,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w500,
                       color:
                           (!_focusNode.hasFocus && _controller.text.isNotEmpty)
@@ -598,8 +601,8 @@ class _SearchPageState extends State<SearchPage> {
                     decoration: InputDecoration(
                       isDense: true,
                       prefixIconConstraints: const BoxConstraints(
-                        minWidth: 36,
-                        minHeight: 38,
+                        minWidth: 44,
+                        minHeight: 44,
                       ),
                       prefixIcon: Icon(
                         Icons.search_rounded,
@@ -607,17 +610,18 @@ class _SearchPageState extends State<SearchPage> {
                         size: 20,
                       ),
                       suffixIconConstraints: const BoxConstraints(
-                        minWidth: 36,
-                        minHeight: 38,
+                        minWidth: 44,
+                        minHeight: 44,
                       ),
                       suffixIcon: _controller.text.isNotEmpty
                           ? IconButton(
+                              tooltip: '清空搜索',
                               icon: const Icon(Icons.close_rounded, size: 18),
                               padding: EdgeInsets.zero,
                               splashRadius: 16,
                               constraints: const BoxConstraints(
-                                minWidth: 36,
-                                minHeight: 38,
+                                minWidth: 44,
+                                minHeight: 44,
                               ),
                               onPressed: () {
                                 _controller.clear();
@@ -642,8 +646,8 @@ class _SearchPageState extends State<SearchPage> {
                   ),
                   if (!_focusNode.hasFocus && _controller.text.isNotEmpty)
                     Positioned.fill(
-                      left: 36,
-                      right: 36,
+                      left: 44,
+                      right: 44,
                       child: GestureDetector(
                         behavior: HitTestBehavior.translucent,
                         onTap: () => _focusNode.requestFocus(),
@@ -653,7 +657,7 @@ class _SearchPageState extends State<SearchPage> {
                             child: MarqueeText(
                               text: _controller.text,
                               style: TextStyle(
-                                fontSize: 14.5,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w500,
                                 color: colorScheme.onSurface,
                               ),
@@ -716,38 +720,31 @@ class _SearchPageState extends State<SearchPage> {
     return Column(
       children: [
         _PlatformSelector(platform: _platform, onChanged: _switchPlatform),
-        _TypeSelector(type: _type, onChanged: _switchType),
+        _TypeSelector(controller: _tabControllers[_platform]!),
+        const SizedBox(height: 8),
         Expanded(child: _buildContent(context, text)),
       ],
     );
   }
 
   Widget _buildContent(BuildContext context, String text) {
-    if (_searched && text.isNotEmpty) {
-      final platform = _platform;
-      final controller = _pageControllers[platform]!;
-      if (!controller.hasClients && controller.initialPage != _type.index) {
-        controller.dispose();
-        _pageControllers[platform] = PageController(
-          initialPage: _type.index,
-          keepPage: false,
-        );
-      }
-      return PageView(
-        key: PageStorageKey('search-types-${platform.name}'),
-        controller: _pageControllers[platform],
-        onPageChanged: (index) =>
-            _selectType(platform, _SearchType.values[index]),
-        children: [
-          for (final type in _SearchType.values)
-            _KeepAliveSearchPane(
-              key: PageStorageKey('${platform.name}-${type.name}-$_query'),
-              child: _buildResults(platform, type),
-            ),
-        ],
-      );
-    }
+    final platform = _platform;
+    return TabBarView(
+      key: ValueKey(platform),
+      controller: _tabControllers[platform],
+      children: [
+        for (final type in _SearchType.values)
+          _KeepAliveSearchPane(
+            key: PageStorageKey('${platform.name}-${type.name}-$_query'),
+            child: _searched && text.isNotEmpty
+                ? _buildResults(platform, type)
+                : _buildDiscovery(context, text),
+          ),
+      ],
+    );
+  }
 
+  Widget _buildDiscovery(BuildContext context, String text) {
     if (text.isEmpty) {
       if (_hotLoading) {
         return const _HotSearchSkeleton();
@@ -981,178 +978,79 @@ class _PlatformSelector extends StatelessWidget {
   final ValueChanged<_SearchPlatform> onChanged;
 
   @override
-  Widget build(BuildContext context) => _SearchSegments(
-    labels: const ['酷狗', '网易云'],
-    selectedIndex: platform.index,
-    primary: true,
-    onChanged: (index) => onChanged(_SearchPlatform.values[index]),
-  );
-}
-
-class _TypeSelector extends StatelessWidget {
-  const _TypeSelector({required this.type, required this.onChanged});
-
-  final _SearchType type;
-  final ValueChanged<_SearchType> onChanged;
-
-  @override
-  Widget build(BuildContext context) => _SearchSegments(
-    labels: const ['单曲', '专辑', '歌手'],
-    icons: const [
-      Icons.music_note_rounded,
-      Icons.album_outlined,
-      Icons.person_outline_rounded,
-    ],
-    selectedIndex: type.index,
-    onChanged: (index) => onChanged(_SearchType.values[index]),
-  );
-}
-
-class _SearchSegments extends StatelessWidget {
-  const _SearchSegments({
-    required this.labels,
-    required this.selectedIndex,
-    required this.onChanged,
-    this.primary = false,
-    this.icons,
-  });
-
-  final List<String> labels;
-  final List<IconData>? icons;
-  final int selectedIndex;
-  final ValueChanged<int> onChanged;
-  final bool primary;
-
-  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 220);
     return Padding(
-      padding: EdgeInsets.fromLTRB(18, primary ? 8 : 4, 18, 8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLow.withValues(alpha: .72),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: colors.outlineVariant.withValues(alpha: .55)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHigh.withValues(alpha: .65),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final textSize = MediaQuery.textScalerOf(context).scale(14);
-              final stacked =
-                  icons != null &&
-                  (constraints.maxWidth - (labels.length - 1) * 8) /
-                          labels.length <
-                      textSize * 3 + 40;
-              return Row(
-                children: [
-                  for (var index = 0; index < labels.length; index++) ...[
-                    if (index > 0) const SizedBox(width: 8),
-                    Expanded(
-                      child: Semantics(
-                        selected: selectedIndex == index,
-                        button: true,
-                        child: AnimatedContainer(
-                          duration: duration,
-                          curve: Curves.easeOutCubic,
-                          decoration: BoxDecoration(
-                            color: selectedIndex == index
-                                ? (primary
-                                      ? colors.primaryContainer
-                                      : colors.primary)
-                                : colors.surface.withValues(alpha: .80),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: selectedIndex == index
-                                  ? colors.primary.withValues(alpha: .32)
-                                  : colors.outlineVariant.withValues(
-                                      alpha: .70,
-                                    ),
-                            ),
-                          ),
-                          child: Material(
-                            color: Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: () {
-                                AppHaptics.selectionClick();
-                                onChanged(index);
-                              },
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 48,
+              for (final entry in const ['酷狗', '网易云'].indexed)
+                Semantics(
+                  selected: platform.index == entry.$1,
+                  button: true,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: AnimatedContainer(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                      decoration: BoxDecoration(
+                        color: platform.index == entry.$1
+                            ? colors.surface
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: platform.index == entry.$1
+                            ? [
+                                BoxShadow(
+                                  color: colors.shadow.withValues(alpha: .06),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
                                 ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 10,
-                                  ),
-                                  child: AnimatedDefaultTextStyle(
-                                    duration: duration,
-                                    style:
-                                        (Theme.of(
-                                                  context,
-                                                ).textTheme.titleSmall ??
-                                                const TextStyle())
-                                            .copyWith(
-                                              fontSize: 14,
-                                              fontWeight: selectedIndex == index
-                                                  ? FontWeight.w700
-                                                  : FontWeight.w500,
-                                              color: selectedIndex == index
-                                                  ? (primary
-                                                        ? colors
-                                                              .onPrimaryContainer
-                                                        : colors.onPrimary)
-                                                  : colors.onSurfaceVariant,
-                                            ),
-                                    child: Flex(
-                                      direction: stacked
-                                          ? Axis.vertical
-                                          : Axis.horizontal,
-                                      mainAxisSize: MainAxisSize.min,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        if (icons != null) ...[
-                                          ExcludeSemantics(
-                                            child: Icon(
-                                              icons![index],
-                                              size: 18,
-                                              color: selectedIndex == index
-                                                  ? (primary
-                                                        ? colors
-                                                              .onPrimaryContainer
-                                                        : colors.onPrimary)
-                                                  : colors.onSurfaceVariant,
-                                            ),
-                                          ),
-                                          SizedBox(
-                                            width: stacked ? 0 : 6,
-                                            height: stacked ? 4 : 0,
-                                          ),
-                                        ],
-                                        if (stacked)
-                                          Text(
-                                            labels[index],
-                                            textAlign: TextAlign.center,
-                                          )
-                                        else
-                                          Flexible(
-                                            child: Text(
-                                              labels[index],
-                                              textAlign: TextAlign.center,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
+                              ]
+                            : null,
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () {
+                            AppHaptics.selectionClick();
+                            onChanged(_SearchPlatform.values[entry.$1]);
+                          },
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: 80,
+                              minHeight: 44,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                              child: Center(
+                                widthFactor: 1,
+                                heightFactor: 1,
+                                child: Text(
+                                  entry.$2,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    height: 1.2,
+                                    fontWeight: platform.index == entry.$1
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: platform.index == entry.$1
+                                        ? colors.primary
+                                        : colors.onSurfaceVariant,
                                   ),
                                 ),
                               ),
@@ -1161,14 +1059,55 @@ class _SearchSegments extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ],
-                ],
-              );
-            },
-          ),
+                  ),
+                ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _TypeSelector extends StatelessWidget {
+  const _TypeSelector({required this.controller});
+
+  final TabController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TabBar(
+        controller: controller,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 18),
+        labelColor: colors.primary,
+        unselectedLabelColor: colors.onSurfaceVariant,
+        labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        unselectedLabelStyle: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+        ),
+        indicator: UnderlineTabIndicator(
+          borderSide: BorderSide(color: colors.primary, width: 3),
+          borderRadius: BorderRadius.circular(3),
+          insets: const EdgeInsets.symmetric(horizontal: 5),
+        ),
+        indicatorSize: TabBarIndicatorSize.label,
+        dividerColor: Colors.transparent,
+        overlayColor: WidgetStatePropertyAll(
+          colors.primary.withValues(alpha: .06),
+        ),
+        onTap: (_) => AppHaptics.selectionClick(),
+        tabs: const [
+          Tab(text: '单曲', height: 48),
+          Tab(text: '专辑', height: 48),
+          Tab(text: '歌手', height: 48),
+        ],
       ),
     );
   }
@@ -2100,6 +2039,7 @@ class _SearchResults extends StatelessWidget {
                               showSongActionSheet(
                                 context: context,
                                 song: song,
+                                player: player,
                                 actions: [
                                   SongSheetAction(
                                     icon: Icons.queue_music_rounded,

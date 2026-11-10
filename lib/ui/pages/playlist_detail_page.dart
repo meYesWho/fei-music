@@ -2116,6 +2116,7 @@ class _SongRow extends StatelessWidget {
                       showSongActionSheet(
                         context: context,
                         song: song,
+                        player: player,
                         actions: [
                           SongSheetAction(
                             icon: Icons.queue_music_rounded,

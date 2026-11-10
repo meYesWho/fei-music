@@ -10,79 +10,81 @@ class HomeTopTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     const tabs = <(String, IconData)>[
       ('推荐', Icons.auto_awesome_rounded),
       ('排行榜', Icons.leaderboard_rounded),
       ('电台', Icons.radio_rounded),
+      ('听书', Icons.headphones_rounded),
     ];
+    final style = DefaultTextStyle.of(
+      context,
+    ).style.copyWith(fontSize: 13, height: 1.25, fontWeight: FontWeight.w700);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final widths = tabs.map((tab) {
+      final painter = TextPainter(
+        text: TextSpan(text: tab.$1, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: textScaler,
+      )..layout();
+      final width = painter.width + 40;
+      painter.dispose();
+      return width;
+    }).toList();
+    final naturalWidth = widths.reduce((a, b) => a + b) + (tabs.length - 1) * 8;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth.clamp(0.0, 320.0).toDouble();
-        final fontSize = MediaQuery.textScalerOf(context).scale(14);
-        final stacked = (width - 24) / tabs.length < fontSize * 3 + 32;
-        final visualHeight =
-            (stacked ? 18 + 4 + fontSize * 1.25 + 8 : fontSize * 1.25 + 12)
-                .clamp(36.0, double.infinity)
-                .toDouble();
+        final width = naturalWidth.clamp(0.0, constraints.maxWidth).toDouble();
+        final stacked = width < naturalWidth;
+        final visualHeight = stacked
+            ? (textScaler.scale(13) * 1.25 + 32).clamp(36.0, double.infinity)
+            : 36.0;
         return SizedBox(
           width: width,
           height: visualHeight + 12,
           child: Row(
             children: [
-              for (final tab in tabs.indexed)
+              for (final tab in tabs.indexed) ...[
+                if (tab.$1 > 0) const SizedBox(width: 8),
                 Expanded(
+                  flex: (widths[tab.$1] * 100).round(),
                   child: Semantics(
                     selected: index == tab.$1,
                     button: true,
                     child: Material(
                       color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        splashFactory: NoSplash.splashFactory,
-                        highlightColor: scheme.primary.withValues(alpha: .045),
-                        hoverColor: scheme.primary.withValues(alpha: .035),
-                        focusColor: scheme.primary.withValues(alpha: .10),
+                        borderRadius: BorderRadius.circular(10),
                         onTap: () {
                           AppHaptics.selectionClick();
                           onChanged(tab.$1);
                         },
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 6,
-                            horizontal: 3,
-                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 6),
                           child: AnimatedContainer(
                             duration: MediaQuery.disableAnimationsOf(context)
                                 ? Duration.zero
                                 : const Duration(milliseconds: 180),
                             curve: Curves.easeOutCubic,
                             height: visualHeight,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
                             decoration: BoxDecoration(
                               color: index == tab.$1
-                                  ? Color.alphaBlend(
-                                      scheme.primary.withValues(
-                                        alpha: dark ? .18 : .085,
-                                      ),
-                                      scheme.surface.withValues(alpha: .80),
-                                    )
-                                  : scheme.surface.withValues(alpha: .35),
+                                  ? scheme.primary
+                                  : scheme.surfaceContainerHigh,
                               border: Border.all(
                                 color: index == tab.$1
-                                    ? scheme.primary.withValues(alpha: .14)
-                                    : scheme.outlineVariant.withValues(
-                                        alpha: .20,
-                                      ),
+                                    ? scheme.primary
+                                    : scheme.outlineVariant,
                               ),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: IconTheme(
                               data: IconThemeData(
-                                size: 18,
+                                size: 16,
                                 color: index == tab.$1
-                                    ? scheme.primary
-                                    : scheme.onSurfaceVariant,
+                                    ? scheme.onPrimary
+                                    : scheme.onSurface,
                               ),
                               child: Builder(
                                 builder: (context) => Flex(
@@ -93,19 +95,13 @@ class HomeTopTabs extends StatelessWidget {
                                   children: [
                                     ExcludeSemantics(child: Icon(tab.$2.$2)),
                                     SizedBox(
-                                      width: stacked ? 0 : 6,
+                                      width: stacked ? 0 : 4,
                                       height: stacked ? 4 : 0,
                                     ),
                                     Text(
                                       tab.$2.$1,
                                       maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        height: 1.25,
-                                        fontWeight: index == tab.$1
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
+                                      style: style.copyWith(
                                         color: IconTheme.of(context).color,
                                       ),
                                     ),
@@ -119,6 +115,7 @@ class HomeTopTabs extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
         );

@@ -438,6 +438,8 @@ class Song {
     required this.title,
     required this.artist,
     required this.hash,
+    this.mvId,
+    this.mvHash,
     this.albumId,
     this.albumAudioId,
     this.albumName,
@@ -453,6 +455,10 @@ class Song {
   final String title;
   final String artist;
   final String hash;
+
+  /// Video references from Kugou song-search `mvdata`, distinct from audio hash.
+  final String? mvId;
+  final String? mvHash;
   final String? albumId;
   final String? albumAudioId;
   final String? albumName;
@@ -529,11 +535,14 @@ class Song {
       title = stripArtistNamePrefix(title, resolvedArtist);
     }
 
+    final mv = _mvReference(json);
     return Song(
       id: songId ?? hash,
       title: title ?? '未知歌曲',
       artist: resolvedArtist,
       hash: hash,
+      mvId: mv.id,
+      mvHash: mv.hash,
       albumId: asString(json['AlbumID']) ?? asString(json['album_id']),
       albumAudioId: songId,
       albumName: asString(json['AlbumName']) ?? asString(json['album_name']),
@@ -561,11 +570,14 @@ class Song {
         asString(json['songname']) ??
         asString(json['filename']) ??
         '未知歌曲';
+    final mv = _mvReference(json);
     return Song(
       id: audioId ?? hash,
       title: stripArtistNamePrefix(rawTitle, author),
       artist: author,
       hash: hash,
+      mvId: mv.id,
+      mvHash: mv.hash,
       albumId: asString(json['album_id']),
       albumAudioId: asString(json['album_audio_id']),
       albumName: asString(json['album_name']),
@@ -590,11 +602,14 @@ class Song {
         : authorName ?? '未知艺人';
     final rawTitle = asString(json['songname']) ?? '未知歌曲';
     final hash = asString(json['hash']) ?? '';
+    final mv = _mvReference(json);
     return Song(
       id: mixSongId ?? songId ?? hash,
       title: stripArtistNamePrefix(rawTitle, resolvedArtist),
       artist: resolvedArtist,
       hash: hash,
+      mvId: mv.id,
+      mvHash: mv.hash,
       albumId: asString(json['album_id']),
       albumAudioId: mixSongId ?? songId,
       albumName: asString(json['album_name']),
@@ -618,6 +633,7 @@ class Song {
         : asString(json['author_name']) ?? '未知艺人';
     final rawTitle =
         asString(json['songname']) ?? asString(json['audio_name']) ?? '未知歌曲';
+    final mv = _mvReference(json);
     return Song(
       id: asString(json['mixsongid']) ?? songId ?? asString(json['hash']) ?? '',
       title: stripArtistNamePrefix(rawTitle, resolvedArtist),
@@ -627,6 +643,8 @@ class Song {
           asString(json['hash_320']) ??
           asString(json['hash_flac']) ??
           '',
+      mvId: mv.id,
+      mvHash: mv.hash,
       albumId: asString(json['album_id']),
       albumAudioId: asString(json['mixsongid']) ?? songId,
       albumName: asString(json['album_name']),
@@ -648,11 +666,14 @@ class Song {
         : authorName ?? '未知艺人';
     final rawTitle = asString(json['songname']) ?? '未知歌曲';
     final transParam = asMap(json['trans_param']);
+    final mv = _mvReference(json);
     return Song(
       id: songId ?? mixSongId ?? asString(json['hash']) ?? '',
       title: stripArtistNamePrefix(rawTitle, resolvedArtist),
       artist: resolvedArtist,
       hash: asString(json['hash']) ?? '',
+      mvId: mv.id,
+      mvHash: mv.hash,
       albumId: asString(json['album_id']),
       albumAudioId: mixSongId ?? songId,
       coverUrl: normalizeImageUrl(asString(transParam['union_cover'])),
@@ -671,11 +692,14 @@ class Song {
     final albumInfo = json['albuminfo'];
     final albumMap = albumInfo is Map<String, dynamic> ? albumInfo : null;
 
+    final mv = _mvReference(json);
     return Song(
       id: asString(json['fileid']) ?? asString(json['hash']) ?? '',
       title: stripArtistNamePrefix(rawTitle, resolvedArtist),
       artist: resolvedArtist,
       hash: asString(json['hash']) ?? '',
+      mvId: mv.id,
+      mvHash: mv.hash,
       albumId: asString(json['album_id']) ?? asString(albumMap?['album_id']),
       albumAudioId:
           asString(json['mixsongid']) ??
@@ -714,6 +738,7 @@ class Song {
         asString(json['audio_name']) ?? asString(json['name']) ?? '未知歌曲';
     final transParam = asMap(json['trans_param']);
 
+    final mv = _mvReference(json);
     return Song(
       id:
           asString(json['album_audio_id']) ??
@@ -723,6 +748,8 @@ class Song {
       title: stripArtistNamePrefix(rawTitle, resolvedArtist),
       artist: resolvedArtist,
       hash: asString(json['hash']) ?? '',
+      mvId: mv.id,
+      mvHash: mv.hash,
       albumId: asString(json['album_id']),
       albumAudioId: asString(json['album_audio_id']),
       albumName: asString(json['album_name']),
@@ -755,6 +782,7 @@ class Song {
     final artistName = artists.map((artist) => artist.name).join(' / ');
     final transParam = asMap(json['trans_param']);
 
+    final mv = _mvReference(json);
     return Song(
       id:
           asString(json['album_audio_id']) ??
@@ -771,6 +799,8 @@ class Song {
           asString(json['hash_320']) ??
           asString(json['hash_flac']) ??
           '',
+      mvId: mv.id,
+      mvHash: mv.hash,
       albumId: asString(json['album_id']),
       albumAudioId:
           asString(json['album_audio_id']) ??
@@ -815,6 +845,7 @@ class Song {
         : asString(base['author_name']) ?? '未知艺人';
     final rawTitle = asString(base['audio_name']) ?? '未知歌曲';
 
+    final mv = _mvReference(json);
     return Song(
       id:
           asString(audioInfo['hash']) ??
@@ -824,6 +855,8 @@ class Song {
       title: stripArtistNamePrefix(rawTitle, resolvedArtist),
       artist: resolvedArtist,
       hash: asString(audioInfo['hash']) ?? '',
+      mvId: mv.id,
+      mvHash: mv.hash,
       albumId: asString(base['album_id']),
       albumAudioId: asString(audioInfo['hash']) ?? asString(json['id']),
       albumName: asString(albumInfo['album_name']),
@@ -839,6 +872,8 @@ class Song {
         'title': title,
         'artist': artist,
         'hash': hash,
+        if (mvId != null) 'mvId': mvId,
+        if (mvHash != null) 'mvHash': mvHash,
         'albumId': albumId,
         'albumAudioId': albumAudioId,
         'albumName': albumName,
@@ -874,6 +909,8 @@ class Song {
       title: asString(json['title']) ?? '未知歌曲',
       artist: asString(json['artist']) ?? '未知艺人',
       hash: asString(json['hash']) ?? '',
+      mvId: asString(json['mvId']),
+      mvHash: asString(json['mvHash']),
       albumId: asString(json['albumId']),
       albumAudioId: asString(json['albumAudioId']),
       albumName: asString(json['albumName']),
@@ -892,6 +929,20 @@ class Song {
       isCloudDrive: json['isCloudDrive'] == true,
       source: source,
     );
+  }
+
+  static ({String? id, String? hash}) _mvReference(Map<String, dynamic> json) {
+    for (final value in asList(json['mvdata']).whereType<Map>()) {
+      final item = asMap(value);
+      final rawId = asString(item['id'])?.trim();
+      final rawHash = asString(item['hash'])?.trim();
+      final id = rawId == null || rawId.isEmpty || rawId == '0' ? null : rawId;
+      final hash = rawHash == null || rawHash.isEmpty || rawHash == '0'
+          ? null
+          : rawHash;
+      if (id != null || hash != null) return (id: id, hash: hash);
+    }
+    return (id: null, hash: null);
   }
 }
 

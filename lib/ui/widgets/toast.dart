@@ -178,7 +178,7 @@ class _ToastViewState extends State<_ToastView>
                           .withValues(alpha: isDark ? .96 : .98),
                       borderRadius: BorderRadius.circular(AppRadius.lg),
                       border: Border.all(
-                        color: accentColor.withValues(alpha: .28),
+                        color: colorScheme.primary.withValues(alpha: isDark ? .40 : .28),
                         width: 1,
                       ),
                       boxShadow: [

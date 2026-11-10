@@ -21,6 +21,7 @@ class _Request {
 class _Api implements MusicApi {
   final requests = <_Request>[];
   final albumKeywords = <String>[];
+  final artistKeywords = <String>[];
 
   @override
   Future<List<SearchHotCategory>> searchHotKeywords() async => [];
@@ -61,6 +62,16 @@ class _Api implements MusicApi {
   }
 
   @override
+  Future<List<ArtistRef>> searchArtists(
+    String keywords, {
+    int page = 1,
+    int pageSize = 30,
+  }) async {
+    artistKeywords.add(keywords);
+    return [const ArtistRef(id: 'artist', name: 'Artist Result')];
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -86,7 +97,13 @@ class _Player extends ChangeNotifier implements PlayerController {
 Song _song(String title) =>
     Song(id: title, hash: title, title: title, artist: 'Artist');
 
-Future<_Api> _openSearch(WidgetTester tester, {bool carMode = false}) async {
+Future<_Api> _openSearch(
+  WidgetTester tester, {
+  bool carMode = false,
+  Brightness brightness = Brightness.light,
+  double textScale = 1,
+  bool reduceMotion = false,
+}) async {
   SharedPreferences.setMockInitialValues({});
   final theme = ThemeController();
   if (carMode) await theme.setCarModeEnabled(true);
@@ -107,6 +124,14 @@ Future<_Api> _openSearch(WidgetTester tester, {bool carMode = false}) async {
   });
   await tester.pumpWidget(
     MaterialApp(
+      theme: ThemeData(brightness: brightness),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(textScale),
+          disableAnimations: reduceMotion,
+        ),
+        child: child!,
+      ),
       home: SearchPage(api: api, auth: auth, player: player),
     ),
   );
@@ -120,6 +145,81 @@ Future<void> _typeAndWait(WidgetTester tester, String text) async {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('tabs fit large text and reduced motion at $brightness', (
+      tester,
+    ) async {
+      await _openSearch(
+        tester,
+        brightness: brightness,
+        textScale: 2.5,
+        reduceMotion: true,
+      );
+      tester.view.physicalSize = const Size(320, 800);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TabBar>(find.byType(TabBar))
+            .controller!
+            .animationDuration,
+        Duration.zero,
+      );
+      await tester.tap(find.text('歌手'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 2);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('type tabs swipe both ways before searching', (tester) async {
+    await _openSearch(tester);
+    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.text('MV'), findsNothing);
+    await tester.drag(find.byType(TabBarView), const Offset(-320, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+    await tester.drag(find.byType(TabBarView), const Offset(320, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'type tabs sync taps and swipes while retaining results per platform',
+    (tester) async {
+      final api = await _openSearch(tester);
+      await _typeAndWait(tester, 'music');
+      api.requests.single.result.complete([_song('Song Result')]);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(TabBarView), const Offset(-320, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Album Result'), findsOneWidget);
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+      await tester.drag(find.byType(TabBarView), const Offset(-320, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Artist Result'), findsOneWidget);
+      await tester.tap(find.text('单曲'));
+      await tester.pumpAndSettle();
+      expect(find.text('Song Result'), findsOneWidget);
+      expect(api.requests.length, 1);
+      await tester.tap(find.text('专辑'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('网易云'));
+      await tester.pump();
+      api.requests.last.result.complete([_song('NetEase Result')]);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
+      expect(find.text('NetEase Result'), findsOneWidget);
+      await tester.tap(find.text('酷狗'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+      expect(find.text('Album Result'), findsOneWidget);
+      expect(api.albumKeywords, ['music']);
+      expect(api.artistKeywords, ['music']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final carMode in [false, true]) {
     testWidgets('typing debounces results and keeps focus (car: $carMode)', (
       tester,
@@ -192,7 +292,8 @@ void main() {
       await tester.pump();
       api.requests.first.result.complete([_song('Cleared Result')]);
       await tester.pump();
-      expect(find.byType(PageView), findsNothing);
+      expect(find.byType(TabBarView), findsOneWidget);
+      expect(find.text('Cleared Result'), findsNothing);
       await _typeAndWait(tester, 'same');
       expect(api.requests, hasLength(2));
       api.requests.last.result.complete([_song('Reloaded Result')]);
@@ -259,6 +360,8 @@ void main() {
     expect(api.albumKeywords, isEmpty);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(api.albumKeywords, ['album term']);
     expect(find.text('Album Result'), findsOneWidget);
     expect(api.requests, isEmpty);

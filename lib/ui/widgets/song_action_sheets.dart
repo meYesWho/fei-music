@@ -13,6 +13,8 @@ import 'artwork.dart';
 import 'song_artwork.dart';
 import 'liquid_glass_ui.dart';
 import 'toast.dart';
+import '../../services/mv_service.dart';
+import 'mv_playback.dart';
 
 class SongSheetAction {
   const SongSheetAction({
@@ -40,6 +42,7 @@ Future<void> showSongActionSheet({
   required BuildContext context,
   required Song song,
   required List<SongSheetAction> actions,
+  PlayerController? player,
   int gridColumns = 3,
   bool compactGrid = false,
   bool showSongHeader = true,
@@ -48,6 +51,29 @@ Future<void> showSongActionSheet({
       MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
   // 左侧滑入弹窗是车机专属交互，普通横屏用标准底部弹窗。
   final isCarMode = isLandscape && ThemeController.instance.carModeEnabled;
+
+  // Keep other actions responsive while MV metadata is checked once.
+  final video = player?.api.mv
+      .forSong(song)
+      .then<MusicVideo?>(
+        (value) => value,
+        onError: (Object _, StackTrace _) => null,
+      );
+  List<SongSheetAction> withVideo(MusicVideo? mv) => [
+    ...actions,
+    if (mv != null && player != null)
+      SongSheetAction(
+        icon: Icons.music_video_rounded,
+        title: '播放 MV',
+        isGrid: compactGrid,
+        onTap: () => playMusicVideo(
+          service: player.api.mv,
+          video: mv,
+          onBeforePlay: player.pause,
+          isActive: () => context.mounted,
+        ),
+      ),
+  ];
 
   if (isCarMode) {
     return showGeneralDialog<void>(
@@ -64,7 +90,14 @@ Future<void> showSongActionSheet({
             width: 320,
             child: LiquidGlassListSurface(
               borderRadius: AppRadius.lg,
-              child: _buildCarActionDialogContent(context, song, actions),
+              child: FutureBuilder<MusicVideo?>(
+                future: video,
+                builder: (context, snapshot) => _buildCarActionDialogContent(
+                  context,
+                  song,
+                  withVideo(snapshot.data),
+                ),
+              ),
             ),
           ),
         );
@@ -84,161 +117,162 @@ Future<void> showSongActionSheet({
     );
   }
 
-  final gridActions = actions.where((a) => a.isGrid).toList();
-  final listActions = actions.where((a) => !a.isGrid).toList();
-
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: false,
     backgroundColor: Colors.transparent,
-    builder: (sheetContext) {
-      final colorScheme = Theme.of(sheetContext).colorScheme;
-      final isDark = colorScheme.brightness == Brightness.dark;
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-        child: LiquidGlassListSurface(
-          borderRadius: 28,
-          child: SafeArea(
-            child: SingleChildScrollView(
-              padding: compactGrid
-                  ? const EdgeInsets.fromLTRB(12, 4, 12, 14)
-                  : const EdgeInsets.fromLTRB(20, 4, 20, 18),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    height: 28,
-                    child: Center(
-                      child: Container(
-                        width: 34,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: colorScheme.onSurfaceVariant.withValues(
-                            alpha: .34,
+    builder: (sheetContext) => FutureBuilder<MusicVideo?>(
+      future: video,
+      builder: (sheetContext, snapshot) {
+        final availableActions = withVideo(snapshot.data);
+        final gridActions = availableActions.where((a) => a.isGrid).toList();
+        final listActions = availableActions.where((a) => !a.isGrid).toList();
+        final colorScheme = Theme.of(sheetContext).colorScheme;
+        final isDark = colorScheme.brightness == Brightness.dark;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          child: LiquidGlassListSurface(
+            borderRadius: 28,
+            child: SafeArea(
+              child: SingleChildScrollView(
+                padding: compactGrid
+                    ? const EdgeInsets.fromLTRB(12, 4, 12, 14)
+                    : const EdgeInsets.fromLTRB(20, 4, 20, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      height: 28,
+                      child: Center(
+                        child: Container(
+                          width: 34,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: colorScheme.onSurfaceVariant.withValues(
+                              alpha: .34,
+                            ),
+                            borderRadius: BorderRadius.circular(2),
                           ),
-                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
                     ),
-                  ),
-                  if (showSongHeader)
-                    Row(
-                      children: [
-                        SongArtwork(song: song, size: 56, borderRadius: 12),
-                        const SizedBox(width: 14),
-                        Expanded(
+                    if (showSongHeader)
+                      Row(
+                        children: [
+                          SongArtwork(song: song, size: 56, borderRadius: 12),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  song.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(sheetContext)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  song.artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(sheetContext)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    if (gridActions.isNotEmpty || listActions.isNotEmpty) ...[
+                      SizedBox(height: showSongHeader ? 18 : 4),
+                      if (gridActions.isNotEmpty) ...[
+                        _ActionSectionLabel(title: '快捷操作'),
+                        SizedBox(height: compactGrid ? 10 : 6),
+                        _ActionGroupSurface(
+                          plain: compactGrid,
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                song.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(sheetContext)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                song.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(sheetContext)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                              ),
+                              for (
+                                var row = 0;
+                                row * gridColumns < gridActions.length;
+                                row++
+                              ) ...[
+                                if (row > 0 && !compactGrid)
+                                  Divider(
+                                    height: 1,
+                                    indent: 12,
+                                    endIndent: 12,
+                                    color: colorScheme.outlineVariant
+                                        .withValues(alpha: isDark ? .35 : .5),
+                                  ),
+                                Row(
+                                  children: [
+                                    for (var col = 0; col < gridColumns; col++)
+                                      Expanded(
+                                        child:
+                                            row * gridColumns + col <
+                                                gridActions.length
+                                            ? _GridItem(
+                                                action:
+                                                    gridActions[row *
+                                                            gridColumns +
+                                                        col],
+                                                compact: compactGrid,
+                                              )
+                                            : SizedBox(
+                                                height: compactGrid ? 94 : 80,
+                                              ),
+                                      ),
+                                  ],
+                                ),
+                              ],
                             ],
                           ),
                         ),
                       ],
-                    ),
-                  if (gridActions.isNotEmpty || listActions.isNotEmpty) ...[
-                    SizedBox(height: showSongHeader ? 18 : 4),
-                    if (gridActions.isNotEmpty) ...[
-                      _ActionSectionLabel(title: '快捷操作'),
-                      SizedBox(height: compactGrid ? 10 : 6),
-                      _ActionGroupSurface(
-                        plain: compactGrid,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (
-                              var row = 0;
-                              row * gridColumns < gridActions.length;
-                              row++
-                            ) ...[
-                              if (row > 0 && !compactGrid)
-                                Divider(
-                                  height: 1,
-                                  indent: 12,
-                                  endIndent: 12,
-                                  color: colorScheme.outlineVariant.withValues(
-                                    alpha: isDark ? .35 : .5,
+                      if (listActions.isNotEmpty) ...[
+                        if (gridActions.isNotEmpty) const SizedBox(height: 16),
+                        _ActionSectionLabel(title: '更多操作'),
+                        const SizedBox(height: 6),
+                        _ActionGroupSurface(
+                          child: Column(
+                            children: [
+                              for (
+                                var index = 0;
+                                index < listActions.length;
+                                index++
+                              ) ...[
+                                if (index > 0)
+                                  Divider(
+                                    height: 1,
+                                    indent: 52,
+                                    color: colorScheme.outlineVariant
+                                        .withValues(alpha: isDark ? .35 : .5),
                                   ),
-                                ),
-                              Row(
-                                children: [
-                                  for (var col = 0; col < gridColumns; col++)
-                                    Expanded(
-                                      child:
-                                          row * gridColumns + col <
-                                              gridActions.length
-                                          ? _GridItem(
-                                              action:
-                                                  gridActions[row *
-                                                          gridColumns +
-                                                      col],
-                                              compact: compactGrid,
-                                            )
-                                          : SizedBox(
-                                              height: compactGrid ? 94 : 80,
-                                            ),
-                                    ),
-                                ],
-                              ),
+                                _SongActionTile(action: listActions[index]),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
-                    if (listActions.isNotEmpty) ...[
-                      if (gridActions.isNotEmpty) const SizedBox(height: 16),
-                      _ActionSectionLabel(title: '更多操作'),
-                      const SizedBox(height: 6),
-                      _ActionGroupSurface(
-                        child: Column(
-                          children: [
-                            for (
-                              var index = 0;
-                              index < listActions.length;
-                              index++
-                            ) ...[
-                              if (index > 0)
-                                Divider(
-                                  height: 1,
-                                  indent: 52,
-                                  color: colorScheme.outlineVariant.withValues(
-                                    alpha: isDark ? .35 : .5,
-                                  ),
-                                ),
-                              _SongActionTile(action: listActions[index]),
-                            ],
-                          ],
-                        ),
-                      ),
+                      ],
                     ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
 }
 

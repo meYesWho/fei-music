@@ -161,59 +161,67 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets(
-    'player more menu opens a lyric style choice without changing the default',
-    (tester) async {
-      tester.view.physicalSize = const Size(400, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      SharedPreferences.setMockInitialValues({});
-      final theme = ThemeController();
-      final player = await createPlayer();
-      final auth = AuthController(player.api, CacheService());
-      player.restoreFromServerQueue(const [
-        models.Song(
-          id: 'test',
-          hash: 'test',
-          title: 'Test song',
-          artist: 'Singer',
-        ),
-      ]);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PlayerPage(player: player, auth: auth),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('更多'));
-      await tester.pumpAndSettle();
-      expect(find.text('歌词样式'), findsOneWidget);
-      expect(find.text('标准'), findsOneWidget);
-      expect(player.drawLightLyricsEnabled, isFalse);
-      await tester.tap(find.text('歌词样式'));
-      await tester.pumpAndSettle();
-      expect(find.widgetWithText(RadioListTile<bool>, '标准'), findsOneWidget);
-      expect(find.widgetWithText(RadioListTile<bool>, '舞台'), findsOneWidget);
-      expect(player.drawLightLyricsEnabled, isFalse);
-      await tester.tap(find.widgetWithText(RadioListTile<bool>, '舞台'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(player.drawLightLyricsEnabled, isTrue);
-      final stage = find.byWidgetPredicate(
-        (widget) =>
-            widget is CustomPaint &&
-            widget.painter is FreeformLyricAtmospherePainter,
-      );
-      expect(stage, findsOneWidget);
-      expect(tester.getSize(stage), const Size(400, 800));
-      await tester.pumpWidget(const SizedBox());
-      player.dispose();
-      auth.dispose();
-      theme.dispose();
-      await tester.pump();
-    },
-  );
+  testWidgets('lyric layout contains style and a draggable font control', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final theme = ThemeController();
+    final player = await createPlayer();
+    final auth = AuthController(player.api, CacheService());
+    player.restoreFromServerQueue(const [
+      models.Song(
+        id: 'test',
+        hash: 'test',
+        title: 'Test song',
+        artist: 'Singer',
+      ),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlayerPage(player: player, auth: auth),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    expect(find.text('歌词样式'), findsNothing);
+    expect(find.text('动态封面'), findsNothing);
+    await tester.tap(find.text('歌词排版'));
+    await tester.pumpAndSettle();
+    expect(find.text('歌词样式'), findsOneWidget);
+    final scale = find.byKey(const ValueKey('lyric-font-scale'));
+    expect(scale, findsOneWidget);
+    await tester.drag(scale, const Offset(60, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(scale).value, greaterThan(1));
+    expect(find.text('标准'), findsOneWidget);
+    expect(player.drawLightLyricsEnabled, isFalse);
+    expect(find.widgetWithText(ChoiceChip, '标准'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, '舞台'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, '舞台'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(player.drawLightLyricsEnabled, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 500));
+    final stage = find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint &&
+          widget.painter is FreeformLyricAtmospherePainter,
+    );
+    expect(stage, findsOneWidget);
+    expect(tester.getSize(stage), const Size(400, 800));
+    await tester.pumpWidget(const SizedBox());
+    player.dispose();
+    auth.dispose();
+    theme.dispose();
+    await tester.pump();
+  });
 
   testWidgets('stage renders current and next two synchronized lyric lines', (
     tester,
@@ -381,7 +389,9 @@ void main() {
         }
 
         await showStage(false);
-        final dynamic sourceState = tester.state(find.byKey(ObjectKey(controller)));
+        final dynamic sourceState = tester.state(
+          find.byKey(ObjectKey(controller)),
+        );
         expect(sourceState.style.textStyle, style.textStyle);
         expect(sourceState.style.activeStyle, style.activeStyle);
         expect(sourceState.style.translationStyle, style.translationStyle);

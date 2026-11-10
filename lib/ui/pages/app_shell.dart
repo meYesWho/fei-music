@@ -57,10 +57,10 @@ class _AppShellState extends State<AppShell>
     with SingleTickerProviderStateMixin {
   var _index = 1; // Default to '推荐' tab (index 1) in landscape
   var _lastHomeTab =
-      1; // 首页分区：1 推荐、2 电台、3 排行榜。
+      1; // 首页分区：1 推荐、2 电台、3 排行榜、4 听书。
   int get _homeSectionIndex {
     final tab = _index == 0 ? _lastHomeTab : _index;
-    return switch (tab) { 3 => 1, 2 => 2, _ => 0 };
+    return switch (tab) { 3 => 1, 2 => 2, 4 => 3, _ => 0 };
   }
   final _navigatorKey = GlobalKey<NavigatorState>();
 
@@ -315,7 +315,7 @@ class _AppShellState extends State<AppShell>
                               onTabSwitch: (index) {
                                 setState(() {
                                   _index = index;
-                                  if (index >= 1 && index <= 3) {
+                                  if (index >= 1 && index <= 4) {
                                     _lastHomeTab = index;
                                   }
                                 });
@@ -378,7 +378,7 @@ class _AppShellState extends State<AppShell>
       onTabSwitch: (index) {
         setState(() {
           _index = index;
-          if (index >= 1 && index <= 3) {
+          if (index >= 1 && index <= 4) {
             _lastHomeTab = index;
           }
         });
@@ -459,7 +459,7 @@ class _AppShellState extends State<AppShell>
   }
 
   Widget _buildCarTopNavBar(BuildContext context, ColorScheme colorScheme) {
-    const tabs = [(0, '我的'), (1, '推荐'), (3, '排行榜'), (2, '电台')];
+    const tabs = [(0, '我的'), (1, '推荐'), (3, '排行榜'), (2, '电台'), (4, '听书')];
     final topInset = MediaQuery.paddingOf(context).top;
     return Container(
       // 顶部加上状态栏高度，避免导航栏内容被状态栏遮挡
@@ -562,7 +562,7 @@ class _AppShellState extends State<AppShell>
                                 AppHaptics.selectionClick();
                                 setState(() {
                                   _index = entry.$1;
-                                  if (entry.$1 >= 1 && entry.$1 <= 3) {
+                                  if (entry.$1 >= 1 && entry.$1 <= 4) {
                                     _lastHomeTab = entry.$1;
                                   }
                                 });

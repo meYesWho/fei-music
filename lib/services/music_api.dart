@@ -9,6 +9,8 @@ import '../models/app_version.dart';
 import '../models/music_models.dart';
 import '../models/music_rank.dart';
 import 'playback_failure.dart';
+import 'mv_service.dart';
+import 'audiobook_service.dart';
 import 'qq_playlist_service.dart';
 
 class MusicApi {
@@ -17,6 +19,9 @@ class MusicApi {
   static const _registerHint = '若没有账号请先在酷狗音乐概念版App注册';
 
   final ApiClient _client;
+
+  late final MvService mv = MvService(_client);
+  AudiobookService get audiobooks => AudiobookService(_client);
 
   /// 暴露 ApiClient 当前持有的后端 session key（由响应 header 自动保存）。
   String? get clientSessionId => _client.sessionId;

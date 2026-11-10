@@ -2,10 +2,16 @@ import 'package:flutter/material.dart';
 
 /// 统一的分区标题（标题 + 可选尾部操作）。
 class AppSectionHeader extends StatelessWidget {
-  const AppSectionHeader({super.key, required this.title, this.action});
+  const AppSectionHeader({
+    super.key,
+    required this.title,
+    this.action,
+    this.titleStyle,
+  });
 
   final String title;
   final Widget? action;
+  final TextStyle? titleStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -14,11 +20,13 @@ class AppSectionHeader extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  color: Theme.of(context).colorScheme.onSurface,
+                )
+                .merge(titleStyle),
           ),
         ),
         ?action,
@@ -36,11 +44,13 @@ class AppHorizontalRail<T> extends StatelessWidget {
     required this.height,
     required this.itemBuilder,
     this.itemWidth,
+    this.titleStyle,
     this.padding = const EdgeInsets.symmetric(horizontal: 18),
     this.separatorWidth = 12,
     this.action,
     this.topPadding = 20,
     this.headerPadding,
+    this.headerSpacing = 12,
   });
 
   final String title;
@@ -51,7 +61,9 @@ class AppHorizontalRail<T> extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final double separatorWidth;
   final Widget? action;
+  final TextStyle? titleStyle;
   final double topPadding;
+  final double headerSpacing;
   final EdgeInsetsGeometry? headerPadding;
 
   @override
@@ -64,9 +76,13 @@ class AppHorizontalRail<T> extends StatelessWidget {
         children: [
           Padding(
             padding: headerPadding ?? padding,
-            child: AppSectionHeader(title: title, action: action),
+            child: AppSectionHeader(
+              title: title,
+              action: action,
+              titleStyle: titleStyle,
+            ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: headerSpacing),
           SizedBox(
             height: height,
             child: ListView.separated(

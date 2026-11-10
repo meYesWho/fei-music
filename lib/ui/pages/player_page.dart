@@ -7,8 +7,8 @@ import 'package:flutter/material.dart';
 import '../adaptive_layout.dart';
 import '../design_tokens.dart';
 import '../widgets/song_artwork.dart';
-import '../widgets/animated_player_cover.dart';
 import '../widgets/lyric_line_gap_control.dart';
+import '../widgets/lyric_scale_control.dart';
 import '../widgets/track_swipe_region.dart';
 import '../widgets/status_bar_overlay.dart';
 import 'package:flutter/scheduler.dart';
@@ -929,35 +929,19 @@ class _LandscapeHeaderButton extends StatelessWidget {
 
 class _PlayerCoverArtwork extends StatelessWidget {
   const _PlayerCoverArtwork({
-    required this.player,
     required this.song,
     required this.borderRadius,
-    this.isVisible = true,
   });
 
-  final PlayerController player;
   final Song song;
   final double borderRadius;
-  final bool isVisible;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = ThemeController.instance;
-    return AnimatedBuilder(
-      animation: Listenable.merge([player, theme]),
-      child: SongArtwork(
-        song: song,
-        size: double.infinity,
-        borderRadius: borderRadius,
-      ),
-      builder: (context, child) => AnimatedPlayerCover(
-        enabled: theme.dynamicCoverEnabled,
-        isPlaying: player.isPlaying && isVisible,
-        borderRadius: borderRadius,
-        child: child!,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SongArtwork(
+    song: song,
+    size: double.infinity,
+    borderRadius: borderRadius,
+  );
 }
 
 class _LandscapeArtworkShowcase extends StatelessWidget {
@@ -1003,7 +987,6 @@ class _LandscapeArtworkShowcase extends StatelessWidget {
                 ),
                 child: ExcludeSemantics(
                   child: _PlayerCoverArtwork(
-                    player: player,
                     song: song,
                     borderRadius: compact ? 14 : 20,
                   ),
@@ -1210,70 +1193,15 @@ class _LandscapeLyricPanelState extends State<_LandscapeLyricPanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('歌词排版', style: Theme.of(context).textTheme.titleLarge),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('歌词样式'),
-                      subtitle: Text(
-                        lyricStyleLabel(widget.player.drawLightLyricsEnabled),
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => showLyricStyleSheet(
-                        context: context,
-                        player: widget.player,
-                      ),
-                    ),
+                    const SizedBox(height: 16),
+                    LyricStyleSelector(player: widget.player),
                     const SizedBox(height: 24),
-                    const Text('歌词字号'),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        IconButton(
-                          tooltip: '缩小歌词',
-                          constraints: const BoxConstraints.tightFor(
-                            width: 48,
-                            height: 48,
-                          ),
-                          onPressed: _lyricScale <= 0.7
-                              ? null
-                              : () {
-                                  AppHaptics.selectionClick();
-                                  _setLyricScale(_lyricScale - 0.1);
-                                  setSheetState(() {});
-                                },
-                          icon: const Icon(Icons.text_decrease_rounded),
-                        ),
-                        Expanded(
-                          child: Text(
-                            '${(_lyricScale * 100).round()}%',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: '放大歌词',
-                          constraints: const BoxConstraints.tightFor(
-                            width: 48,
-                            height: 48,
-                          ),
-                          onPressed: _lyricScale >= 1.6
-                              ? null
-                              : () {
-                                  AppHaptics.selectionClick();
-                                  _setLyricScale(_lyricScale + 0.1);
-                                  setSheetState(() {});
-                                },
-                          icon: const Icon(Icons.text_increase_rounded),
-                        ),
-                        TextButton(
-                          onPressed: (_lyricScale - 1).abs() < 0.01
-                              ? null
-                              : () {
-                                  AppHaptics.selectionClick();
-                                  _setLyricScale(1);
-                                  setSheetState(() {});
-                                },
-                          child: const Text('重置'),
-                        ),
-                      ],
+                    LyricScaleControl(
+                      value: _lyricScale,
+                      onChanged: (value) {
+                        _setLyricScale(value);
+                        setSheetState(() {});
+                      },
                     ),
                     const SizedBox(height: 16),
                     LyricLineGapControl(theme: ThemeController.instance),
@@ -1620,32 +1548,11 @@ class _TopBar extends StatelessWidget {
     showSongActionSheet(
       context: context,
       song: song,
+      player: player,
       gridColumns: 4,
       compactGrid: true,
       showSongHeader: false,
       actions: [
-        SongSheetAction(
-          icon: Icons.motion_photos_on_rounded,
-          title: '动态封面',
-          trailingBuilder: (context) => AnimatedBuilder(
-            animation: ThemeController.instance,
-            builder: (context, _) => Switch.adaptive(
-              value: ThemeController.instance.dynamicCoverEnabled,
-              onChanged: ThemeController.instance.setDynamicCoverEnabled,
-            ),
-          ),
-          onTap: () => ThemeController.instance.setDynamicCoverEnabled(
-            !ThemeController.instance.dynamicCoverEnabled,
-          ),
-        ),
-        // Grid actions
-        SongSheetAction(
-          icon: Icons.auto_awesome_rounded,
-          title: '歌词样式',
-          subtitle: lyricStyleLabel(player.drawLightLyricsEnabled),
-          isGrid: true,
-          onTap: () => showLyricStyleSheet(context: context, player: player),
-        ),
         if (onLyricSettings != null)
           SongSheetAction(
             icon: Icons.text_fields_rounded,
@@ -1656,14 +1563,12 @@ class _TopBar extends StatelessWidget {
         SongSheetAction(
           icon: Icons.speed_rounded,
           title: '倍速',
-          subtitle: player.playbackSpeedLabel,
           isGrid: true,
           onTap: () => showPlaybackSpeedSheet(context: context, player: player),
         ),
         SongSheetAction(
           icon: Icons.high_quality_rounded,
           title: '音质',
-          subtitle: player.audioQuality.badge,
           isGrid: true,
           onTap: () => _showAudioQualityPicker(context, player),
         ),
@@ -1843,9 +1748,7 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
                           child: Hero(
                             tag: 'player_cover',
                             child: _PlayerCoverArtwork(
-                              player: widget.player,
                               song: widget.song,
-                              isVisible: widget.isPageVisible,
                               borderRadius: 8,
                             ),
                           ),
@@ -1871,9 +1774,7 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
                             child: Hero(
                               tag: 'player_cover',
                               child: _PlayerCoverArtwork(
-                                player: widget.player,
                                 song: widget.song,
-                                isVisible: widget.isPageVisible,
                                 borderRadius: 8,
                               ),
                             ),
@@ -1944,9 +1845,7 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
             child: Hero(
               tag: 'player_cover',
               child: _PlayerCoverArtwork(
-                player: widget.player,
                 song: widget.song,
-                isVisible: widget.isPageVisible,
                 borderRadius: 6,
               ),
             ),
@@ -2491,70 +2390,15 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('歌词排版', style: Theme.of(context).textTheme.titleLarge),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('歌词样式'),
-                      subtitle: Text(
-                        lyricStyleLabel(widget.player.drawLightLyricsEnabled),
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => showLyricStyleSheet(
-                        context: context,
-                        player: widget.player,
-                      ),
-                    ),
+                    const SizedBox(height: 16),
+                    LyricStyleSelector(player: widget.player),
                     const SizedBox(height: 24),
-                    const Text('歌词字号'),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        IconButton(
-                          tooltip: '缩小歌词',
-                          constraints: const BoxConstraints.tightFor(
-                            width: 48,
-                            height: 48,
-                          ),
-                          onPressed: _lyricScale <= 0.7
-                              ? null
-                              : () {
-                                  AppHaptics.selectionClick();
-                                  _setLyricScale(_lyricScale - 0.1);
-                                  setSheetState(() {});
-                                },
-                          icon: const Icon(Icons.text_decrease_rounded),
-                        ),
-                        Expanded(
-                          child: Text(
-                            '${(_lyricScale * 100).round()}%',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: '放大歌词',
-                          constraints: const BoxConstraints.tightFor(
-                            width: 48,
-                            height: 48,
-                          ),
-                          onPressed: _lyricScale >= 1.6
-                              ? null
-                              : () {
-                                  AppHaptics.selectionClick();
-                                  _setLyricScale(_lyricScale + 0.1);
-                                  setSheetState(() {});
-                                },
-                          icon: const Icon(Icons.text_increase_rounded),
-                        ),
-                        TextButton(
-                          onPressed: (_lyricScale - 1).abs() < 0.01
-                              ? null
-                              : () {
-                                  AppHaptics.selectionClick();
-                                  _setLyricScale(1);
-                                  setSheetState(() {});
-                                },
-                          child: const Text('重置'),
-                        ),
-                      ],
+                    LyricScaleControl(
+                      value: _lyricScale,
+                      onChanged: (value) {
+                        _setLyricScale(value);
+                        setSheetState(() {});
+                      },
                     ),
                     const SizedBox(height: 16),
                     LyricLineGapControl(theme: ThemeController.instance),

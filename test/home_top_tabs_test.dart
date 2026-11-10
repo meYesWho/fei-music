@@ -29,8 +29,9 @@ void main() {
         ),
       );
 
-      expect(tester.getSize(find.byType(HomeTopTabs)), const Size(184, 48));
-      for (final label in ['推荐', '电台']) {
+      expect(tester.getSize(find.byType(HomeTopTabs)).width, lessThanOrEqualTo(320));
+      expect(tester.getSize(find.byType(HomeTopTabs)).height, 48);
+      for (final label in ['推荐', '排行榜', '电台', '听书']) {
         final target = find.ancestor(
           of: find.text(label),
           matching: find.byType(InkWell),
@@ -41,7 +42,10 @@ void main() {
       await tester.tap(find.text('电台'));
       await tester.pumpAndSettle();
 
-      expect(selected, 1);
+      expect(selected, 2);
+      await tester.tap(find.text('听书'));
+      await tester.pumpAndSettle();
+      expect(selected, 3);
       expect(tester.takeException(), isNull);
     });
 
@@ -68,7 +72,10 @@ void main() {
           ),
         );
 
-        expect(tester.getSize(find.byType(HomeTopTabs)).width, 184);
+        expect(
+          tester.getSize(find.byType(HomeTopTabs)).width,
+          lessThanOrEqualTo(320),
+        );
         expect(
           tester.getSize(find.byType(HomeTopTabs)).height,
           greaterThan(48),
