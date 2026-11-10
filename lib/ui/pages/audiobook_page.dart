@@ -6,6 +6,7 @@ import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart';
 import '../../services/audiobook_service.dart';
+import '../widgets/app_selection_tabs.dart';
 import '../widgets/artwork.dart';
 import '../widgets/liquid_glass_ui.dart';
 import '../widgets/mini_player.dart';
@@ -183,24 +184,15 @@ class AudiobookSectionState extends State<AudiobookSection> {
     final novels = _selectedTab == 1;
     final books = novels ? _novels : _books;
     return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 140),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 140),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
           if (index == 0) {
-            return Padding(
+            return AppSelectionTabs(
+              labels: const ['免费推荐', '免费小说'],
+              selectedIndex: _selectedTab,
+              onChanged: (value) => setState(() => _selectedTab = value),
               padding: const EdgeInsets.only(bottom: 12),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final tab in ['免费推荐', '免费小说'].indexed)
-                    ChoiceChip(
-                      label: Text(tab.$2),
-                      selected: _selectedTab == tab.$1,
-                      onSelected: (_) => setState(() => _selectedTab = tab.$1),
-                    ),
-                ],
-              ),
             );
           }
           if (index <= books.length) {

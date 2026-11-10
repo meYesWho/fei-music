@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'dart:ui' show FramePhase, FrameTiming;
 
 import 'package:flutter/material.dart';
+
+import 'lumiere_stage_scene.dart';
 
 /// The full player owns this canvas; lyrics remain transparent above it.
 class DrawLightStageBackground extends StatelessWidget {
@@ -22,7 +25,7 @@ class DrawLightStageBackground extends StatelessWidget {
 }
 
 /// The static layer retains its display list in a separate repaint boundary.
-/// Only the light and dust layer updates while music is playing.
+/// The shared playback clock drives the volumetric field and illuminated dust.
 class StageBackgroundCanvas extends StatefulWidget {
   const StageBackgroundCanvas({
     super.key,
@@ -42,7 +45,10 @@ class StageBackgroundCanvas extends StatefulWidget {
 
 class _StageBackgroundCanvasState extends State<StageBackgroundCanvas>
     with WidgetsBindingObserver {
+  static Future<ui.FragmentProgram>? _program;
   Timer? _timer;
+  LumiereStageClock? _clock;
+  ui.FragmentShader? _shader;
   double _phase = 0;
   bool _foreground = true;
   bool _reducedQuality = false;
@@ -52,7 +58,7 @@ class _StageBackgroundCanvasState extends State<StageBackgroundCanvas>
   int? _healthySinceMicros;
 
   Duration get _motionInterval => _reducedQuality
-      ? const Duration(milliseconds: 125)
+      ? const Duration(milliseconds: 120)
       : const Duration(milliseconds: 50);
 
   @override
@@ -60,13 +66,28 @@ class _StageBackgroundCanvasState extends State<StageBackgroundCanvas>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addTimingsCallback(_onTimings);
+    _loadShader();
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
+  Future<void> _loadShader() async {
+    try {
+      final program = await (_program ??= ui.FragmentProgram.fromAsset(
+        'lib/assets/shaders/lumiere_light.frag',
+      ));
+      if (!mounted) return;
+      setState(() => _shader = program.fragmentShader());
+    } catch (error) {
+      // A Canvas light-field fallback remains available on unsupported renderers.
+      debugPrint('Lumiere shader unavailable: $error');
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _clock = LumiereStageScope.maybeOf(context);
     _syncTimer();
   }
 
@@ -89,7 +110,7 @@ class _StageBackgroundCanvasState extends State<StageBackgroundCanvas>
       TickerMode.valuesOf(context).enabled;
 
   void _syncTimer() {
-    if (!_canAnimate) {
+    if (_clock != null || !_canAnimate) {
       _timer?.cancel();
       _timer = null;
       _slowFrames = 0;
@@ -117,7 +138,12 @@ class _StageBackgroundCanvasState extends State<StageBackgroundCanvas>
   }
 
   void _onTimings(List<FrameTiming> timings) {
-    if (!mounted || !_canAnimate || _motionStopped || timings.isEmpty) return;
+    if (_clock != null ||
+        !mounted ||
+        !_canAnimate ||
+        _motionStopped ||
+        timings.isEmpty)
+      return;
     var qualityChanged = false;
     for (final timing in timings) {
       final workMicros =
@@ -176,6 +202,7 @@ class _StageBackgroundCanvasState extends State<StageBackgroundCanvas>
     WidgetsBinding.instance.removeObserver(this);
     WidgetsBinding.instance.removeTimingsCallback(_onTimings);
     _timer?.cancel();
+    _shader?.dispose();
     super.dispose();
   }
 
@@ -194,7 +221,13 @@ class _StageBackgroundCanvasState extends State<StageBackgroundCanvas>
           ),
           RepaintBoundary(
             child: CustomPaint(
-              painter: widget.painterBuilder(_phase, _reducedQuality),
+              painter: _LumiereFieldPainter(
+                clock: _clock,
+                shader: _shader,
+                phase: _phase,
+                reducedQuality: _reducedQuality,
+                fallback: widget.painterBuilder(_phase, _reducedQuality),
+              ),
               size: Size.infinite,
             ),
           ),
@@ -242,101 +275,168 @@ class DrawLightStageMotionPainter extends DrawLightStagePainter {
       _paintStageMotion(canvas, size, phase, reducedQuality);
 }
 
-const _iceWhite = Color(0xFFE4FBFF);
-const _base = Color(0xFF080D13);
-const _particleLimit = 36;
-final _particlePositions = List<Offset>.generate(
-  _particleLimit,
-  (index) =>
-      Offset(((index * 37 + 11) % 101) / 100, ((index * 61 + 19) % 103) / 102),
-);
+class _LumiereFieldPainter extends CustomPainter {
+  _LumiereFieldPainter({
+    required this.clock,
+    required this.shader,
+    required this.phase,
+    required this.reducedQuality,
+    required this.fallback,
+  }) : super(repaint: clock);
+
+  final LumiereStageClock? clock;
+  final ui.FragmentShader? shader;
+  final double phase;
+  final bool reducedQuality;
+  final CustomPainter fallback;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final frame =
+        clock?.frame(size) ??
+        LumiereLightFrame.resolve(_fallbackProgram, phase * 24, size);
+    final reduced = clock?.reducedQuality ?? reducedQuality;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final effect = shader;
+    if (effect != null) {
+      frame.writeShader(effect, reducedQuality: reduced);
+      canvas.drawRect(Offset.zero & size, Paint()..shader = effect);
+    } else if (clock == null) {
+      fallback.paint(canvas, size);
+      canvas.restore();
+      return;
+    } else {
+      _paintBeams(canvas, frame);
+    }
+    _paintLightDetails(canvas, frame, reduced);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _LumiereFieldPainter oldDelegate) =>
+      clock != oldDelegate.clock ||
+      shader != oldDelegate.shader ||
+      phase != oldDelegate.phase ||
+      reducedQuality != oldDelegate.reducedQuality;
+}
+
+final _fallbackProgram = LumiereProgram.compile(const [], 'lumiere');
 
 void _paintStageBase(Canvas canvas, Size size) {
   if (size.isEmpty) return;
-  final bounds = Offset.zero & size;
-  canvas.drawRect(bounds, Paint()..color = _base);
   canvas.drawRect(
-    bounds,
+    Offset.zero & size,
     Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0xFF171E34), Color(0xFF131526), _base],
-        stops: [0, .48, 1],
-      ).createShader(bounds),
+        colors: [Color(0xFF0C1026), Color(0xFF050713), Color(0xFF080D1B)],
+        stops: [0, .6, 1],
+      ).createShader(Offset.zero & size),
   );
+}
 
-  // Broad color washes and light shafts retain their display list together.
-  // Radial gradients create soft light without blur passes or saveLayer.
-  for (final (x, y, width, height, color) in const [
-    (.12, -.05, .95, .75, Color(0x6A16CFF1)),
-    (.92, .08, 1.05, .85, Color(0x66B02AFF)),
-    (.50, .86, 1.30, .32, Color(0x38EF2CBF)),
-  ]) {
-    final glow = Rect.fromCenter(
-      center: Offset(size.width * x, size.height * y),
-      width: size.width * width,
-      height: size.height * height,
-    );
-    canvas.drawOval(
-      glow,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [color, color.withValues(alpha: 0)],
-        ).createShader(glow),
-    );
-  }
-
-  for (final (x, width, opacity) in const [
-    (.10, .10, .06),
-    (.30, .075, .09),
-    (.51, .13, .13),
-    (.73, .08, .07),
-    (.91, .11, .04),
-  ]) {
-    final top = size.width * x;
-    final shaft = Path()
-      ..moveTo(top - width * size.width * .25, 0)
-      ..lineTo(top + width * size.width * .25, 0)
-      ..lineTo(top + width * size.width, size.height * .88)
-      ..lineTo(top - width * size.width, size.height * .88)
+/// The fallback uses the same beam geometry rather than a separate neon effect.
+void _paintBeams(Canvas canvas, LumiereLightFrame frame) {
+  final height = frame.size.height;
+  for (final beam in frame.beams) {
+    final origin = beam.origin * height;
+    final end = origin + beam.direction * (height * 1.5);
+    final normal = Offset(-beam.direction.dy, beam.direction.dx);
+    final near = beam.halfWidth * height;
+    final far = (beam.halfWidth + 1.5 * beam.spread).abs() * height;
+    final path = Path()
+      ..moveTo((origin - normal * near).dx, (origin - normal * near).dy)
+      ..lineTo((origin + normal * near).dx, (origin + normal * near).dy)
+      ..lineTo((end + normal * far).dx, (end + normal * far).dy)
+      ..lineTo((end - normal * far).dx, (end - normal * far).dy)
       ..close();
     canvas.drawPath(
-      shaft,
+      path,
       Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0, -1),
-          radius: 1.8,
-          colors: [
-            _iceWhite.withValues(alpha: opacity),
-            const Color(0xFF4BE9FF).withValues(alpha: opacity * .40),
-            Colors.transparent,
-          ],
-        ).createShader(shaft.getBounds()),
+        ..shader = ui.Gradient.linear(origin, end, [
+          beam.color.withValues(alpha: (.32 * beam.intensity).clamp(0.0, .7)),
+          beam.color.withValues(alpha: 0),
+        ])
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
     );
   }
+}
 
-  // A few fixed points add depth even when motion is disabled.
-  final dust = Paint()..color = const Color(0x4075B8E8);
-  for (var i = 0; i < 8; i++) {
-    final anchor = _particlePositions[i * 5];
-    canvas.drawCircle(
-      Offset(anchor.dx * size.width, anchor.dy * size.height),
-      .45 + (i % 3) * .15,
-      dust,
-    );
+void _paintLightDetails(Canvas canvas, LumiereLightFrame frame, bool reduced) {
+  final size = frame.size;
+  final height = size.height;
+  final time = frame.time;
+  final paint = Paint();
+  final count = reduced ? 36 : 100;
+  // Dust is only bright inside a shaft; it does not sparkle everywhere at once.
+  for (var i = 0; i < count; i++) {
+    final seed = lumiereHash(i + 17);
+    final x =
+        (lumiereHash(i + 193) * size.width +
+        math.sin(time * .13 + seed * 20) * height * .018);
+    final y =
+        ((seed - time * (.004 + lumiereHash(i + 81) * .009)) % 1) * height;
+    final point = Offset(x, y);
+    final illumination = frame.lightAt(point);
+    final alpha =
+        (.035 + illumination * .65) * (.65 + .35 * math.sin(time * .7 + i));
+    paint.color = Color.lerp(
+      const Color(0xFFC8D6FF),
+      LumiereStageColors.lit,
+      illumination,
+    )!.withValues(alpha: alpha);
+    canvas.drawCircle(point, .45 + lumiereHash(i + 43) * 1.1, paint);
   }
-
-  canvas.drawRect(
-    bounds,
-    Paint()
-      ..shader = const RadialGradient(
-        center: Alignment(0, -.28),
-        radius: 1.05,
-        colors: [Colors.transparent, Color(0x5502070D)],
-        stops: [0.54, 1],
-      ).createShader(bounds),
+  // Fine optical markings around the source, not a full-screen grid.
+  final source = frame.glare * height;
+  final radius = size.shortestSide * .3;
+  final art = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = .65
+    ..color = const Color(0xFFD1DCFF).withValues(alpha: .14);
+  canvas.drawArc(
+    Rect.fromCircle(center: source, radius: radius),
+    .12,
+    math.pi - .24,
+    false,
+    art,
   );
+  for (var i = 1; i < 18; i++) {
+    final angle = i / 18 * math.pi;
+    final direction = Offset(math.cos(angle), math.sin(angle));
+    canvas.drawLine(
+      source + direction * (radius - (i % 3 == 0 ? 8 : 4)),
+      source + direction * radius,
+      art,
+    );
+  }
+  // Sparse foreground bokeh adds depth without passing over the current text.
+  if (!reduced) {
+    for (var i = 0; i < 4; i++) {
+      final seed = lumiereHash(i + 611);
+      final point = Offset(
+        size.width * (i.isEven ? .06 : .94),
+        size.height * ((seed - time * .003) % 1),
+      );
+      final radius = size.shortestSide * (.025 + seed * .035);
+      canvas.drawCircle(
+        point,
+        radius,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              const Color(
+                0xFFC3D6FF,
+              ).withValues(alpha: .025 + frame.lightAt(point) * .035),
+              Colors.transparent,
+            ],
+          ).createShader(Rect.fromCircle(center: point, radius: radius)),
+      );
+    }
+  }
 }
 
 void _paintStageMotion(
@@ -346,222 +446,10 @@ void _paintStageMotion(
   bool reducedQuality,
 ) {
   if (size.isEmpty) return;
-  final bounds = Offset.zero & size;
-  final time = phase * math.pi * 2;
-  // A visual club-light rhythm, independent of audio analysis. Keep its
-  // brightness local to the lasers; never flash the entire screen.
-  final pulse = math.pow(math.max(0.0, math.sin(time * 14)), 4).toDouble();
-  final source = Offset(
-    size.width * (.5 + math.sin(time) * .10),
-    size.height * (.12 + math.cos(time) * .025),
-  );
-
-  // Group each feather across the fan so four moving lasers stay at three
-  // draw calls, with no blur pass or intermediate layer.
-  final rayCount = reducedQuality ? 1 : 4;
-  final featherPaths = List<Path>.generate(3, (_) => Path());
-  for (var ray = 0; ray < rayCount; ray++) {
-    final originX = reducedQuality
-        ? source.dx
-        : size.width * (.10 + ray * .27 + math.sin(time * 2 + ray) * .06);
-    final footX =
-        size.width * (.10 + ray * .27 + math.sin(time * 2 + ray * 1.4) * .24);
-    for (var feather = 0; feather < 3; feather++) {
-      final spread = size.width * (.20 - feather * .055);
-      featherPaths[feather]
-        ..moveTo(originX - size.width * .008, 0)
-        ..lineTo(originX + size.width * .008, 0)
-        ..lineTo(footX + spread, size.height * .93)
-        ..lineTo(footX - spread, size.height * .93)
-        ..close();
-    }
-  }
-  for (var feather = 0; feather < featherPaths.length; feather++) {
-    final alpha = reducedQuality
-        ? .035 + feather * .025
-        : (.13 + feather * .07) * (.68 + pulse * .32);
-    canvas.drawPath(
-      featherPaths[feather],
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [
-            const Color(0xFF16EAFF).withValues(alpha: alpha),
-            const Color(0xFFFF2FAF).withValues(alpha: alpha),
-            const Color(0xFF8D54FF).withValues(alpha: alpha),
-            const Color(0xFF277BFF).withValues(alpha: alpha),
-          ],
-          stops: const [0, .34, .68, 1],
-        ).createShader(bounds),
-    );
-  }
-  canvas.drawCircle(
-    source,
-    size.shortestSide * .24,
-    Paint()
-      ..shader =
-          RadialGradient(
-            colors: [
-              _iceWhite.withValues(alpha: reducedQuality ? .14 : .28),
-              _iceWhite.withValues(alpha: reducedQuality ? .025 : .065),
-              Colors.transparent,
-            ],
-          ).createShader(
-            Rect.fromCircle(center: source, radius: size.shortestSide * .24),
-          ),
-  );
-
-  final count = reducedQuality
-      ? math.min(18, math.max(10, (size.shortestSide / 38).round()))
-      : (size.shortestSide / 20).clamp(20, 28).round();
-  final particlePaint = Paint();
-  for (var i = 0; i < count; i++) {
-    final anchor = _particlePositions[i];
-    final x = anchor.dx * size.width;
-    final y = anchor.dy * size.height;
-    final twinkle = .5 + .5 * math.sin(time * 4 + i * 1.7);
-    final bright = i % 13 == 0;
-    final radius = bright ? 1.8 : .65 + (i % 5) * .18;
-    final drift = reducedQuality ? 2.0 : 6.0;
-    final point = Offset(
-      x + math.sin(time * 2 + i) * drift,
-      y + math.cos(time * 2 + i * .7) * drift * 1.6,
-    );
-    final alpha = bright ? .55 + twinkle * .30 : .18 + twinkle * .28;
-    final particleColor = bright
-        ? _iceWhite
-        : const [
-            Color(0xFF68EFFF),
-            Color(0xFFFF53D0),
-            Color(0xFFAB83FF),
-            Color(0xFF8FBEFF),
-          ][i % 4];
-    canvas.drawCircle(
-      point,
-      radius,
-      particlePaint..color = particleColor.withValues(alpha: alpha),
-    );
-    if (bright && !reducedQuality) {
-      final length = 4.0 + twinkle * 3;
-      particlePaint
-        ..color = _iceWhite.withValues(alpha: alpha * .72)
-        ..strokeWidth = .6;
-      canvas.drawLine(
-        point - Offset(length, 0),
-        point + Offset(length, 0),
-        particlePaint,
-      );
-      canvas.drawLine(
-        point - Offset(0, length),
-        point + Offset(0, length),
-        particlePaint,
-      );
-    }
-  }
-
-  // The paired woofers give the light field a recognizable DJ-booth frame.
-  // Their ring sweeps reuse the same timer and stop with reduced motion.
-  final speakerRadius = size.shortestSide * .075;
-  for (var side = 0; side < 2; side++) {
-    final center = Offset(
-      size.width * (side == 0 ? .105 : .895),
-      size.height * .77,
-    );
-    final radius = speakerRadius * (.94 + pulse * .06);
-    final outer = Rect.fromCircle(center: center, radius: radius);
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = reducedQuality ? 1.1 : 1.8
-      ..color = const Color(
-        0xFF47EAFE,
-      ).withValues(alpha: reducedQuality ? .38 : .52 + pulse * .28);
-    canvas.drawArc(outer, 0, math.pi * 2, false, ring);
-    if (!reducedQuality) {
-      ring
-        ..color = const Color(0xFFFF45C9).withValues(alpha: .52 + pulse * .28)
-        ..strokeWidth = 1.2;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius * .70),
-        time * (side == 0 ? .65 : -.65),
-        math.pi * 1.35,
-        false,
-        ring,
-      );
-      final grille = Path();
-      for (var spoke = 0; spoke < 6; spoke++) {
-        final angle = time * .18 + spoke * math.pi / 3;
-        final inner = radius * .45;
-        final outer = radius * .68;
-        grille
-          ..moveTo(
-            center.dx + math.cos(angle) * inner,
-            center.dy + math.sin(angle) * inner,
-          )
-          ..lineTo(
-            center.dx + math.cos(angle) * outer,
-            center.dy + math.sin(angle) * outer,
-          );
-      }
-      canvas.drawPath(
-        grille,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..color = const Color(0xFF9EF5FF).withValues(alpha: .42)
-          ..strokeWidth = .8,
-      );
-    }
-    canvas.drawCircle(
-      center,
-      radius * .36,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            const Color(0xFFB6FBFF).withValues(alpha: .55 + pulse * .2),
-            const Color(0xFF28385E).withValues(alpha: .65),
-          ],
-        ).createShader(outer),
-    );
-  }
-
-  // Fixed-size light choreography, not an audio spectrum. Its small number of
-  // bars and rings stays inside the existing paint budget on any screen size.
-  final floor = Rect.fromCenter(
-    center: Offset(size.width * .5, size.height * .84),
-    width: size.width * .82,
-    height: size.shortestSide * .14,
-  );
-  final neon = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = reducedQuality ? 1 : 1.4
-    ..shader = LinearGradient(
-      colors: [
-        const Color(0xFF16EAFF).withValues(alpha: .32 + pulse * .22),
-        const Color(0xFFFF2FAF).withValues(alpha: .42 + pulse * .22),
-        const Color(0xFF8D54FF).withValues(alpha: .32),
-      ],
-    ).createShader(floor);
-  canvas.drawArc(floor, .08, math.pi - .16, false, neon);
-  if (!reducedQuality) {
-    canvas.drawArc(
-      floor.inflate(size.shortestSide * .025),
-      .25,
-      math.pi - .5,
-      false,
-      neon,
-    );
-    neon.style = PaintingStyle.fill;
-    for (var i = 0; i < 10; i++) {
-      final wave = .5 + .5 * math.sin(time * 24 + i * .75);
-      final height = size.shortestSide * (.015 + wave * .06 + pulse * .02);
-      final x = size.width * (.28 + i * .048);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, floor.center.dy - height, size.width * .009, height),
-          const Radius.circular(2),
-        ),
-        neon,
-      );
-    }
-  }
+  final frame = LumiereLightFrame.resolve(_fallbackProgram, phase * 24, size);
+  canvas.save();
+  canvas.clipRect(Offset.zero & size);
+  _paintBeams(canvas, frame);
+  _paintLightDetails(canvas, frame, reducedQuality);
+  canvas.restore();
 }

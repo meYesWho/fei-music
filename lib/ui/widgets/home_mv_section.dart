@@ -3,14 +3,17 @@ import 'package:flutter/material.dart';
 
 import '../../services/mv_service.dart';
 import 'retryable_network_image.dart';
+import 'home_feature_card.dart';
 
 class HomeMvSection extends StatefulWidget {
   const HomeMvSection({
     super.key,
+    this.portrait = false,
     required this.service,
     required this.onMore,
     required this.onPlay,
   });
+  final bool portrait;
   final MvService service;
   final VoidCallback onMore;
   final Future<void> Function(MusicVideo) onPlay;
@@ -55,14 +58,24 @@ class HomeMvSectionState extends State<HomeMvSection> {
     }
   }
 
+  Widget _buildPortrait(BuildContext context) => HomeFeatureCard(
+    title: '精选 MV',
+    subtitle: '发现好音乐',
+    imageUrl: _videos.isEmpty ? null : _videos.first.coverUrl,
+    artworkIcon: Icons.smart_display_rounded,
+    actionIcon: Icons.chevron_right_rounded,
+    onTap: widget.onMore,
+  );
+
   @override
   Widget build(BuildContext context) {
+    if (widget.portrait) return _buildPortrait(context);
     final theme = Theme.of(context);
     final textScaler = MediaQuery.textScalerOf(context);
     final railHeight =
-        72 + textScaler.scale(12) * 2.6 + textScaler.scale(10) * 1.4 + 12;
+        81 + textScaler.scale(12) * 2.6 + textScaler.scale(10) * 1.4 + 12;
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.only(top: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -122,19 +135,19 @@ class HomeMvSectionState extends State<HomeMvSection> {
                   ],
                 ),
               ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             SizedBox(
               height: railHeight,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: _videos.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
                 itemBuilder: (context, index) {
                   final video = _videos[index];
                   final opening = _opening == video.key;
                   return SizedBox(
-                    width: 128,
+                    width: 144,
                     child: Semantics(
                       button: true,
                       label: '播放 MV：${video.title}，${video.artist}',

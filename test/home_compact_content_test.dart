@@ -11,6 +11,7 @@ import 'package:kgka_music_hl/services/music_api.dart';
 import 'package:kgka_music_hl/services/mv_service.dart';
 import 'package:kgka_music_hl/services/cache_service.dart';
 import 'package:kgka_music_hl/ui/pages/home_page.dart';
+import 'package:kgka_music_hl/ui/widgets/artwork.dart';
 
 final songs = List.generate(
   8,
@@ -124,15 +125,21 @@ class _Local implements LocalMusicController {
 }
 
 void main() {
-  for (final scale in [1.0, 1.8]) {
+  for (final scenario in [
+    (375.0, 1.0),
+    (375.0, 1.8),
+    (320.0, 1.8),
+    (800.0, 1.0),
+  ]) {
+    final (width, scale) = scenario;
     testWidgets(
-      'compact homepage keeps later songs and playlists reachable at $scale',
+      'compact homepage keeps later songs and playlists reachable at $width / $scale',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final theme = ThemeController();
         final auth = _Auth();
         final player = _Player();
-        tester.view.physicalSize = const Size(375, 800);
+        tester.view.physicalSize = Size(width, width == 800 ? 400 : 800);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
@@ -142,9 +149,10 @@ void main() {
               brightness: scale == 1 ? Brightness.light : Brightness.dark,
             ),
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: TextScaler.linear(scale)),
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+                disableAnimations: width == 800,
+              ),
               child: child!,
             ),
             home: Scaffold(
@@ -162,13 +170,41 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        final radioCards = find.byWidgetPredicate(
+          (widget) => widget.runtimeType.toString() == '_FeatureCard',
+        );
+        expect(radioCards, findsNWidgets(2));
+        for (final card in radioCards.evaluate()) {
+          final size = tester.getSize(find.byWidget(card.widget));
+          expect((size.width - size.height).abs(), lessThanOrEqualTo(1));
+          expect(size.width, lessThanOrEqualTo(132));
+        }
+        final masterCover = find.descendant(
+          of: find
+              .byWidgetPredicate(
+                (widget) => widget.runtimeType.toString() == '_HomeSongRow',
+              )
+              .first,
+          matching: find.byType(Artwork),
+        );
+        expect(tester.getSize(masterCover), const Size(48, 48));
+        final topSongCover = find.descendant(
+          of: find
+              .byWidgetPredicate(
+                (widget) => widget.runtimeType.toString() == '_TopSongCard',
+              )
+              .first,
+          matching: find.byType(Artwork),
+        );
+        expect(tester.getSize(topSongCover), const Size(88, 88));
         final songPages = find.byType(PageView);
         await tester.ensureVisible(songPages);
         await tester.pumpAndSettle();
-        await tester.drag(songPages, const Offset(-340, 0));
+        await tester.drag(songPages, Offset(-width * .9, 0));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('歌曲3').first);
-        expect(player.played?.hash, 'hash3');
+        final target = width >= 650 ? 6 : 3;
+        await tester.tap(find.text('歌曲$target').first);
+        expect(player.played?.hash, 'hash$target');
         expect(player.playedQueue, hasLength(8));
         await tester.ensureVisible(find.text('推荐歌单'));
         await tester.pumpAndSettle();

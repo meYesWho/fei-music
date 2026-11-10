@@ -52,6 +52,7 @@ void main() {
       await tester.tap(find.text('晴天'));
       await tester.pumpAndSettle();
       expect(selected, video);
+      expect(tester.getSize(find.byType(AspectRatio)), const Size(144, 81));
       expect(tester.takeException(), isNull);
     },
   );

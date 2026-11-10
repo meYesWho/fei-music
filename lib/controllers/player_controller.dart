@@ -269,6 +269,11 @@ class PlayerController extends ChangeNotifier {
   bool _desktopLyricsPreviewVisible = false;
 
   Song? currentSong;
+  String? _originalPlaybackUrl;
+  int _accompanimentRequestSerial = 0;
+  String? accompanimentUrl;
+  bool isAccompaniment = false;
+  bool isMatchingAccompaniment = false;
   List<Song> queue = const [];
   List<LyricLine> lyrics = const [];
   PlaybackMode playbackMode = PlaybackMode.playlistLoop;
@@ -285,6 +290,7 @@ class PlayerController extends ChangeNotifier {
   bool _isChangingSource = false;
   int _songLoadSerial = 0;
   int _lyricsLoadSerial = 0;
+  ({int requestSerial, int songSerial, Song song})? _pendingLyrics;
   bool _playWhenReady = false;
   bool addListeningTimeEnabled = true;
   bool keepScreenOnEnabled = false;
@@ -292,6 +298,98 @@ class PlayerController extends ChangeNotifier {
   bool drawLightLyricsEnabled = false;
   bool lyricPlaybackControlsEnabled = true;
   AudioQuality audioQuality = AudioQuality.high;
+
+  /// Looks up and activates the server-provided accompaniment for the current song.
+  Future<bool> toggleAccompaniment() async {
+    final song = currentSong;
+    if (song == null || isPreparing) return false;
+    final requestSerial = ++_accompanimentRequestSerial;
+    final songSerial = _songLoadSerial;
+    final playbackIntentRevision = _playbackIntentRevision;
+    bool isCurrent() =>
+        !_isDisposed &&
+        requestSerial == _accompanimentRequestSerial &&
+        songSerial == _songLoadSerial &&
+        identical(currentSong, song);
+
+    isMatchingAccompaniment = true;
+    notifyListeners();
+    try {
+      final switchingToAccompaniment = !isAccompaniment;
+      String? url;
+      if (switchingToAccompaniment) {
+        url = accompanimentUrl ?? await _api.accompanimentUrl(song);
+        if (!isCurrent()) return false;
+        accompanimentUrl = url;
+      } else {
+        url = _originalPlaybackUrl;
+      }
+      if (url == null || url.isEmpty || !isCurrent()) return false;
+      return await _switchPlaybackSource(
+        url,
+        song: song,
+        accompaniment: switchingToAccompaniment,
+        playbackIntentRevision: playbackIntentRevision,
+        isCurrent: isCurrent,
+      );
+    } catch (error) {
+      if (isCurrent()) errorMessage = PlaybackFailure.messageFor(error);
+      return false;
+    } finally {
+      if (!_isDisposed && requestSerial == _accompanimentRequestSerial) {
+        isMatchingAccompaniment = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<bool> _switchPlaybackSource(
+    String url, {
+    required Song song,
+    required bool accompaniment,
+    required int playbackIntentRevision,
+    required bool Function() isCurrent,
+  }) async {
+    if (!isCurrent()) return false;
+    final targetPosition = smoothPosition;
+    // A pause/play issued during lookup or source loading owns the final intent.
+    if (playbackIntentRevision == _playbackIntentRevision) {
+      _playWhenReady = isPlaying;
+    }
+    isPreparing = true;
+    _isChangingSource = true;
+    errorMessage = null;
+    notifyListeners();
+    try {
+      await _audioHandler.pauseFromController();
+      if (!isCurrent()) return false;
+      await _audioHandler.loadSong(
+        song: song,
+        url: url,
+        queueSongs: queue,
+        queueIndex: currentIndex,
+      );
+      if (!isCurrent()) return false;
+      if (targetPosition > Duration.zero) {
+        await _audioHandler.seekFromController(_clampPosition(targetPosition));
+        if (!isCurrent()) return false;
+      }
+      isAccompaniment = accompaniment;
+      isPreparing = false;
+      if (_playWhenReady) await _startAudioIfAllowed();
+      if (!isCurrent()) return false;
+      return true;
+    } catch (error) {
+      if (isCurrent()) errorMessage = PlaybackFailure.messageFor(error);
+      return false;
+    } finally {
+      if (isCurrent()) {
+        _isChangingSource = false;
+        isPreparing = false;
+        notifyListeners();
+      }
+    }
+  }
 
   bool get isPersonalFmActive => _isPersonalFmActive;
 
@@ -506,6 +604,11 @@ class PlayerController extends ChangeNotifier {
     final replacesQueue =
         queue != null && queue.isNotEmpty && !_isSameQueue(queue, this.queue);
     currentSong = song;
+    _originalPlaybackUrl = null;
+    _accompanimentRequestSerial++;
+    isMatchingAccompaniment = false;
+    accompanimentUrl = null;
+    isAccompaniment = false;
     _rememberPlaybackRequestDuringInterruption();
     if (queue != null && queue.isNotEmpty) {
       this.queue = queue;
@@ -571,6 +674,7 @@ class PlayerController extends ChangeNotifier {
         queueIndex: currentIndex,
       );
       if (loadSerial != _songLoadSerial) return;
+      _originalPlaybackUrl = url;
       errorMessage = null; // 当前音源加载成功，清除被切换掉的旧音源错误。
       isPreparing = false;
       notifyListeners();
@@ -1012,6 +1116,21 @@ class PlayerController extends ChangeNotifier {
   Future<void> loadLyrics(Song song) async {
     final requestSerial = ++_lyricsLoadSerial;
     final songSerial = _songLoadSerial;
+    _pendingLyrics = (
+      requestSerial: requestSerial,
+      songSerial: songSerial,
+      song: song,
+    );
+    try {
+      await _loadLyrics(song, requestSerial, songSerial);
+    } finally {
+      if (_pendingLyrics?.requestSerial == requestSerial) {
+        _pendingLyrics = null;
+      }
+    }
+  }
+
+  Future<void> _loadLyrics(Song song, int requestSerial, int songSerial) async {
     bool isCurrentRequest() =>
         requestSerial == _lyricsLoadSerial &&
         songSerial == _songLoadSerial &&
@@ -1359,6 +1478,8 @@ class PlayerController extends ChangeNotifier {
     }
 
     final loadSerial = ++_songLoadSerial;
+    _accompanimentRequestSerial++;
+    isMatchingAccompaniment = false;
     _isChangingSource = true;
     // A new source revision cancels a lyric request started by playSong.
     // Reattach pending lyrics to this revision without clearing visible lyrics.
@@ -1393,6 +1514,8 @@ class PlayerController extends ChangeNotifier {
         queueIndex: currentIndex,
       );
       if (loadSerial != _songLoadSerial) return;
+      _originalPlaybackUrl = url;
+      isAccompaniment = false;
       if (targetPosition > Duration.zero) {
         await _audioHandler.seekFromController(_clampPosition(targetPosition));
         if (loadSerial != _songLoadSerial) return;
@@ -1928,6 +2051,7 @@ class PlayerController extends ChangeNotifier {
   bool get isDesktopLyricsSupported => DesktopLyricsService.isSupportedPlatform;
 
   void setAppForeground(bool isForeground, {bool backgrounded = true}) {
+    if (_isDisposed) return;
     if (!isForeground && backgrounded && !_wasAppBackgrounded) {
       _wasAppBackgrounded = true;
       _songPlayingWhenBackgrounded = isPlaying ? currentSong : null;
@@ -1939,6 +2063,18 @@ class PlayerController extends ChangeNotifier {
       _songPlayingWhenBackgrounded = null;
       final wasBackgrounded = _wasAppBackgrounded;
       _wasAppBackgrounded = false;
+      final current = currentSong;
+      final pending = _pendingLyrics;
+      final lyricsLoading =
+          pending != null &&
+          pending.songSerial == _songLoadSerial &&
+          identical(pending.song, current);
+      if (wasBackgrounded &&
+          current != null &&
+          lyrics.isEmpty &&
+          !lyricsLoading) {
+        unawaited(loadLyrics(current));
+      }
       if (wasBackgrounded &&
           defaultTargetPlatform == TargetPlatform.android &&
           song != null &&
@@ -2797,6 +2933,8 @@ class PlayerController extends ChangeNotifier {
         queueIndex: currentIndex,
       );
       if (loadSerial != _songLoadSerial) return;
+      _originalPlaybackUrl = url;
+      isAccompaniment = false;
       errorMessage = null;
 
       // 跳转到保存的进度

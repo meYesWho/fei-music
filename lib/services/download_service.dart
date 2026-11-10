@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -46,6 +48,7 @@ class DownloadService {
   final int _maxConcurrent = AppConfig.maxConcurrentDownloads;
   int _running = 0;
   final List<_PendingTask> _queue = [];
+  final Map<String, _PendingTask> _pendingTasks = {};
 
   /// 持久下载目录。
   ///
@@ -107,7 +110,7 @@ class DownloadService {
     return dir;
   }
 
-  /// 文件命名：{歌手}-{歌曲名}.{ext}
+  /// 保留可读名称，并以歌曲身份及音质隔离文件，避免同名歌曲覆盖。
   String fileNameFor(Song song, AudioQuality quality) {
     final ext = quality == AudioQuality.lossless ? 'flac' : 'mp3';
     final safeArtist = _sanitizeFileName(song.artist);
@@ -115,7 +118,9 @@ class DownloadService {
     final name = (safeArtist.isNotEmpty && safeTitle.isNotEmpty)
         ? '$safeArtist-$safeTitle'
         : song.hash.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
-    return '$name.$ext';
+    final identity = sha256.convert(utf8.encode(song.hash)).toString();
+    final prefix = String.fromCharCodes(name.runes.take(40));
+    return '$prefix-$identity-${quality.apiValue}.$ext';
   }
 
   /// 移除文件名中不合法的字符。
@@ -131,7 +136,9 @@ class DownloadService {
 
   /// 缓存 key：{hash}_{quality.apiValue}
   String cacheKeyFor(Song song, AudioQuality quality) {
-    final safeHash = song.hash.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
+    final safeHash = RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(song.hash)
+        ? song.hash
+        : 'hash.${sha256.convert(utf8.encode(song.hash))}';
     return '${safeHash}_${quality.apiValue}';
   }
 
@@ -175,7 +182,20 @@ class DownloadService {
     return completer.future;
   }
 
+  String _taskIdentity(_PendingTask task) =>
+      '${task.kind.name}:${cacheKeyFor(task.song, task.quality)}';
+
   void _enqueue(_PendingTask task) {
+    final identity = _taskIdentity(task);
+    final existing = _pendingTasks[identity];
+    if (existing != null) {
+      existing.completer.future.then<void>(task.completer.complete,
+        onError: (Object error, StackTrace stack) {
+          task.completer.completeError(error, stack);
+        });
+      return;
+    }
+    _pendingTasks[identity] = task;
     // 用户下载优先：插入队列头部之后（在其它下载任务之后、播放缓存之前）
     if (task.kind == DownloadTaskKind.download) {
       // 插入到第一个 playCache 任务之前
@@ -205,6 +225,7 @@ class DownloadService {
     } catch (error) {
       task.completer.completeError(error);
     } finally {
+      _pendingTasks.remove(_taskIdentity(task));
       _running--;
       _processQueue();
     }
@@ -229,32 +250,113 @@ class DownloadService {
         startOffset = await partFile.length();
       }
 
-      final headers = <String, dynamic>{};
-      if (startOffset > 0) {
-        headers[HttpHeaders.rangeHeader] = 'bytes=$startOffset-';
-      }
-
-      await _dio.download(
-        task.url,
-        partPath,
-        onReceiveProgress: (received, total) {
-          final actualTotal = startOffset + total;
-          final actualReceived = startOffset + received;
-          task.onProgress?.call(actualReceived, actualTotal);
-        },
-        options: Options(headers: headers),
-        cancelToken: cancelToken,
-        deleteOnError: false,
-      );
-
-      // 下载完成，重命名 .part 为最终文件
-      if (partFile.existsSync()) {
-        await partFile.rename(targetPath);
-      }
+      await _receiveAudio(task, partFile, startOffset, cancelToken);
+      if (cancelToken.isCancelled) throw cancelToken.cancelError!;
+      await partFile.rename(targetPath);
 
       return targetPath;
     } finally {
       _cancelTokens.remove(key);
+    }
+  }
+
+  /// Validate response metadata before opening a partial file. A resumed body is
+  /// staged separately so bad ranges and failed responses cannot damage it.
+  Future<void> _receiveAudio(
+    _PendingTask task,
+    File partFile,
+    int startOffset,
+    CancelToken cancelToken,
+  ) async {
+    var response = await _dio.get<ResponseBody>(
+      task.url,
+      options: Options(
+        responseType: ResponseType.stream,
+        headers: {
+          HttpHeaders.acceptEncodingHeader: 'identity',
+          if (startOffset > 0) HttpHeaders.rangeHeader: 'bytes=$startOffset-',
+        },
+        validateStatus: (status) => status == 200 || status == 206 || status == 416,
+      ),
+      cancelToken: cancelToken,
+    );
+    // A stale or oversized partial must not be published on a 416. Retry once
+    // without Range and require a fresh, complete response.
+    if (response.statusCode == 416 && startOffset > 0) {
+      await response.data!.stream.listen(null).cancel();
+      response = await _dio.get<ResponseBody>(
+        task.url,
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: {HttpHeaders.acceptEncodingHeader: 'identity'},
+          validateStatus: (status) => status == 200,
+        ),
+        cancelToken: cancelToken,
+      );
+    }
+
+    var append = false;
+    var expectedLength = int.tryParse(
+      response.headers.value(HttpHeaders.contentLengthHeader) ?? '',
+    );
+    var total = expectedLength ?? -1;
+    if (response.statusCode == 206) {
+      final match = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$').firstMatch(
+        response.headers.value(HttpHeaders.contentRangeHeader) ?? '',
+      );
+      final start = match == null ? null : int.parse(match[1]!);
+      final end = match == null ? null : int.parse(match[2]!);
+      final length = match == null ? null : int.parse(match[3]!);
+      if (start != startOffset || end == null || length == null ||
+          end < start! || end != length - 1 ||
+          (expectedLength != null && expectedLength != end - start + 1) ||
+          response.headers.value(HttpHeaders.contentEncodingHeader) != null) {
+        await response.data!.stream.listen(null).cancel();
+        throw const FormatException('Invalid audio Content-Range');
+      }
+      append = startOffset > 0;
+      expectedLength = end - start + 1;
+      total = length;
+    } else if (response.statusCode != 200) {
+      await response.data!.stream.listen(null).cancel();
+      throw const FormatException('Incomplete audio response');
+    }
+
+    // For fresh responses keep received bytes resumable. For existing partials
+    // keep the old bytes until the entire response has been validated.
+    final staged = startOffset > 0;
+    final receivingFile = staged ? File('${partFile.path}.response') : partFile;
+    final sink = receivingFile.openWrite();
+    var received = 0;
+    try {
+      await sink.addStream(response.data!.stream.map((chunk) {
+        if (cancelToken.isCancelled) throw cancelToken.cancelError!;
+        received += chunk.length;
+        task.onProgress?.call((append ? startOffset : 0) + received, total);
+        return chunk;
+      }));
+      await sink.close();
+      if (cancelToken.isCancelled) throw cancelToken.cancelError!;
+      if (received == 0 || (expectedLength != null && received != expectedLength)) {
+        throw const FormatException('Incomplete audio body');
+      }
+      if (staged) {
+        if (append) {
+          final output = partFile.openWrite(mode: FileMode.append);
+          try {
+            await output.addStream(receivingFile.openRead());
+          } finally {
+            await output.close();
+          }
+        } else {
+          await receivingFile.rename(partFile.path);
+        }
+      }
+    } finally {
+      await sink.close();
+      if (staged && await receivingFile.exists()) {
+        await receivingFile.delete();
+      }
     }
   }
 

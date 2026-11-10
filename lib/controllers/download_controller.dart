@@ -131,6 +131,18 @@ class DownloadController extends ChangeNotifier {
     await _prunePlayCache(excludePaths: const {});
   }
 
+  // Older versions could index several tracks/qualities against one filename.
+  // Its actual identity is unknowable; leave the file on disk but drop aliases.
+  Set<String> _sharedIndexPaths(List<dynamic> list) {
+    final seen = <String>{};
+    final shared = <String>{};
+    for (final item in list.whereType<Map<String, dynamic>>()) {
+      final path = item['filePath'] as String?;
+      if (path != null && !seen.add(path)) shared.add(path);
+    }
+    return shared;
+  }
+
   Future<void> _loadDownloads() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_downloadsIndexKey);
@@ -138,13 +150,14 @@ class DownloadController extends ChangeNotifier {
     try {
       final list = jsonDecode(raw);
       if (list is! List) return;
+      final sharedPaths = _sharedIndexPaths(list);
       for (final item in list.whereType<Map<String, dynamic>>()) {
         final song = Song.fromCache(
           (item['song'] as Map).cast<String, dynamic>(),
         );
         final quality = AudioQuality.fromApiValue(item['quality'] as String?);
         final filePath = item['filePath'] as String?;
-        if (filePath == null) continue;
+        if (filePath == null || sharedPaths.contains(filePath)) continue;
         // 校验文件存在性
         if (!await _service.fileSize(filePath).then((s) => s > 0)) continue;
         final downloadedAtStr = item['downloadedAt'] as String?;
@@ -168,10 +181,10 @@ class DownloadController extends ChangeNotifier {
     try {
       final list = jsonDecode(raw);
       if (list is! List) return;
+      final sharedPaths = _sharedIndexPaths(list);
       for (final item in list.whereType<Map<String, dynamic>>()) {
-        final cacheKey = item['cacheKey'] as String? ?? '';
         final filePath = item['filePath'] as String?;
-        if (filePath == null) continue;
+        if (filePath == null || sharedPaths.contains(filePath)) continue;
         // 校验文件存在性
         final size = await _service.fileSize(filePath);
         if (size == 0) continue;
@@ -179,6 +192,7 @@ class DownloadController extends ChangeNotifier {
           (item['song'] as Map).cast<String, dynamic>(),
         );
         final quality = AudioQuality.fromApiValue(item['quality'] as String?);
+        final cacheKey = _service.cacheKeyFor(song, quality);
         final cachedAtStr = item['cachedAt'] as String?;
         _playCache[cacheKey] = PlayCacheEntry(
           cacheKey: cacheKey,

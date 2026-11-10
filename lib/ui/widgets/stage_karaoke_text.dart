@@ -13,6 +13,7 @@ class StageKaraokeText extends StatefulWidget {
     required this.style,
     this.fallbackEnd,
     this.isPlaying = true,
+    this.highlight = true,
   });
 
   final LyricController controller;
@@ -20,25 +21,19 @@ class StageKaraokeText extends StatefulWidget {
   final TextStyle style;
   final Duration? fallbackEnd;
   final bool isPlaying;
+  final bool highlight;
 
   @override
   State<StageKaraokeText> createState() => _StageKaraokeTextState();
 }
 
 class _StageKaraokeTextState extends State<StageKaraokeText>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with WidgetsBindingObserver {
   late _GlyphTimeline _timeline;
   late ({int completed, int? active}) _highlight;
   final _sweep = ValueNotifier<double>(0);
-  late final _spark = AnimationController(
-    vsync: this,
-    value: 1,
-    duration: const Duration(milliseconds: 280),
-  );
   _GlyphPaintLayout? _layout;
-  late int _lastPosition;
   late int _lastPaintPosition;
-  bool _started = false;
   bool _foreground = true;
 
   int get _position =>
@@ -59,12 +54,12 @@ class _StageKaraokeTextState extends State<StageKaraokeText>
     _timeline = _GlyphTimeline(widget.line, widget.fallbackEnd);
     _highlight = _timeline.at(_position);
     _updateSweep();
-    _lastPosition = _position;
     _lastPaintPosition = _position;
   }
 
   bool get _canAnimate {
-    return widget.isPlaying &&
+    return widget.highlight &&
+        widget.isPlaying &&
         _foreground &&
         !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled;
@@ -74,13 +69,7 @@ class _StageKaraokeTextState extends State<StageKaraokeText>
       _sweep.value = _timeline.fraction(_position, _highlight.active);
 
   void _syncEffects() {
-    if (!_canAnimate) {
-      _spark.value = 1;
-    } else if (!_started && _highlight.active != null) {
-      _spark.forward(from: 0);
-    }
     if (_canAnimate) _updateSweep();
-    _started = true;
   }
 
   @override
@@ -115,20 +104,13 @@ class _StageKaraokeTextState extends State<StageKaraokeText>
   }
 
   void _onProgress() {
+    if (!widget.highlight) return;
     final position = _position;
-    final jump = position - _lastPosition;
-    _lastPosition = position;
     final next = _timeline.at(position);
     if (next != _highlight) {
       setState(() => _highlight = next);
       _updateSweep();
       _lastPaintPosition = position;
-      _spark.value = 1;
-      // Seeking updates the reading position immediately, without a burst for
-      // each skipped letter. Normal playback adds one short, local response.
-      if (_canAnimate && next.active != null && jump >= 0 && jump < 500000) {
-        _spark.forward(from: 0);
-      }
     } else if (_canAnimate && (position - _lastPaintPosition).abs() >= 33333) {
       // Within a letter, advance at most 30 times per playback second. Repaint
       // its own small layer; the paragraph and its layout remain cached.
@@ -141,7 +123,6 @@ class _StageKaraokeTextState extends State<StageKaraokeText>
   void dispose() {
     widget.controller.progressNotifier.removeListener(_onProgress);
     WidgetsBinding.instance.removeObserver(this);
-    _spark.dispose();
     _sweep.dispose();
     _layout?.dispose();
     super.dispose();
@@ -151,29 +132,21 @@ class _StageKaraokeTextState extends State<StageKaraokeText>
   Widget build(BuildContext context) {
     final spans = <TextSpan>[];
     var offset = 0;
-    void append(int end, Color color, {bool glow = false}) {
+    void append(int end, Color color) {
       if (end <= offset) return;
       spans.add(
         TextSpan(
           text: _timeline.slice(offset, end),
-          style: TextStyle(
-            color: color,
-            shadows: glow
-                ? const [Shadow(color: Color(0xBD16EAFF), blurRadius: 6)]
-                : const [],
-          ),
+          style: TextStyle(color: color),
         ),
       );
       offset = end;
     }
 
-    append(_highlight.completed, const Color(0xFFF4FAFF));
-    final active = _highlight.active;
-    if (active != null) {
-      append(active, const Color(0xFF737B9E));
-      append(active + 1, const Color(0xFF76F5FF), glow: true);
+    if (widget.highlight) {
+      append(_highlight.completed, const Color(0xFFBDF5FF));
     }
-    append(_timeline.length, const Color(0xFF737B9E));
+    append(_timeline.length, const Color(0xFFE3DEEF));
     return LayoutBuilder(
       builder: (context, constraints) {
         final style = DefaultTextStyle.of(context).style.merge(widget.style);
@@ -195,7 +168,7 @@ class _StageKaraokeTextState extends State<StageKaraokeText>
             scaler: scaler,
           );
         }
-        final active = _highlight.active;
+        final active = widget.highlight ? _highlight.active : null;
         final box = active == null
             ? null
             : _layout!.box(
@@ -210,8 +183,6 @@ class _StageKaraokeTextState extends State<StageKaraokeText>
               layout: _layout!,
               box: box,
               sweep: _sweep,
-              spark: _spark,
-              motion: _canAnimate,
             ),
             child: RepaintBoundary(
               child: Text.rich(
@@ -241,7 +212,7 @@ class _GlyphPaintLayout {
   }) : painter = TextPainter(
          text: TextSpan(
            text: text,
-           style: style.copyWith(color: const Color(0xFFF4FAFF)),
+           style: style.copyWith(color: const Color(0xFFBDF5FF)),
          ),
          textDirection: direction,
          textAlign: TextAlign.center,
@@ -263,7 +234,7 @@ class _GlyphPaintLayout {
     void measure(TextStyle candidate) {
       painter.text = TextSpan(
         text: text,
-        style: candidate.copyWith(color: const Color(0xFFF4FAFF)),
+        style: candidate.copyWith(color: const Color(0xFFBDF5FF)),
       );
       painter.layout(minWidth: width, maxWidth: width);
     }
@@ -312,20 +283,16 @@ class _GlyphLightPainter extends CustomPainter {
     required this.layout,
     required this.box,
     required this.sweep,
-    required this.spark,
-    required this.motion,
-  }) : super(repaint: Listenable.merge([sweep, spark]));
+  }) : super(repaint: sweep);
 
   final _GlyphPaintLayout layout;
   final TextBox? box;
   final ValueNotifier<double> sweep;
-  final Animation<double> spark;
-  final bool motion;
 
   @override
   void paint(Canvas canvas, Size size) {
     final glyph = box;
-    if (glyph == null || size.isEmpty || !motion) return;
+    if (glyph == null || size.isEmpty) return;
     final rect = glyph.toRect();
     if (rect.isEmpty) return;
     final rtl = glyph.direction == TextDirection.rtl;
@@ -342,49 +309,13 @@ class _GlyphLightPainter extends CustomPainter {
     canvas.clipRect(filled);
     layout.painter.paint(canvas, Offset.zero);
     canvas.restore();
-
-    final energy = math.sin(spark.value * math.pi);
-    final point = Offset(x, rect.bottom - rect.height * .12);
-    final radius = rect.height * (.32 + energy * .22);
-    final halo = Rect.fromCircle(center: point, radius: radius);
-    canvas.drawCircle(
-      point,
-      radius,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            const Color(0xFFECFCFF).withValues(alpha: .30 + energy * .26),
-            const Color(0xFF1DE8FF).withValues(alpha: .12 + energy * .14),
-            const Color(0xFFFF3FCC).withValues(alpha: .06 + energy * .08),
-            Colors.transparent,
-          ],
-          stops: const [0, .25, .6, 1],
-        ).createShader(halo),
-    );
-    final pen = Paint()
-      ..color = const Color(0xFFE7FCFF)
-      ..strokeWidth = 1.5;
-    canvas.drawLine(point - Offset(rect.width * .35, 0), point, pen);
-    canvas.drawCircle(point, 1.4 + energy * 1.2, pen);
-    if (energy <= .01) return;
-    for (var i = 0; i < 5; i++) {
-      final angle = -math.pi * (.12 + i * .19);
-      final distance = rect.height * (.18 + spark.value * (.45 + i * .07));
-      final particle =
-          point + Offset(math.cos(angle), math.sin(angle)) * distance;
-      pen.color = (i.isEven ? const Color(0xFFFF43CF) : const Color(0xFF31EDFF))
-          .withValues(alpha: energy * .85);
-      canvas.drawCircle(particle, (i.isEven ? 1.8 : 1.2) * energy, pen);
-    }
   }
 
   @override
   bool shouldRepaint(covariant _GlyphLightPainter oldDelegate) =>
       layout != oldDelegate.layout ||
       box != oldDelegate.box ||
-      motion != oldDelegate.motion ||
-      sweep != oldDelegate.sweep ||
-      spark != oldDelegate.spark;
+      sweep != oldDelegate.sweep;
 }
 
 /// Timing and UTF-16 offsets are prepared once per lyric. Each playback update

@@ -833,6 +833,51 @@ class MusicApi {
     return playUrl;
   }
 
+  /// Finds the server-provided accompaniment URL for a song.
+  ///
+  /// The endpoint is not consistent across deployed versions: some return a
+  /// URL directly while others wrap it in `data` or a result list. Keep that
+  /// compatibility here so the player only deals with a nullable URL.
+  Future<String?> accompanimentUrl(Song song, {String? fileName}) async {
+    final raw = await _client.get('/audio/accompany/matching', {
+      'hash': song.hash,
+      'fileName': fileName ?? song.title,
+      'mixId': song.albumAudioId ?? song.id,
+    });
+    return _extractAccompanimentUrl(raw);
+  }
+
+  String? _extractAccompanimentUrl(Object? raw) {
+    if (raw is String) {
+      final value = raw.trim();
+      return value.isEmpty ? null : value;
+    }
+    if (raw is List) {
+      for (final item in raw) {
+        final url = _extractAccompanimentUrl(item);
+        if (url != null) return url;
+      }
+      return null;
+    }
+    if (raw is Map) {
+      for (final key in const [
+        'url',
+        'play_url',
+        'playUrl',
+        'downurl',
+        'downUrl',
+      ]) {
+        final url = _extractAccompanimentUrl(raw[key]);
+        if (url != null) return url;
+      }
+      for (final key in const ['data', 'result', 'info', 'accompany']) {
+        final url = _extractAccompanimentUrl(raw[key]);
+        if (url != null) return url;
+      }
+    }
+    return null;
+  }
+
   /// 获取云盘歌曲列表（分页）。
   Future<CloudDriveResult> cloudDrive({int page = 1, int pageSize = 30}) async {
     final json = asMap(

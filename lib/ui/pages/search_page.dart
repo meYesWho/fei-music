@@ -428,13 +428,13 @@ class _SearchPageState extends State<SearchPage> with TickerProviderStateMixin {
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(Icons.arrow_back_ios_new_rounded),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 8),
         Expanded(
           child: Container(
             height: 46,
             decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest.withValues(alpha: .54),
-              borderRadius: BorderRadius.circular(AppRadius.xxl),
+              color: colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Stack(
               alignment: Alignment.centerLeft,
@@ -455,12 +455,12 @@ class _SearchPageState extends State<SearchPage> with TickerProviderStateMixin {
                   decoration: InputDecoration(
                     isDense: true,
                     prefixIconConstraints: const BoxConstraints(
-                      minWidth: 46,
+                      minWidth: 76,
                       minHeight: 46,
                     ),
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      color: colorScheme.onSurfaceVariant,
+                    prefixIcon: _PlatformSelector(
+                      platform: _platform,
+                      onChanged: _switchPlatform,
                     ),
                     suffixIconConstraints: const BoxConstraints(
                       minWidth: 46,
@@ -487,7 +487,7 @@ class _SearchPageState extends State<SearchPage> with TickerProviderStateMixin {
                 ),
                 if (!_focusNode.hasFocus && _controller.text.isNotEmpty)
                   Positioned.fill(
-                    left: 46,
+                    left: 76,
                     right: 46,
                     child: GestureDetector(
                       behavior: HitTestBehavior.translucent,
@@ -573,9 +573,11 @@ class _SearchPageState extends State<SearchPage> with TickerProviderStateMixin {
           title: DecoratedBox(
             decoration: BoxDecoration(
               color: colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: colorScheme.outlineVariant.withValues(alpha: .35),
+                color: _focusNode.hasFocus
+                    ? colorScheme.primary.withValues(alpha: .35)
+                    : colorScheme.outlineVariant.withValues(alpha: .25),
               ),
             ),
             child: SizedBox(
@@ -601,13 +603,12 @@ class _SearchPageState extends State<SearchPage> with TickerProviderStateMixin {
                     decoration: InputDecoration(
                       isDense: true,
                       prefixIconConstraints: const BoxConstraints(
-                        minWidth: 44,
+                        minWidth: 76,
                         minHeight: 44,
                       ),
-                      prefixIcon: Icon(
-                        Icons.search_rounded,
-                        color: colorScheme.onSurfaceVariant,
-                        size: 20,
+                      prefixIcon: _PlatformSelector(
+                        platform: _platform,
+                        onChanged: _switchPlatform,
                       ),
                       suffixIconConstraints: const BoxConstraints(
                         minWidth: 44,
@@ -646,7 +647,7 @@ class _SearchPageState extends State<SearchPage> with TickerProviderStateMixin {
                   ),
                   if (!_focusNode.hasFocus && _controller.text.isNotEmpty)
                     Positioned.fill(
-                      left: 44,
+                      left: 76,
                       right: 44,
                       child: GestureDetector(
                         behavior: HitTestBehavior.translucent,
@@ -718,10 +719,11 @@ class _SearchPageState extends State<SearchPage> with TickerProviderStateMixin {
     final text = _controller.text.trim();
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _PlatformSelector(platform: _platform, onChanged: _switchPlatform),
-        _TypeSelector(controller: _tabControllers[_platform]!),
         const SizedBox(height: 8),
+        _TypeSelector(controller: _tabControllers[_platform]!),
+        const SizedBox(height: 12),
         Expanded(child: _buildContent(context, text)),
       ],
     );
@@ -765,8 +767,8 @@ class _SearchPageState extends State<SearchPage> with TickerProviderStateMixin {
                   Text(
                     '搜索历史',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -830,7 +832,7 @@ class _SearchPageState extends State<SearchPage> with TickerProviderStateMixin {
 
       // 历史记录 + 热搜面板共存于一个可滚动列表
       return ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 160),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 160),
         children: [
           if (_searchHistory.isNotEmpty) ...[
             Row(
@@ -839,8 +841,8 @@ class _SearchPageState extends State<SearchPage> with TickerProviderStateMixin {
                   child: Text(
                     '搜索历史',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
                     ),
                   ),
                 ),
@@ -970,7 +972,7 @@ class _SearchPageState extends State<SearchPage> with TickerProviderStateMixin {
   }
 }
 
-/// 平台和搜索内容使用独立分组，输入前也可以先选择范围。
+/// 平台切换收在搜索框前端，结果类型仍是页面的主要导航。
 class _PlatformSelector extends StatelessWidget {
   const _PlatformSelector({required this.platform, required this.onChanged});
 
@@ -980,89 +982,62 @@ class _PlatformSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerHigh.withValues(alpha: .65),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final entry in const ['酷狗', '网易云'].indexed)
-                Semantics(
-                  selected: platform.index == entry.$1,
-                  button: true,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: AnimatedContainer(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 180),
-                      decoration: BoxDecoration(
-                        color: platform.index == entry.$1
-                            ? colors.surface
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                        boxShadow: platform.index == entry.$1
-                            ? [
-                                BoxShadow(
-                                  color: colors.shadow.withValues(alpha: .06),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () {
-                            AppHaptics.selectionClick();
-                            onChanged(_SearchPlatform.values[entry.$1]);
-                          },
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minWidth: 80,
-                              minHeight: 44,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 8,
-                              ),
-                              child: Center(
-                                widthFactor: 1,
-                                heightFactor: 1,
-                                child: Text(
-                                  entry.$2,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    height: 1.2,
-                                    fontWeight: platform.index == entry.$1
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: platform.index == entry.$1
-                                        ? colors.primary
-                                        : colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+    return SizedBox(
+      width: 76,
+      height: 44,
+      child: PopupMenuButton<_SearchPlatform>(
+        tooltip: '切换搜索平台',
+        initialValue: platform,
+        position: PopupMenuPosition.under,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        onSelected: (value) {
+          if (value == platform) return;
+          AppHaptics.selectionClick();
+          onChanged(value);
+        },
+        itemBuilder: (context) => [
+          for (final item in _SearchPlatform.values)
+            PopupMenuItem(
+              value: item,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(item == _SearchPlatform.kugou ? '酷狗' : '网易云'),
                   ),
+                  if (platform == item)
+                    Icon(Icons.check_rounded, size: 16, color: colors.primary),
+                ],
+              ),
+            ),
+        ],
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                platform == _SearchPlatform.kugou ? '酷狗' : '网易云',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
                 ),
-            ],
-          ),
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(
+              Icons.expand_more_rounded,
+              size: 14,
+              color: colors.onSurfaceVariant,
+            ),
+            const SizedBox(width: 6),
+            Container(
+              width: 1,
+              height: 14,
+              color: colors.outlineVariant.withValues(alpha: .6),
+            ),
+          ],
         ),
       ),
     );
@@ -1077,37 +1052,91 @@ class _TypeSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: TabBar(
-        controller: controller,
-        isScrollable: true,
-        tabAlignment: TabAlignment.start,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        labelPadding: const EdgeInsets.symmetric(horizontal: 18),
-        labelColor: colors.primary,
-        unselectedLabelColor: colors.onSurfaceVariant,
-        labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        unselectedLabelStyle: const TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-        ),
-        indicator: UnderlineTabIndicator(
-          borderSide: BorderSide(color: colors.primary, width: 3),
-          borderRadius: BorderRadius.circular(3),
-          insets: const EdgeInsets.symmetric(horizontal: 5),
-        ),
-        indicatorSize: TabBarIndicatorSize.label,
-        dividerColor: Colors.transparent,
-        overlayColor: WidgetStatePropertyAll(
-          colors.primary.withValues(alpha: .06),
-        ),
-        onTap: (_) => AppHaptics.selectionClick(),
-        tabs: const [
-          Tab(text: '单曲', height: 48),
-          Tab(text: '专辑', height: 48),
-          Tab(text: '歌手', height: 48),
-        ],
+    final textScaler = MediaQuery.textScalerOf(context);
+    final visualHeight = (textScaler.scale(15) * 1.25 + 18).clamp(
+      42.0,
+      double.infinity,
+    );
+    final labelWidth = textScaler.scale(15) * 2 + 44;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = math.min(constraints.maxWidth, 336.0);
+          final scrollable = labelWidth * 3 > width;
+          return Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SizedBox(
+              width: width,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Color.alphaBlend(
+                    colors.primary.withValues(alpha: .045),
+                    colors.surface,
+                  ),
+                  border: Border.all(
+                    color: colors.outlineVariant.withValues(alpha: .35),
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: TabBar(
+                  controller: controller,
+                  isScrollable: scrollable,
+                  tabAlignment: scrollable
+                      ? TabAlignment.start
+                      : TabAlignment.fill,
+                  padding: EdgeInsets.zero,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 22),
+                  labelColor: colors.onPrimary,
+                  unselectedLabelColor: colors.onSurfaceVariant,
+                  labelStyle: const TextStyle(
+                    fontSize: 15,
+                    height: 1.25,
+                    fontWeight: FontWeight.w800,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontSize: 15,
+                    height: 1.25,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  indicator: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color.alphaBlend(
+                          colors.onPrimary.withValues(alpha: .1),
+                          colors.primary,
+                        ),
+                        colors.primary,
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: colors.primary.withValues(alpha: .18),
+                        blurRadius: 5,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  indicatorPadding: const EdgeInsets.all(4),
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  dividerColor: Colors.transparent,
+                  overlayColor: WidgetStatePropertyAll(
+                    colors.primary.withValues(alpha: .06),
+                  ),
+                  splashBorderRadius: BorderRadius.circular(12),
+                  onTap: (_) => AppHaptics.selectionClick(),
+                  tabs: [
+                    for (final label in const ['单曲', '专辑', '歌手'])
+                      Tab(height: visualHeight + 8, text: label),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -1434,7 +1463,7 @@ class _HotSearchSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 160),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 160),
       children: [
         _SkeletonBlock(height: 22, width: 80),
         const SizedBox(height: 14),
@@ -1564,19 +1593,20 @@ class _HotSearchPanelState extends State<_HotSearchPanel> {
           child: Text(
             '热搜',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w900,
-              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              fontSize: 16,
             ),
           ),
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 36,
+          height: (MediaQuery.textScalerOf(context).scale(13) * 1.25 + 20)
+              .clamp(44.0, double.infinity),
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.zero,
             itemCount: categories.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            separatorBuilder: (_, _) => const SizedBox(width: 6),
             itemBuilder: (context, index) {
               final active = index == _page;
               return _CategoryTab(
@@ -1644,20 +1674,32 @@ class _CategoryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return LiquidGlassCapsule(
-      isActive: active,
-      onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: active
-              ? (isDark ? Colors.white : colorScheme.primary)
-              : colorScheme.onSurface,
-          fontWeight: FontWeight.w700,
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      selected: active,
+      button: true,
+      child: Material(
+        color: active ? colors.primaryContainer : colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: active
+                      ? colors.onPrimaryContainer
+                      : colors.onSurfaceVariant,
+                  fontSize: 13,
+                  height: 1.25,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -1673,74 +1715,79 @@ class _CategoryKeywordList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return LiquidGlassCard(
-      borderRadius: AppRadius.lg,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      enableTouchFlex: false,
-      child: ListView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        padding: EdgeInsets.zero,
-        itemCount: keywords.length,
-        itemBuilder: (context, index) {
-          final item = keywords[index];
-          final rank = index + 1;
-          return InkWell(
-            onTap: () => onTap(item.keyword),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 28,
-                    child: Text(
-                      '$rank',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: _rankWeight(rank),
-                        color: _rankColor(rank, colorScheme),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      item.keyword,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  if (rank <= 3 &&
-                      item.reason != null &&
-                      item.reason!.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _rankColor(
-                          rank,
-                          colorScheme,
-                        ).withValues(alpha: .14),
-                        borderRadius: BorderRadius.circular(AppRadius.xs),
-                      ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow.withValues(alpha: .7),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: ListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          itemCount: keywords.length,
+          itemBuilder: (context, index) {
+            final item = keywords[index];
+            final rank = index + 1;
+            return InkWell(
+              onTap: () => onTap(item.keyword),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 28,
                       child: Text(
-                        '热',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        '$rank',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: _rankWeight(rank),
                           color: _rankColor(rank, colorScheme),
-                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        item.keyword,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (rank <= 3 &&
+                        item.reason != null &&
+                        item.reason!.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _rankColor(
+                            rank,
+                            colorScheme,
+                          ).withValues(alpha: .14),
+                          borderRadius: BorderRadius.circular(AppRadius.xs),
+                        ),
+                        child: Text(
+                          '热',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: _rankColor(rank, colorScheme),
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -1777,7 +1824,7 @@ class _ArtistResults extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return ListView.separated(
       controller: controller,
-      padding: const EdgeInsets.fromLTRB(18, 4, 18, 160),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 160),
       itemCount: artists.length + 1,
       separatorBuilder: (_, _) => const SizedBox(height: 4),
       itemBuilder: (context, index) {
@@ -1836,7 +1883,7 @@ class _AlbumResults extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return ListView.separated(
       controller: controller,
-      padding: const EdgeInsets.fromLTRB(18, 4, 18, 160),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 160),
       itemCount: albums.length + 1,
       separatorBuilder: (_, _) => const SizedBox(height: 2),
       itemBuilder: (context, index) {
@@ -1927,7 +1974,7 @@ class _SearchResults extends StatelessWidget {
       builder: (context, _) {
         return ListView.separated(
           controller: controller,
-          padding: const EdgeInsets.fromLTRB(18, 4, 18, 160),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 160),
           itemCount: songs.length + 1,
           separatorBuilder: (_, _) => const SizedBox(height: 2),
           itemBuilder: (context, index) {
@@ -2170,32 +2217,45 @@ class _HistoryChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return LiquidGlassCapsule(
-      onTap: onTap,
-      padding: const EdgeInsets.only(left: 12, top: 6, bottom: 6, right: 6),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            keyword,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(width: 4),
-          GestureDetector(
-            onTap: onDelete,
-            child: Padding(
-              padding: const EdgeInsets.all(2),
-              child: Icon(
-                Icons.close_rounded,
-                size: 16,
-                color: colorScheme.onSurfaceVariant,
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  keyword,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 4),
+              GestureDetector(
+                onTap: onDelete,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 14,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

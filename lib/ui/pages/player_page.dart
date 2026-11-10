@@ -29,6 +29,7 @@ import '../widgets/audio_effects_sheet.dart';
 import '../widgets/audio_quality_sheet.dart';
 import '../widgets/blurred_lyric_view.dart';
 import '../widgets/freeform_lyric_stage.dart';
+import '../widgets/lumiere_stage_scene.dart';
 import '../widgets/lyric_style_sheet.dart';
 import '../widgets/player_artwork_background.dart';
 import '../widgets/playback_speed_sheet.dart';
@@ -382,86 +383,89 @@ class _PlayerBodyState extends State<_PlayerBody> {
       brightness: Brightness.dark,
       child: Scaffold(
         backgroundColor: Colors.black,
-        body: Stack(
-          children: [
-            Positioned.fill(
-              child: ListenableBuilder(
-                listenable: widget.player,
-                builder: (context, _) => widget.player.drawLightLyricsEnabled
-                    ? FreeformLyricStageBackground(
-                        isPlaying:
-                            widget.player.isPlaying &&
-                            !widget.player.isScrubbing,
-                      )
-                    : PlayerArtworkBackground(song: widget.song),
+        body: LumiereStageScope(
+          player: widget.player,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: widget.player,
+                  builder: (context, _) => widget.player.drawLightLyricsEnabled
+                      ? FreeformLyricStageBackground(
+                          isPlaying:
+                              widget.player.isPlaying &&
+                              !widget.player.isScrubbing,
+                        )
+                      : PlayerArtworkBackground(song: widget.song),
+                ),
               ),
-            ),
-            SafeArea(
-              // 横屏时同样需要处理顶部状态栏和底部系统导航栏（如车机空调控制栏）的遮挡。
-              // 竖屏已由外层 Scaffold 处理，这里对所有方向统一保留 SafeArea。
-              child: Column(
-                children: [
-                  if (!isWideLayout)
-                    _TopBar(
-                      player: widget.player,
-                      auth: widget.auth,
-                      song: widget.song,
-                      onClose: widget.onClose,
-                      onSearch: widget.onSearch,
-                      onArtistTap: _openArtist,
-                      onLyricSettings: () =>
-                          _lyricPageKey.currentState?._showLyricSettings(),
-                      compact: isWatch,
-                    ),
-                  Expanded(
-                    child: isWideLayout
-                        ? _LandscapePlayerContent(
-                            player: widget.player,
-                            auth: widget.auth,
-                            song: widget.song,
-                            onClose: widget.onClose,
-                            onQueue: widget.onQueue,
-                            onSearch: widget.onSearch,
-                            onArtistTap: _openArtist,
-                            lyricKey: _wideLyricKey,
-                          )
-                        : NotificationListener<ScrollNotification>(
-                            onNotification: _handlePageScrollNotification,
-                            child: PageView(
-                              controller: _pageController,
-                              allowImplicitScrolling: true,
-                              onPageChanged: (value) =>
-                                  _setPageState(page: value),
-                              children: [
-                                _PosterPlayerPage(
-                                  key: const PageStorageKey(
-                                    'poster-player-page',
+              SafeArea(
+                // 横屏时同样需要处理顶部状态栏和底部系统导航栏（如车机空调控制栏）的遮挡。
+                // 竖屏已由外层 Scaffold 处理，这里对所有方向统一保留 SafeArea。
+                child: Column(
+                  children: [
+                    if (!isWideLayout)
+                      _TopBar(
+                        player: widget.player,
+                        auth: widget.auth,
+                        song: widget.song,
+                        onClose: widget.onClose,
+                        onSearch: widget.onSearch,
+                        onArtistTap: _openArtist,
+                        onLyricSettings: () =>
+                            _lyricPageKey.currentState?._showLyricSettings(),
+                        compact: isWatch,
+                      ),
+                    Expanded(
+                      child: isWideLayout
+                          ? _LandscapePlayerContent(
+                              player: widget.player,
+                              auth: widget.auth,
+                              song: widget.song,
+                              onClose: widget.onClose,
+                              onQueue: widget.onQueue,
+                              onSearch: widget.onSearch,
+                              onArtistTap: _openArtist,
+                              lyricKey: _wideLyricKey,
+                            )
+                          : NotificationListener<ScrollNotification>(
+                              onNotification: _handlePageScrollNotification,
+                              child: PageView(
+                                controller: _pageController,
+                                allowImplicitScrolling: true,
+                                onPageChanged: (value) =>
+                                    _setPageState(page: value),
+                                children: [
+                                  _PosterPlayerPage(
+                                    key: const PageStorageKey(
+                                      'poster-player-page',
+                                    ),
+                                    player: widget.player,
+                                    auth: widget.auth,
+                                    song: widget.song,
+                                    onQueue: widget.onQueue,
+                                    onOpenLyrics: _openLyrics,
+                                    isPageVisible: _page == 0 || _pageScrolling,
+                                    isWatch: isWatch,
                                   ),
-                                  player: widget.player,
-                                  auth: widget.auth,
-                                  song: widget.song,
-                                  onQueue: widget.onQueue,
-                                  onOpenLyrics: _openLyrics,
-                                  isPageVisible: _page == 0 || _pageScrolling,
-                                  isWatch: isWatch,
-                                ),
-                                _LyricPlayerPage(
-                                  key: _lyricPageKey,
-                                  player: widget.player,
-                                  song: widget.song,
-                                  onQueue: widget.onQueue,
-                                  isPageVisible: _lyricPageVisible,
-                                  isWatch: isWatch,
-                                ),
-                              ],
+                                  _LyricPlayerPage(
+                                    key: _lyricPageKey,
+                                    player: widget.player,
+                                    song: widget.song,
+                                    onQueue: widget.onQueue,
+                                    isPageVisible: _lyricPageVisible,
+                                    isWatch: isWatch,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                  ),
-                  if (!isWideLayout) _PageDots(page: _page, compact: isWatch),
-                ],
+                    ),
+                    if (!isWideLayout) _PageDots(page: _page, compact: isWatch),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -928,10 +932,7 @@ class _LandscapeHeaderButton extends StatelessWidget {
 }
 
 class _PlayerCoverArtwork extends StatelessWidget {
-  const _PlayerCoverArtwork({
-    required this.song,
-    required this.borderRadius,
-  });
+  const _PlayerCoverArtwork({required this.song, required this.borderRadius});
 
   final Song song;
   final double borderRadius;
@@ -1844,10 +1845,7 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
             dimension: artworkSize.toDouble(),
             child: Hero(
               tag: 'player_cover',
-              child: _PlayerCoverArtwork(
-                song: widget.song,
-                borderRadius: 6,
-              ),
+              child: _PlayerCoverArtwork(song: widget.song, borderRadius: 6),
             ),
           ),
           const SizedBox(height: 4),
@@ -1929,7 +1927,7 @@ class _PosterLyricPreview extends StatefulWidget {
   });
 
   final PlayerController player;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool isPageVisible;
 
   /// 手表等极小屏：缩小行高与字号，减少占用的竖向空间。
@@ -3538,6 +3536,32 @@ class _PosterActions extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final actions = <_PosterActionButton>[
+                  if (song.source == SongSource.kugou)
+                    _PosterActionButton(
+                      tooltip: player.isAccompaniment ? '切回原唱' : '播放伴奏',
+                      icon: player.isMatchingAccompaniment
+                          ? const SizedBox.square(
+                              dimension: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              player.isAccompaniment
+                                  ? Icons.mic_off_rounded
+                                  : Icons.music_note_rounded,
+                              size: 26,
+                            ),
+                      onTap: player.isMatchingAccompaniment
+                          ? null
+                          : () {
+                              unawaited(() async {
+                                final enabled = await player
+                                    .toggleAccompaniment();
+                                if (!enabled && context.mounted) {
+                                  Toast.show('当前歌曲暂无可用伴奏');
+                                }
+                              }());
+                            },
+                    ),
                   _PosterActionButton(
                     tooltip: '添加到歌单',
                     icon: const Icon(Icons.playlist_add_rounded, size: 26),
@@ -3682,7 +3706,7 @@ class _PosterActionButton extends StatelessWidget {
 
   final String tooltip;
   final Widget icon;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

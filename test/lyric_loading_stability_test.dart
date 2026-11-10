@@ -176,6 +176,124 @@ void main() {
     expect(player.lyrics.single.text, '正确歌词');
   });
 
+  for (final fails in [false, true]) {
+    test('foreground retries ${fails ? 'failed' : 'empty'} lyrics', () async {
+      final (player, api) = await setup();
+      final first = player.loadLyrics(song);
+      if (fails) {
+        api.requests.single.completeError(ApiException('temporarily offline'));
+      } else {
+        api.requests.single.complete([]);
+      }
+      await first;
+      player.setAppForeground(false);
+      player.setAppForeground(true);
+      expect(api.requests, hasLength(2));
+      api.requests.last.complete(good);
+      await Future<void>.delayed(Duration.zero);
+      expect(player.lyrics, good);
+    });
+  }
+
+  test(
+    'foreground preserves lyrics and does not duplicate pending loads',
+    () async {
+      final (player, api) = await setup();
+      final first = player.loadLyrics(song);
+      for (var i = 0; i < 3; i++) {
+        player.setAppForeground(false);
+        player.setAppForeground(true);
+      }
+      expect(api.requests, hasLength(1));
+      api.requests.single.complete(good);
+      await first;
+      player.setAppForeground(false);
+      player.setAppForeground(true);
+      expect(api.requests, hasLength(1));
+      expect(player.lyrics, good);
+    },
+  );
+
+  test('temporary inactive state does not retry empty lyrics', () async {
+    final (player, api) = await setup();
+    final first = player.loadLyrics(song);
+    api.requests.single.complete([]);
+    await first;
+    player.setAppForeground(false, backgrounded: false);
+    player.setAppForeground(true);
+    expect(api.requests, hasLength(1));
+  });
+
+  test('late foreground retry cannot overwrite the next song', () async {
+    final (player, api) = await setup();
+    final first = player.loadLyrics(song);
+    api.requests.single.complete([]);
+    await first;
+    player.setAppForeground(false);
+    player.setAppForeground(true);
+    expect(api.requests, hasLength(2));
+    player.currentSong = other;
+    final next = player.loadLyrics(other);
+    const nextLyrics = [LyricLine(time: Duration.zero, text: 'B歌词')];
+    api.requests.last.complete(nextLyrics);
+    await next;
+    api.requests[1].complete(good);
+    await Future<void>.delayed(Duration.zero);
+    expect(player.lyrics, nextLyrics);
+  });
+
+  test('a failed foreground retry can recover on a later return', () async {
+    final (player, api) = await setup();
+    final first = player.loadLyrics(song);
+    api.requests.single.complete([]);
+    await first;
+    for (var i = 0; i < 2; i++) {
+      player.setAppForeground(false);
+      player.setAppForeground(true);
+      expect(api.requests, hasLength(i + 2));
+      if (i == 0) {
+        api.requests.last.completeError(ApiException('still offline'));
+      } else {
+        api.requests.last.complete(good);
+      }
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(player.lyrics, good);
+  });
+
+  test('older loads cannot clear a newer pending lyric request', () async {
+    final (player, api) = await setup();
+    final first = player.loadLyrics(song);
+    player.currentSong = other;
+    final second = player.loadLyrics(other);
+    api.requests.first.complete([]);
+    await first;
+    player.setAppForeground(false);
+    player.setAppForeground(true);
+    expect(api.requests, hasLength(2));
+    api.requests.last.complete(good);
+    await second;
+    expect(player.lyrics, good);
+  });
+
+  test(
+    'an older song pending does not block current foreground recovery',
+    () async {
+      final (player, api) = await setup();
+      final first = player.loadLyrics(song);
+      player.setAppForeground(false, backgrounded: false);
+      player.setAppForeground(false);
+      player.currentSong = other;
+      player.setAppForeground(true);
+      expect(api.requests, hasLength(2));
+      api.requests.last.complete(good);
+      await Future<void>.delayed(Duration.zero);
+      api.requests.first.complete([]);
+      await first;
+      expect(player.lyrics, good);
+    },
+  );
+
   test('late lyrics after disposal do not notify a disposed player', () async {
     final api = ControlledApi();
     final player = PlayerController(api, MusicAudioHandler());

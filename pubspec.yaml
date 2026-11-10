@@ -34,6 +34,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - lib/assets/shaders/lumiere_light.frag
   assets:
     - lib/assets/logo.png
     - update.md
