@@ -19,6 +19,7 @@ class HomeTopTabs extends StatelessWidget {
       Icons.headphones_rounded,
     ],
     selectedIndex: index,
+    showSelectedShadow: false,
     padding: const EdgeInsets.symmetric(vertical: 6),
     onChanged: (value) {
       AppHaptics.selectionClick();

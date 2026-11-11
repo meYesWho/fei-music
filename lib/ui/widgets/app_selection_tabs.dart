@@ -9,6 +9,7 @@ class AppSelectionTabs extends StatelessWidget {
     required this.onChanged,
     this.padding = EdgeInsets.zero,
     this.icons,
+    this.showSelectedShadow = true,
   }) : assert(icons == null || icons.length == labels.length);
 
   final List<String> labels;
@@ -16,6 +17,7 @@ class AppSelectionTabs extends StatelessWidget {
   final ValueChanged<int> onChanged;
   final EdgeInsetsGeometry padding;
   final List<IconData>? icons;
+  final bool showSelectedShadow;
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +81,8 @@ class AppSelectionTabs extends StatelessWidget {
                                     ],
                                   )
                                 : null,
-                            boxShadow: selectedIndex == tab.$1
+                            boxShadow:
+                                showSelectedShadow && selectedIndex == tab.$1
                                 ? [
                                     BoxShadow(
                                       color: scheme.primary.withValues(

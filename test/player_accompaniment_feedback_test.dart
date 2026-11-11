@@ -23,7 +23,61 @@ class _Api extends MusicApi {
       result.future;
 }
 
+class _SuccessfulPlayer extends PlayerController {
+  _SuccessfulPlayer(super.api, super.handler);
+
+  @override
+  Future<bool> toggleAccompaniment() async {
+    isAccompaniment = !isAccompaniment;
+    notifyListeners();
+    return true;
+  }
+}
+
 void main() {
+  testWidgets('K song reports both successful enabling and disabling', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final theme = ThemeController();
+    final client = ApiClient();
+    final api = _Api(client);
+    final player = _SuccessfulPlayer(api, MusicAudioHandler());
+    await player.settingsRestored;
+    final auth = AuthController(api, CacheService());
+    player.restoreFromServerQueue(const [
+      Song(id: 'one', hash: 'one', title: 'Song', artist: 'Singer'),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: Toast.navigatorKey,
+        home: PlayerPage(player: player, auth: auth),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('播放伴奏'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('已开启K歌'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('切回原唱'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('已关闭K歌'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    player.dispose();
+    auth.dispose();
+    theme.dispose();
+    client.close();
+  });
+
   for (final changeSong in [false, true]) {
     testWidgets(
       'accompaniment failure feedback respects song identity: $changeSong',

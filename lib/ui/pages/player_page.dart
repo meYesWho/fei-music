@@ -3711,8 +3711,8 @@ class _PosterActions extends StatelessWidget {
                             )
                           : Icon(
                               player.isAccompaniment
-                                  ? Icons.mic_off_rounded
-                                  : Icons.music_note_rounded,
+                                  ? Icons.record_voice_over_rounded
+                                  : Icons.mic_rounded,
                               size: 26,
                             ),
                       onTap: player.isMatchingAccompaniment
@@ -3722,14 +3722,21 @@ class _PosterActions extends StatelessWidget {
                                 final requestedSong = player.currentSong;
                                 final enabled = await player
                                     .toggleAccompaniment();
-                                if (!enabled &&
-                                    context.mounted &&
+                                if (context.mounted &&
                                     identical(player.currentSong, requestedSong)) {
-                                  final error = player.errorMessage;
-                                  if (error != null) {
-                                    Toast.error(error);
+                                  if (enabled) {
+                                    Toast.show(
+                                      player.isAccompaniment
+                                          ? '已开启K歌'
+                                          : '已关闭K歌',
+                                    );
                                   } else {
-                                    Toast.show('当前歌曲暂无可用伴奏');
+                                    final error = player.errorMessage;
+                                    if (error != null) {
+                                      Toast.error(error);
+                                    } else {
+                                      Toast.show('当前歌曲暂无可用伴奏');
+                                    }
                                   }
                                 }
                               }());
