@@ -145,8 +145,8 @@ class _ToastViewState extends State<_ToastView>
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final (icon, accentColor) = switch (widget.type) {
-      ToastType.info => (Icons.info_outline_rounded, colorScheme.primary),
-      ToastType.success => (Icons.check_circle_rounded, const Color(0xFF24C768)),
+      ToastType.info => (Icons.info_outline_rounded, AppPalette.lavender),
+      ToastType.success => (Icons.check_circle_rounded, AppPalette.lavender),
       ToastType.error => (Icons.error_outline_rounded, colorScheme.error),
     };
 
@@ -178,7 +178,7 @@ class _ToastViewState extends State<_ToastView>
                           .withValues(alpha: isDark ? .96 : .98),
                       borderRadius: BorderRadius.circular(AppRadius.lg),
                       border: Border.all(
-                        color: colorScheme.primary.withValues(alpha: isDark ? .40 : .28),
+                        color: AppPalette.lavender,
                         width: 1,
                       ),
                       boxShadow: [
