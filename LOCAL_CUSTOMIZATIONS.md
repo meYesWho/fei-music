@@ -65,6 +65,24 @@ git apply docs/maintenance/2026-10-27-local-music-web-guard.patch
 
 现有偏好键应保持兼容，特别是 `theme.car_panel_on_right`、`theme.car_panel_width_fraction`、`theme.landscape_enabled`、`theme.car_mode_enabled` 和 `settings.lyric_scale`；更名时需要迁移旧值。
 
+## 下载位置改造（2026-11-11，未提交）
+
+下载目录从 `Download/KA Music` 改为公共媒体目录，并支持用户自定义，目的是让下载的歌能被系统播放器、车机和其他 App 直接识别，也方便通过电脑导出。
+
+| 项 | 行为约定 |
+| --- | --- |
+| 默认位置 | Android `Music/慧声飞扬`；iOS 应用文档目录（已开启文件共享，可在「文件」App 看到）；桌面 `~/Music/慧声飞扬` |
+| 可选位置 | 公共 Music 目录 / 公共 Download 目录 / 自定义文件夹，存于 `settings.download_location` 与 `settings.download_custom_path` |
+| 回退链 | 首选目录不可写 → 公共 Music 目录 → 应用专属文档目录。回退结果在设置页顶部显式提示，不静默 |
+| 升级迁移 | 启动时把 `Download/KA Music` 与 `文档目录/KA Music` 的文件搬到当前目录，并按「旧路径 → 新路径」重写 `ka_music_downloads_index`。索引存的是绝对路径，**不做迁移会导致已下载歌曲全部失联** |
+| 权限时机 | 启动与设置页预览只读取已授予权限，不弹授权框；仅在真正下载或用户主动切换位置时请求 |
+| 媒体库 | Android 下载完成后调用 `MediaScannerConnection.scanFile`（通道 `kgka_music_hl/local_music` 的 `scanFile`），否则系统播放器与车机要等下次全盘扫描才可见 |
+| 切换语义 | 切换位置时询问「移动 / 仅切换」：移动会搬文件并更新索引；仅切换时旧文件留在原处且仍可播放，目录占用统计只反映新目录 |
+
+主要代码位置：`lib/services/download_service.dart`（目录解析、可写探测、`migrateFiles`）、`lib/controllers/download_controller.dart`（启动迁移、索引重写、`setDownloadLocation`）、`lib/config/app_config.dart`（`DownloadLocation` 枚举与持久化）、`lib/ui/pages/download_location_page.dart`（设置页）、`lib/services/media_scanner.dart`、`MainActivity.kt` 的 `scanFile` 分支、`ios/Runner/Info.plist` 的 `UIFileSharingEnabled`。
+
+回归测试：`test/download_location_migration_test.dart`。
+
 ## 构建与发布约定
 
 - CI Flutter 固定为 `3.47.7`，依赖以 `pubspec.lock` 为准。

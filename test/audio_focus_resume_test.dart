@@ -333,6 +333,75 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('screen off during recovery pause preserves playback', (
+    tester,
+  ) async {
+    final handler = _DeferredPauseAudioHandler();
+    final controller = PlayerController(
+      MusicApi(ApiClient()),
+      handler,
+      reacquireAudioFocus: () async => true,
+    );
+    await controller.settingsRestored;
+    await tester.pump();
+    controller.currentSong = const Song(
+      id: 'song',
+      hash: 'song',
+      title: 'Song',
+      artist: 'Artist',
+    );
+    controller.isPlaying = true;
+
+    controller.setAppForeground(false);
+    controller.setAppForeground(true);
+    await tester.pump();
+    expect(handler.pauseCount, 1);
+    controller.setAppForeground(false);
+    handler.pauseGate.complete();
+    await tester.pump();
+
+    expect(handler.playCount, 1);
+    debugDefaultTargetPlatformOverride = null;
+    controller.dispose();
+    await tester.pump();
+  });
+
+  testWidgets('screen off alone does not pause or reacquire audio focus', (
+    tester,
+  ) async {
+    var focusRequests = 0;
+    final handler = _RecordingAudioHandler();
+    final controller = PlayerController(
+      MusicApi(ApiClient()),
+      handler,
+      reacquireAudioFocus: () async {
+        focusRequests++;
+        return true;
+      },
+    );
+    await controller.settingsRestored;
+    await tester.pump();
+    controller.currentSong = const Song(
+      id: 'song',
+      hash: 'song',
+      title: 'Song',
+      artist: 'Artist',
+    );
+    controller.isPlaying = true;
+
+    controller.setAppForeground(false, backgrounded: false);
+    controller.setAppForeground(false);
+    await tester.pump(const Duration(seconds: 5));
+
+    expect(handler.pauseCount, 0);
+    expect(handler.playCount, 0);
+    expect(focusRequests, 0);
+    expect(controller.isPlaying, isTrue);
+    debugDefaultTargetPlatformOverride = null;
+    controller.dispose();
+    await tester.pump();
+  });
+
   testWidgets('transient inactive state does not reset playback', (
     tester,
   ) async {

@@ -142,58 +142,36 @@ void main() {
 
   for (final failedStatus in [200, 400]) {
     test(
-      'smart quality reaches standard after two failures (HTTP $failedStatus)',
+      'playback failure does not retry at a lower quality (HTTP $failedStatus)',
       () async {
         final (player, handler, qualities) = await setupPlayer(
-          (quality) => http.Response(
-            jsonEncode(
-              quality == '128'
-                  ? {
-                      'url': [_url],
-                    }
-                  : _restricted,
-            ),
-            quality == '128' ? 200 : failedStatus,
-          ),
+          (_) => http.Response(jsonEncode(_restricted), failedStatus),
         );
         player.audioQuality = AudioQuality.lossless;
         await player.playSong(_song);
-        expect(qualities, ['flac', '320', '128']);
-        expect(handler.loadedUrls, [_url]);
-        expect(handler.playCount, 1);
-        expect(player.errorMessage, isNull);
-        expect(player.audioQuality, AudioQuality.lossless);
+        expect(qualities, ['flac']);
+        expect(handler.loadedUrls, isEmpty);
+        expect(handler.playCount, 0);
+        expect(player.errorMessage, _permissionHint);
       },
     );
   }
 
   test(
-    'all qualities restricted produce one concise error and never load audio',
+    'selected quality restricted produces an error and never loads audio',
     () async {
       final (player, handler, qualities) = await setupPlayer(
         (_) => http.Response(jsonEncode(_restricted), 400),
       );
       player.audioQuality = AudioQuality.lossless;
       await player.playSong(_song);
-      expect(qualities, ['flac', '320', '128']);
+      expect(qualities, ['flac']);
       expect(player.errorMessage, _permissionHint);
       expect(handler.loadedUrls, isEmpty);
       expect(handler.playCount, 0);
       expect(player.isPreparing, isFalse);
     },
   );
-
-  test('disabled smart quality requests only the selected quality', () async {
-    final (player, handler, qualities) = await setupPlayer(
-      (_) => http.Response(jsonEncode(_restricted), 400),
-    );
-    player.audioQuality = AudioQuality.lossless;
-    player.smartQualityEnabled = false;
-    await player.playSong(_song);
-    expect(qualities, ['flac']);
-    expect(player.errorMessage, _permissionHint);
-    expect(handler.loadedUrls, isEmpty);
-  });
 
   test('malformed upstream response never leaks into player error', () async {
     final (player, handler, _) = await setupPlayer(
@@ -211,22 +189,47 @@ void main() {
     expect(player.errorMessage, '登录状态已失效，请重新登录酷狗账号后重试。');
   });
 
-  test('quality changes use the same full fallback chain', () async {
+  test('quality changes use only the selected quality', () async {
     final (player, handler, qualities) = await setupPlayer(
-      (quality) => http.Response(
-        jsonEncode(
-          quality == '128'
-              ? {
-                  'url': [_url],
-                }
-              : _restricted,
-        ),
-        quality == '128' ? 200 : 400,
-      ),
+      (_) => http.Response(jsonEncode(_restricted), 400),
     );
     player.currentSong = _song;
     await player.setAudioQuality(AudioQuality.lossless, reloadCurrent: true);
-    expect(qualities, ['flac', '320', '128']);
+    expect(qualities, ['flac']);
+    expect(handler.loadedUrls, isEmpty);
+    expect(player.errorMessage, _permissionHint);
+  });
+
+  test('a failed song is skipped and the next queued song starts', () async {
+    final qualities = <String>[];
+    final client = ApiClient(
+      client: MockClient((request) async {
+        final quality = request.url.queryParameters['quality']!;
+        final hash = request.url.queryParameters['hash'];
+        qualities.add('$hash:$quality');
+        if (hash == _song.hash) {
+          return http.Response(jsonEncode(_restricted), 400);
+        }
+        return http.Response(
+          jsonEncode({
+            'url': [_url],
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(client.close);
+    final handler = _RecordingHandler();
+    final player = PlayerController(_PlaybackApi(client), handler);
+    await player.settingsRestored;
+    addTearDown(player.dispose);
+    const nextSong = Song(id: 'b', hash: 'b', title: '下一首', artist: '测试');
+
+    await player.playSong(_song, queue: [_song, nextSong]);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+
+    expect(qualities, ['a:320', 'b:320']);
+    expect(player.currentSong, nextSong);
     expect(handler.loadedUrls, [_url]);
     expect(player.errorMessage, isNull);
   });

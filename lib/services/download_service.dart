@@ -10,6 +10,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../config/app_config.dart';
 import '../models/music_models.dart';
+import 'media_scanner.dart';
 
 /// 下载任务类型。
 enum DownloadTaskKind { download, playCache }
@@ -50,33 +51,200 @@ class DownloadService {
   final List<_PendingTask> _queue = [];
   final Map<String, _PendingTask> _pendingTasks = {};
 
-  /// 持久下载目录。
+  /// 持久下载目录（按用户设置解析并创建）。
   ///
-  /// Android 优先使用系统公共下载目录（/storage/emulated/0/Download/KA Music），
-  /// 需要存储权限；其他平台或获取失败时回退到应用文档目录。
+  /// 位置取自 [AppConfig.downloadLocation]：
+  /// - Android：公共 `Music/` 或 `Download/` 目录，或用户自定义目录；
+  /// - iOS：应用文档目录（开启文件共享后可在「文件」App 中看到）；
+  /// - 桌面：用户主目录下的 `Music/`。
+  ///
+  /// 目标位置不可写时依次回退到公共 Music 目录、应用专属目录，
+  /// 保证下载功能不会被权限问题整体阻断。
   Future<Directory> downloadDir() async {
-    if (Platform.isAndroid) {
-      try {
-        // Android 11+ 需要 MANAGE_EXTERNAL_STORAGE 权限才能写入公共目录
-        // Android 10 及以下需要 WRITE_EXTERNAL_STORAGE
-        final hasPermission = await _requestStoragePermission();
-        if (hasPermission) {
-          final dir = Directory('/storage/emulated/0/Download/${AppConfig.downloadDirName}');
-          if (!dir.existsSync()) {
-            await dir.create(recursive: true);
-          }
-          return dir;
-        }
-      } catch (e) {
-        debugPrint('[KA Music] Failed to access public Download dir: $e');
-      }
-    }
-    final base = await getApplicationDocumentsDirectory();
-    final dir = Directory('${base.path}/${AppConfig.downloadDirName}');
+    final dir = await resolveDownloadDir();
     if (!dir.existsSync()) {
       await dir.create(recursive: true);
     }
     return dir;
+  }
+
+  /// 解析出当前实际生效的下载目录，但不创建目录。
+  ///
+  /// [requestPermission] 为 false 时只使用已授予的权限，不会弹出授权框。
+  /// 启动迁移与设置页预览都走这条路径，避免一进应用就弹权限申请。
+  Future<Directory> resolveDownloadDir({bool requestPermission = true}) async {
+    final preferred = await _preferredDownloadDir(
+      requestPermission: requestPermission,
+    );
+    if (preferred != null && await _ensureWritable(preferred)) {
+      return preferred;
+    }
+    // 回退 1：公共 Music 目录（自定义/Download 位置失效时仍然可用）
+    final music = await _publicDownloadDir(DownloadLocation.music);
+    if (music != null &&
+        music.path != preferred?.path &&
+        await _ensureWritable(music)) {
+      return music;
+    }
+    // 回退 2：应用专属目录，任何权限状态下都可写
+    final base = await getApplicationDocumentsDirectory();
+    final fallback = Directory('${base.path}/${AppConfig.downloadDirName}');
+    if (!fallback.existsSync()) {
+      await fallback.create(recursive: true);
+    }
+    return fallback;
+  }
+
+  /// 用户设置对应的首选目录，权限不足或平台不支持时返回 null。
+  Future<Directory?> _preferredDownloadDir({
+    bool requestPermission = true,
+  }) async {
+    if (Platform.isAndroid) {
+      if (requestPermission) {
+        if (!await _requestStoragePermission()) return null;
+      } else {
+        // 只读已授予状态，绝不触发授权弹窗
+        final granted =
+            await Permission.manageExternalStorage.isGranted ||
+            await Permission.storage.isGranted;
+        if (!granted) return null;
+      }
+    }
+    final path = await configuredDownloadPath();
+    return (path == null || path.isEmpty) ? null : Directory(path);
+  }
+
+  /// 只按设置计算目录路径，不请求权限、不创建目录。
+  ///
+  /// 供设置页展示“将要保存到哪里”，以及判断是否发生了回退。
+  Future<String?> configuredDownloadPath() async {
+    final location = AppConfig.downloadLocation;
+
+    if (Platform.isAndroid) {
+      return (await _publicDownloadDir(location))?.path;
+    }
+
+    if (location == DownloadLocation.custom) {
+      final custom = AppConfig.customDownloadPath;
+      if (custom != null && custom.isNotEmpty) return custom;
+    }
+
+    if (Platform.isIOS) {
+      final base = await getApplicationDocumentsDirectory();
+      return '${base.path}/${AppConfig.downloadDirName}';
+    }
+
+    // 桌面平台：优先用户音乐目录
+    final home =
+        Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+    if (home != null && home.isNotEmpty) {
+      return '$home/Music/${AppConfig.downloadDirName}';
+    }
+    return null;
+  }
+
+  /// 按 [location] 计算公共目录，不校验权限。
+  Future<Directory?> _publicDownloadDir(DownloadLocation location) async {
+    if (!Platform.isAndroid) return null;
+    final root = _androidStorageRoot();
+    return switch (location) {
+      DownloadLocation.music =>
+        Directory('$root/Music/${AppConfig.downloadDirName}'),
+      DownloadLocation.download =>
+        Directory('$root/Download/${AppConfig.downloadDirName}'),
+      DownloadLocation.custom => (AppConfig.customDownloadPath?.isNotEmpty ??
+              false)
+          ? Directory(AppConfig.customDownloadPath!)
+          : null,
+    };
+  }
+
+  /// Android 外部存储根目录。
+  String _androidStorageRoot() {
+    final env = Platform.environment['EXTERNAL_STORAGE']?.trim();
+    if (env != null && env.isNotEmpty) return env;
+    return '/storage/emulated/0';
+  }
+
+  /// 目录是否可写：不存在则尝试创建，写入探针文件后删除。
+  Future<bool> _ensureWritable(Directory dir) async {
+    try {
+      if (!dir.existsSync()) {
+        await dir.create(recursive: true);
+      }
+      final probe = File('${dir.path}/.ka_write_test');
+      await probe.writeAsString('ok', flush: true);
+      await probe.delete();
+      return true;
+    } catch (error) {
+      debugPrint('[KA Music] Download dir not writable: ${dir.path} ($error)');
+      return false;
+    }
+  }
+
+  /// 旧版本可能用过的下载目录（升级迁移用，不创建）。
+  Future<List<Directory>> legacyDownloadDirs() async {
+    final dirs = <Directory>[];
+    if (Platform.isAndroid) {
+      dirs.add(
+        Directory(
+          '${_androidStorageRoot()}/Download/${AppConfig.legacyDownloadDirName}',
+        ),
+      );
+    }
+    final base = await getApplicationDocumentsDirectory();
+    dirs.add(Directory('${base.path}/${AppConfig.legacyDownloadDirName}'));
+    return dirs;
+  }
+
+  /// 把 [from] 中的已完成音频移动到 [to]，返回 旧路径 → 新路径 映射。
+  ///
+  /// 跳过 `.part` / `.response` 等未完成分片；跨分区 rename 失败时退化为
+  /// 复制后删除。单个文件失败不影响其他文件。
+  Future<Map<String, String>> migrateFiles(Directory from, Directory to) async {
+    final moved = <String, String>{};
+    if (from.path == to.path || !from.existsSync()) return moved;
+    try {
+      if (!to.existsSync()) await to.create(recursive: true);
+    } catch (error) {
+      debugPrint('[KA Music] Cannot create migrate target: $error');
+      return moved;
+    }
+
+    for (final entity in from.listSync()) {
+      if (entity is! File) continue;
+      final name = entity.uri.pathSegments.last;
+      if (name.endsWith('.part') || name.endsWith('.response')) continue;
+      final target = File('${to.path}/$name');
+      try {
+        if (target.existsSync()) {
+          // 目标已存在：大小一致视为同一文件，直接清理源文件。
+          if (await target.length() == await entity.length()) {
+            await entity.delete();
+            moved[entity.path] = target.path;
+            continue;
+          }
+          await target.delete();
+        }
+        await entity.rename(target.path);
+        moved[entity.path] = target.path;
+      } catch (error) {
+        debugPrint('[KA Music] Rename failed, copying instead: $error');
+        try {
+          await entity.copy(target.path);
+          await entity.delete();
+          moved[entity.path] = target.path;
+        } catch (copyError) {
+          debugPrint('[KA Music] Migrate file failed: $copyError');
+        }
+      }
+    }
+
+    // 迁移后清理空目录，避免留下误导性的空文件夹。
+    try {
+      if (from.existsSync() && from.listSync().isEmpty) await from.delete();
+    } catch (_) {}
+    return moved;
   }
 
   /// 请求存储写入权限。
@@ -253,6 +421,10 @@ class DownloadService {
       await _receiveAudio(task, partFile, startOffset, cancelToken);
       if (cancelToken.isCancelled) throw cancelToken.cancelError!;
       await partFile.rename(targetPath);
+      // 公共目录里的文件需要通知媒体库，否则系统播放器与车机看不到。
+      if (task.kind == DownloadTaskKind.download) {
+        unawaited(MediaScanner.scan(targetPath));
+      }
 
       return targetPath;
     } finally {

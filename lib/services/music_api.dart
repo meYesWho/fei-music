@@ -833,24 +833,64 @@ class MusicApi {
     return playUrl;
   }
 
-  /// Finds the server-provided accompaniment URL for a song.
-  ///
-  /// The endpoint is not consistent across deployed versions: some return a
-  /// URL directly while others wrap it in `data` or a result list. Keep that
-  /// compatibility here so the player only deals with a nullable URL.
+  /// Match the accompaniment recording, then resolve its own audio hash.
+  /// The deployed matching endpoint returns metadata rather than a play URL.
   Future<String?> accompanimentUrl(Song song, {String? fileName}) async {
     final raw = await _client.get('/audio/accompany/matching', {
       'hash': song.hash,
-      'fileName': fileName ?? song.title,
+      'fileName': fileName ?? '${song.artist} - ${song.title}',
       'mixId': song.albumAudioId ?? song.id,
     });
-    return _extractAccompanimentUrl(raw);
+    final response = asMap(raw);
+    if (asInt(response['status']) == 0 ||
+        (asInt(response['error_code']) ?? 0) != 0) {
+      throw const PlaybackFailure('伴奏匹配服务暂时不可用，请稍后重试。');
+    }
+    final directUrl = _extractAccompanimentUrl(raw);
+    if (directUrl != null) return directUrl;
+    final metadata = _extractAccompanimentMetadata(raw);
+    if (metadata == null) return null;
+    final accompaniment = Song(
+      id: asString(metadata['accompanySongId'] ?? metadata['songid']) ?? '',
+      hash: asString(metadata['hash'])!,
+      title: asString(metadata['songname']) ?? song.title,
+      artist: asString(metadata['singername']) ?? song.artist,
+    );
+    // Matching IDs belong to the karaoke catalogue, not album_audio_id.
+    // Do not send the original recording's album identifiers for this hash.
+    try {
+      return (await songUrl(accompaniment, hashOnly: true)).url;
+    } on PlaybackFailure catch (error) {
+      throw PlaybackFailure('伴奏播放地址获取失败：${error.message}');
+    }
+  }
+
+  Map<String, dynamic>? _extractAccompanimentMetadata(Object? raw) {
+    if (raw is List) {
+      for (final item in raw) {
+        final metadata = _extractAccompanimentMetadata(item);
+        if (metadata != null) return metadata;
+      }
+    } else if (raw is Map) {
+      final json = asMap(raw);
+      if (asString(json['hash'])?.trim().isNotEmpty == true) return json;
+      for (final key in const ['data', 'result', 'info', 'accompany']) {
+        final metadata = _extractAccompanimentMetadata(json[key]);
+        if (metadata != null) return metadata;
+      }
+    }
+    return null;
   }
 
   String? _extractAccompanimentUrl(Object? raw) {
     if (raw is String) {
       final value = raw.trim();
-      return value.isEmpty ? null : value;
+      final uri = Uri.tryParse(value);
+      return uri != null &&
+              (uri.scheme == 'http' || uri.scheme == 'https') &&
+              uri.host.isNotEmpty
+          ? value
+          : null;
     }
     if (raw is List) {
       for (final item in raw) {

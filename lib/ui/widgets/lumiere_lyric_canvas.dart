@@ -27,6 +27,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_lyric/core/lyric_controller.dart';
 import 'package:flutter_lyric/core/lyric_model.dart';
 
@@ -59,10 +60,10 @@ class LumiereLyricCanvas extends StatefulWidget {
 class _LumiereLyricCanvasState extends State<LumiereLyricCanvas> {
   final _cache = _LyricAtlasCache();
   _LumiereLyricPainter? _painter;
-
   @override
   void initState() {
     super.initState();
+    _cache.prepareHalo();
     widget.controller.lyricNotifier.addListener(_onLyrics);
   }
 
@@ -84,7 +85,7 @@ class _LumiereLyricCanvasState extends State<LumiereLyricCanvas> {
   @override
   void dispose() {
     widget.controller.lyricNotifier.removeListener(_onLyrics);
-    _cache.clear();
+    _cache.dispose();
     super.dispose();
   }
 
@@ -138,12 +139,13 @@ class _LumiereLyricCanvasState extends State<LumiereLyricCanvas> {
 }
 
 class _Glyph {
-  const _Glyph(this.text, this.box, this.start, this.end, this.seed);
+  _Glyph(this.text, this.box, this.start, this.end, this.seed);
   final String text;
   final Rect box;
   final double start;
   final double end;
   final double seed;
+  late final bool drawable = text.trim().isNotEmpty;
 }
 
 class _LyricAtlas {
@@ -258,6 +260,23 @@ class _LyricAtlas {
       offset = nextOffset;
     }
     this.glyphs = glyphs;
+    _starPaths = List<Path?>.filled(glyphs.length, null);
+    sources = [
+      for (final glyph in glyphs)
+        Rect.fromLTRB(
+          (glyph.box.left + 2) * pixelRatio,
+          (glyph.box.top + 2) * pixelRatio,
+          (glyph.box.right + 2) * pixelRatio,
+          (glyph.box.bottom + 2) * pixelRatio,
+        ),
+    ];
+    final letters = glyphs.where((g) => g.text.trim().isNotEmpty).toList();
+    canBeVertical =
+        letters.isNotEmpty &&
+        letters.length <= 18 &&
+        letters.where((g) => g.text.runes.first >= 0x2e80).length /
+                letters.length >
+            .65;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)..scale(pixelRatio);
     painter.paint(canvas, const Offset(2, 2));
@@ -281,15 +300,30 @@ class _LyricAtlas {
   final TextPainter painter;
   late final double fontSize;
   late final List<_Glyph> glyphs;
+  late final List<Rect> sources;
+  late final List<Path?> _starPaths;
   late final ui.Image image;
 
-  bool get canBeVertical {
-    final letters = glyphs.where((g) => g.text.trim().isNotEmpty).toList();
-    return letters.isNotEmpty &&
-        letters.length <= 18 &&
-        letters.where((g) => g.text.runes.first >= 0x2e80).length /
-                letters.length >
-            .65;
+  late final bool canBeVertical;
+
+  Path starFor(int index) {
+    final cached = _starPaths[index];
+    if (cached != null) return cached;
+    final seed = glyphs[index].seed;
+    final radius = fontSize * (.08 + seed * .08);
+    final center = Offset(fontSize * (seed - .5) * .65, -fontSize * .25);
+    final path = Path()
+      ..moveTo(center.dx, center.dy - radius)
+      ..lineTo(center.dx + radius * .15, center.dy - radius * .15)
+      ..lineTo(center.dx + radius, center.dy)
+      ..lineTo(center.dx + radius * .15, center.dy + radius * .15)
+      ..lineTo(center.dx, center.dy + radius)
+      ..lineTo(center.dx - radius * .15, center.dy + radius * .15)
+      ..lineTo(center.dx - radius, center.dy)
+      ..lineTo(center.dx - radius * .15, center.dy - radius * .15)
+      ..close();
+    _starPaths[index] = path;
+    return path;
   }
 
   void dispose() {
@@ -298,22 +332,137 @@ class _LyricAtlas {
   }
 }
 
+typedef _AtlasLayout = ({
+  double width,
+  TextStyle style,
+  TextDirection direction,
+  TextScaler textScaler,
+  double pixelRatio,
+});
+
+class _LyricPaintBuffers {
+  final paint = Paint()..filterQuality = FilterQuality.low;
+  final starPaint = Paint();
+  final transforms = <ui.RSTransform>[];
+  final sources = <Rect>[];
+  final colors = <Color>[];
+  final ghostTransforms = <ui.RSTransform>[];
+  final ghostSources = <Rect>[];
+  final ghostColors = <Color>[];
+  final haloTransforms = <ui.RSTransform>[];
+  final haloSources = <Rect>[];
+  final haloColors = <Color>[];
+  final stars = <({Offset point, double rotation, Path path, Color color})>[];
+
+  void reset() {
+    transforms.clear();
+    sources.clear();
+    colors.clear();
+    ghostTransforms.clear();
+    ghostSources.clear();
+    ghostColors.clear();
+    haloTransforms.clear();
+    haloSources.clear();
+    haloColors.clear();
+    stars.clear();
+  }
+}
+
 class _LyricAtlasCache {
   final Map<int, _LyricAtlas> lines = {};
+  final buffers = _LyricPaintBuffers();
+  static const haloSize = 128.0;
+  static const haloSource = Rect.fromLTWH(0, 0, haloSize, haloSize);
+  ui.Image? _halo;
+  _AtlasLayout? _layout;
+  int? _current;
+  int _generation = 0;
+  bool _warmupScheduled = false;
+
+  ui.Image get halo => _halo!;
+
+  // A neutral halo is tinted per glyph by drawAtlas, rather than creating a
+  // native radial shader for every lit letter on every display frame.
+  void prepareHalo() {
+    if (_halo != null) return;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    const center = Offset(haloSize / 2, haloSize / 2);
+    canvas.drawCircle(
+      center,
+      haloSize / 2,
+      Paint()
+        ..shader = ui.Gradient.radial(center, haloSize / 2, const [
+          Colors.white,
+          Colors.transparent,
+        ]),
+    );
+    final picture = recorder.endRecording();
+    try {
+      _halo = picture.toImageSync(haloSize.toInt(), haloSize.toInt());
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  void configure(_AtlasLayout layout) {
+    if (_layout == layout) return;
+    clear();
+    _layout = layout;
+  }
+
   void clear() {
+    _generation++;
+    _warmupScheduled = false;
+    _current = null;
     for (final line in lines.values) {
       line.dispose();
     }
     lines.clear();
+    buffers.reset();
+  }
+
+  void dispose() {
+    clear();
+    _halo?.dispose();
+    _halo = null;
   }
 
   void trim(int current) {
+    if (_current == current) return;
+    _current = current;
     final retired = lines.keys
         .where((index) => (index - current).abs() > 3)
         .toList();
     for (final index in retired) {
       lines.remove(index)?.dispose();
     }
+  }
+
+  void warmNext(int current, int count, void Function(int) prepare) {
+    if (_warmupScheduled) return;
+    int? next;
+    for (
+      var index = current + 1;
+      index <= current + 3 && index < count;
+      index++
+    ) {
+      if (!lines.containsKey(index)) {
+        next = index;
+        break;
+      }
+    }
+    if (next == null) return;
+    final index = next;
+    final generation = _generation;
+    _warmupScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      // Ignore a callback after song, typography, viewport or ownership changes.
+      if (_generation != generation) return;
+      _warmupScheduled = false;
+      if (_current != current || lines.containsKey(index)) return;
+      prepare(index);
+    });
   }
 }
 
@@ -361,13 +510,17 @@ class _LumiereLyricPainter extends CustomPainter {
   final TextStyle style;
   final Offset Function() stageOffset;
   final Map<int, Rect> _hitBoxes = {};
+  final List<int> _order = [];
+  TextStyle? _font;
+  double? _fontSize;
 
   LyricLine? lineAt(Offset position) {
     final lines = controller.lyricNotifier.value?.lines;
     if (lines == null) return null;
     for (final index in _hitBoxes.keys.toList().reversed) {
-      if (_hitBoxes[index]!.contains(position) && index < lines.length)
+      if (_hitBoxes[index]!.contains(position) && index < lines.length) {
         return lines[index];
+      }
     }
     return null;
   }
@@ -417,7 +570,8 @@ class _LumiereLyricPainter extends CustomPainter {
     final lines = controller.lyricNotifier.value?.lines ?? const <LyricLine>[];
     if (lines.isEmpty) return;
     final time =
-        controller.progressNotifier.value.inMicroseconds / 1000000 +
+        (clock?.time ??
+            controller.progressNotifier.value.inMicroseconds / 1000000) +
         controller.lyricOffset / 1000;
     // Slot movement begins slightly before the next line, as in Lumiere's lead.
     var current = 0;
@@ -433,7 +587,6 @@ class _LumiereLyricPainter extends CustomPainter {
       }
     }
     current = math.max(0, low - 1);
-    cache.trim(current);
     final surface = clock?.surface;
     final field =
         clock?.frame(surface?.size ?? size) ??
@@ -456,8 +609,20 @@ class _LumiereLyricPainter extends CustomPainter {
     final previousKind = typographyAt(math.max(0, current - 1));
     final hero =
         (size.height * .105).clamp(22.0, compact ? 36.0 : 50.0) * scale;
-    final font = style.copyWith(fontSize: hero);
+    if (_fontSize != hero) {
+      _fontSize = hero;
+      _font = style.copyWith(fontSize: hero);
+    }
+    final font = _font!;
     final width = math.max(1.0, size.width * .84);
+    cache.configure((
+      width: width,
+      style: font,
+      direction: direction,
+      textScaler: textScaler,
+      pixelRatio: pixelRatio,
+    ));
+    cache.trim(current);
     _LyricAtlas atlasFor(int index) {
       final cached = cache.lines[index];
       if (cached != null &&
@@ -466,8 +631,9 @@ class _LumiereLyricPainter extends CustomPainter {
           cached.style == font &&
           cached.textScaler == textScaler &&
           cached.direction == direction &&
-          cached.pixelRatio == pixelRatio)
+          cached.pixelRatio == pixelRatio) {
         return cached;
+      }
       cached?.dispose();
       final atlas = _LyricAtlas(
         line: lines[index],
@@ -493,18 +659,26 @@ class _LumiereLyricPainter extends CustomPainter {
     final progress = still || current == 0
         ? 1.0
         : ((time - currentStart + .55) / flightDuration).clamp(0.0, 1.0);
-    final order = [
-      for (
-        var i = math.max(0, current - 2);
-        i <= math.min(lines.length - 1, current + 2);
-        i++
-      )
-        if (i != current) i,
-      current,
-    ];
+    _order.clear();
+    for (
+      var index = math.max(0, current - 2);
+      index <= math.min(lines.length - 1, current + 2);
+      index++
+    ) {
+      if (index == current) continue;
+      final relative = index - current;
+      final previousRelative = current == 0 || still ? relative : relative + 1;
+      // Do not shape/rasterize lines that are transparent at both endpoints,
+      // or the retired line after its flight has already finished.
+      if (relative.abs() > 1 && (previousRelative.abs() > 1 || progress >= 1)) {
+        continue;
+      }
+      _order.add(index);
+    }
+    _order.add(current);
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    for (final index in order) {
+    for (final index in _order) {
       final atlas = atlasFor(index);
       final vertical =
           kind == LumiereTypography.vertical &&
@@ -545,6 +719,9 @@ class _LumiereLyricPainter extends CustomPainter {
       );
     }
     canvas.restore();
+    cache.warmNext(current, lines.length, (index) {
+      atlasFor(index);
+    });
   }
 
   void _paintLine(
@@ -573,19 +750,36 @@ class _LumiereLyricPainter extends CustomPainter {
     final toScale = to.scale * fit(to.vertical);
     final drawScale = ui.lerpDouble(fromScale, toScale, k)!;
     Rect? hit;
-    final paint = Paint()..filterQuality = FilterQuality.low;
+    final buffers = cache.buffers..reset();
+    final paint = buffers.paint;
+    final transforms = buffers.transforms;
+    final sources = buffers.sources;
+    final colors = buffers.colors;
+    final ghostTransforms = buffers.ghostTransforms;
+    final ghostSources = buffers.ghostSources;
+    final ghostColors = buffers.ghostColors;
+    final stars = buffers.stars;
+    final lineStart = atlas.line.start.inMicroseconds / 1000000;
+    final gather = still
+        ? 1.0
+        : lumiereSmooth((time - (lineStart - 2.8)) / 1.6);
+    final scatter = (1 - gather) * (1 - gather);
+    final fromCos = math.cos(from.rotation);
+    final fromSin = math.sin(from.rotation);
+    final toCos = math.cos(to.rotation);
+    final toSin = math.sin(to.rotation);
     for (var i = 0; i < count; i++) {
       final glyph = atlas.glyphs[i];
-      if (glyph.text.trim().isEmpty) continue;
+      if (!glyph.drawable) continue;
       final seed = glyph.seed;
-      Offset local(bool vertical, double rotation) {
+      Offset local(bool vertical, double cosine, double sine) {
         final point = vertical
             ? Offset(0, (i - (count - 1) / 2) * cell)
             : glyph.box.center -
                   Offset(atlas.painter.width / 2, atlas.painter.height / 2);
         return Offset(
-          point.dx * math.cos(rotation) - point.dy * math.sin(rotation),
-          point.dx * math.sin(rotation) + point.dy * math.cos(rotation),
+          point.dx * cosine - point.dy * sine,
+          point.dx * sine + point.dy * cosine,
         );
       }
 
@@ -593,29 +787,25 @@ class _LumiereLyricPainter extends CustomPainter {
           ? 1.0
           : lumiereSmooth(((phase - seed * .15) / .85).clamp(0.0, 1.0));
       final fromPoint =
-          from.center + local(from.vertical, from.rotation) * fromScale;
-      final toPoint = to.center + local(to.vertical, to.rotation) * toScale;
-      final curved = _bezier(
-        fromPoint,
-        fromPoint +
-            Offset(
-              (seed - .5) * atlas.fontSize * 2.8,
-              -atlas.fontSize * (.5 + seed),
-            ),
-        toPoint +
-            Offset(
-              (.5 - seed) * atlas.fontSize * 2,
-              atlas.fontSize * (.3 + seed),
-            ),
-        toPoint,
-        flight,
-      );
-      var point = still || phase >= 1 ? toPoint : curved;
-      final lineStart = atlas.line.start.inMicroseconds / 1000000;
-      final gather = still
-          ? 1.0
-          : lumiereSmooth((time - (lineStart - 2.8)) / 1.6);
-      final scatter = math.pow(1 - gather, 2).toDouble();
+          from.center + local(from.vertical, fromCos, fromSin) * fromScale;
+      final toPoint = to.center + local(to.vertical, toCos, toSin) * toScale;
+      var point = still || phase >= 1
+          ? toPoint
+          : _bezier(
+              fromPoint,
+              fromPoint +
+                  Offset(
+                    (seed - .5) * atlas.fontSize * 2.8,
+                    -atlas.fontSize * (.5 + seed),
+                  ),
+              toPoint +
+                  Offset(
+                    (.5 - seed) * atlas.fontSize * 2,
+                    atlas.fontSize * (.3 + seed),
+                  ),
+              toPoint,
+              flight,
+            );
       point +=
           Offset(
             (seed - .5) * atlas.fontSize * 5,
@@ -674,87 +864,105 @@ class _LumiereLyricPainter extends CustomPainter {
                     lit,
                   )!)
               .clamp(0.0, 1.0);
-      final src = glyph.box.shift(const Offset(2, 2));
-      final source = Rect.fromLTRB(
-        src.left * pixelRatio,
-        src.top * pixelRatio,
-        src.right * pixelRatio,
-        src.bottom * pixelRatio,
-      );
-      final destination = Rect.fromCenter(
-        center: Offset.zero,
-        width: glyph.box.width,
-        height: glyph.box.height,
-      );
+      final source = atlas.sources[i];
       final extent = Rect.fromCenter(
         center: point,
-        width: destination.width * drawScale,
-        height: destination.height * drawScale,
+        width: glyph.box.width * drawScale,
+        height: glyph.box.height * drawScale,
       );
       hit = hit == null ? extent : hit.expandToInclude(extent);
-      canvas.save();
-      canvas.translate(point.dx, point.dy);
-      canvas.rotate(rotation);
-      canvas.scale(drawScale);
       if (!still && !field.size.isEmpty && lit > .01 && !clockReduced) {
-        final haloRadius = atlas.fontSize * .9;
-        canvas.drawCircle(
-          Offset.zero,
-          haloRadius,
-          Paint()
-            ..shader =
-                RadialGradient(
-                  colors: [
-                    hot.withValues(
-                      alpha: lineAlpha * lit * (.035 + illumination * .07),
-                    ),
-                    hot.withValues(alpha: 0),
-                  ],
-                ).createShader(
-                  Rect.fromCircle(center: Offset.zero, radius: haloRadius),
-                ),
+        final haloScale =
+            atlas.fontSize * 1.8 * drawScale / _LyricAtlasCache.haloSize;
+        buffers.haloTransforms.add(
+          ui.RSTransform(
+            haloScale,
+            0,
+            point.dx - _LyricAtlasCache.haloSize * haloScale / 2,
+            point.dy - _LyricAtlasCache.haloSize * haloScale / 2,
+          ),
+        );
+        buffers.haloSources.add(_LyricAtlasCache.haloSource);
+        buffers.haloColors.add(
+          hot.withValues(alpha: lineAlpha * lit * (.035 + illumination * .07)),
         );
       }
-      // Two faint copies follow slot flights; settled glyphs have no ghosting.
+      // Batch the atlas slices with per-glyph transforms and tint. White
+      // atlas pixels modulate with the supplied color, including its opacity.
+      final cosine = math.cos(rotation) * drawScale;
+      final sine = math.sin(rotation) * drawScale;
+      final scos = cosine / pixelRatio;
+      final ssin = sine / pixelRatio;
+      final tx = point.dx - scos * source.width / 2 + ssin * source.height / 2;
+      final ty = point.dy - ssin * source.width / 2 - scos * source.height / 2;
+      ui.RSTransform transform(Offset localOffset) => ui.RSTransform(
+        scos,
+        ssin,
+        tx + cosine * localOffset.dx - sine * localOffset.dy,
+        ty + sine * localOffset.dx + cosine * localOffset.dy,
+      );
+
       final flying = math.sin(flight * math.pi);
       if (!still && flying > .05 && !clockReduced) {
         for (var sample = 2; sample >= 1; sample--) {
-          paint
-            ..color = Colors.white.withValues(alpha: alpha * flying * .045)
-            ..colorFilter = ColorFilter.mode(color, BlendMode.srcIn);
-          canvas.drawImageRect(
-            atlas.image,
-            source,
-            destination.shift(Offset(sample * (seed - .5) * 4, sample * 3.0)),
-            paint,
+          ghostTransforms.add(
+            transform(Offset(sample * (seed - .5) * 4, sample * 3.0)),
           );
+          ghostSources.add(source);
+          ghostColors.add(color.withValues(alpha: alpha * flying * .045));
         }
       }
-      paint
-        ..color = Colors.white.withValues(alpha: alpha)
-        ..colorFilter = ColorFilter.mode(color, BlendMode.srcIn);
-      canvas.drawImageRect(atlas.image, source, destination, paint);
+      transforms.add(transform(Offset.zero));
+      sources.add(source);
+      colors.add(color.withValues(alpha: alpha));
       if (!still && flash > .08 && i % 3 == 1 && !clockReduced) {
-        final r = atlas.fontSize * (.08 + seed * .08);
-        final star = Offset(
-          atlas.fontSize * (seed - .5) * .65,
-          -atlas.fontSize * .25,
-        );
-        final path = Path()
-          ..moveTo(star.dx, star.dy - r)
-          ..lineTo(star.dx + r * .15, star.dy - r * .15)
-          ..lineTo(star.dx + r, star.dy)
-          ..lineTo(star.dx + r * .15, star.dy + r * .15)
-          ..lineTo(star.dx, star.dy + r)
-          ..lineTo(star.dx - r * .15, star.dy + r * .15)
-          ..lineTo(star.dx - r, star.dy)
-          ..lineTo(star.dx - r * .15, star.dy - r * .15)
-          ..close();
-        canvas.drawPath(
-          path,
-          Paint()..color = hot.withValues(alpha: flash * lineAlpha * .6),
-        );
+        stars.add((
+          point: point,
+          rotation: rotation,
+          path: atlas.starFor(i),
+          color: hot.withValues(alpha: flash * lineAlpha * .6),
+        ));
       }
+    }
+    if (buffers.haloTransforms.isNotEmpty) {
+      canvas.drawAtlas(
+        cache.halo,
+        buffers.haloTransforms,
+        buffers.haloSources,
+        buffers.haloColors,
+        BlendMode.modulate,
+        null,
+        paint,
+      );
+    }
+    if (ghostTransforms.isNotEmpty) {
+      canvas.drawAtlas(
+        atlas.image,
+        ghostTransforms,
+        ghostSources,
+        ghostColors,
+        BlendMode.modulate,
+        null,
+        paint,
+      );
+    }
+    if (transforms.isNotEmpty) {
+      canvas.drawAtlas(
+        atlas.image,
+        transforms,
+        sources,
+        colors,
+        BlendMode.modulate,
+        null,
+        paint,
+      );
+    }
+    for (final star in stars) {
+      canvas.save();
+      canvas.translate(star.point.dx, star.point.dy);
+      canvas.rotate(star.rotation);
+      canvas.scale(drawScale);
+      canvas.drawPath(star.path, buffers.starPaint..color = star.color);
       canvas.restore();
     }
     if (hit != null && lineAlpha > .15) _hitBoxes[index] = hit.inflate(12);

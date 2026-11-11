@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../core/api_client.dart';
 import '../models/music_models.dart';
 
@@ -154,6 +156,45 @@ class AudiobookService {
     final code = asInt(json['error_code'] ?? json['errcode']);
     if (asInt(json['status']) == 0 || (code != null && code != 0)) {
       throw ApiException(asString(json['errmsg'] ?? json['error']) ?? '听书加载失败');
+    }
+  }
+}
+
+/// Shared by the chapter list and player so pagination survives closing the page.
+class AudiobookPlaybackSession extends ChangeNotifier {
+  AudiobookPlaybackSession(this.service, this.book);
+
+  final AudiobookService service;
+  final Audiobook book;
+  final songs = <Song>[];
+  int _page = 0;
+  bool hasMore = true;
+  bool loading = false;
+  String? error;
+  Future<void>? _pending;
+
+  Future<void> loadMore() {
+    if (_pending != null) return _pending!;
+    if (!hasMore) return Future.value();
+    return _pending = _load().whenComplete(() => _pending = null);
+  }
+
+  Future<void> _load() async {
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      final result = await service.chapters(book, page: _page + 1);
+      final hashes = songs.map((song) => song.hash).toSet();
+      songs.addAll(result.songs.where((song) => hashes.add(song.hash)));
+      _page++;
+      hasMore = result.hasMore;
+    } catch (_) {
+      error = '章节加载失败，请重试';
+      rethrow;
+    } finally {
+      loading = false;
+      notifyListeners();
     }
   }
 }

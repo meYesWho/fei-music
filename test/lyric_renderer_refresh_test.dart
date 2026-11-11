@@ -41,6 +41,94 @@ void main() {
       .whereType<LyricPainter>()
       .single;
 
+  testWidgets(
+    'lyric page shows MV before comments and clears it on song change',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final theme = ThemeController();
+      var searches = 0;
+      final client = ApiClient(
+        client: MockClient((request) async {
+          if (request.url.path == '/search') searches++;
+          return http.Response('[]', 200);
+        }),
+      );
+      final api = MusicApi(client);
+      final player = PlayerController(api, MusicAudioHandler());
+      await player.settingsRestored;
+      final auth = AuthController(api, CacheService());
+      player.restoreFromServerQueue(const [
+        models.Song(
+          id: 'first',
+          hash: 'first',
+          title: 'First',
+          artist: 'Singer',
+          mvId: 'video',
+          mvHash: 'video-hash',
+        ),
+      ]);
+      player.lyrics = const [
+        models.LyricLine(time: Duration.zero, text: 'First lyric'),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlayerPage(player: player, auth: auth, initialPage: 1),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('0:00'), findsNothing);
+      expect(find.text('00:00'), findsNothing);
+      final slider = find.byType(Slider).first;
+      expect(tester.getSize(slider).height, greaterThanOrEqualTo(48));
+      expect(
+        SliderTheme.of(tester.element(slider)).trackHeight,
+        greaterThanOrEqualTo(5),
+      );
+      expect(tester.getSize(find.byTooltip('上一首')).shortestSide, 56);
+      expect(tester.getSize(find.byTooltip('下一首')).shortestSide, 56);
+      expect(find.byTooltip('播放 MV'), findsOneWidget);
+      expect(
+        tester.getCenter(find.byTooltip('播放 MV')).dx,
+        lessThan(tester.getCenter(find.byTooltip('查看评论')).dx),
+      );
+      final mvRect = tester.getRect(find.byTooltip('播放 MV'));
+      final commentRect = tester.getRect(find.byTooltip('查看评论'));
+      expect(commentRect.left - mvRect.right, closeTo(0, .1));
+      expect(mvRect.width, greaterThanOrEqualTo(48));
+      expect(commentRect.width, greaterThanOrEqualTo(48));
+      final before = searches;
+      for (var i = 0; i < 5; i++) {
+        player.positionNotifier.value = Duration(seconds: i);
+        await tester.pump();
+      }
+      expect(
+        searches,
+        before,
+        reason: 'Progress updates must not repeat MV lookups',
+      );
+      player.currentSong = const models.Song(
+        id: 'second',
+        hash: 'second',
+        title: 'Second',
+        artist: 'Singer',
+      );
+      player.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('播放 MV'), findsNothing);
+      expect(find.byTooltip('查看评论'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      player.dispose();
+      auth.dispose();
+      theme.dispose();
+      client.close();
+    },
+  );
+
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets(
       'phone lyrics stay visible across asynchronous songs on $platform',
@@ -85,7 +173,10 @@ void main() {
           final previousController = tester
               .widget<BlurredLyricView>(find.byType(BlurredLyricView))
               .controller;
-          await tester.drag(find.byType(BlurredLyricView), const Offset(0, -40));
+          await tester.drag(
+            find.byType(BlurredLyricView),
+            const Offset(0, -40),
+          );
           await tester.pump();
           expect(previousController.isSelectingNotifier.value, isTrue);
           if (i == 4) {

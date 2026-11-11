@@ -310,41 +310,36 @@ class AudiobookChaptersPage extends StatefulWidget {
 }
 
 class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
-  final _songs = <Song>[];
-  int _page = 0;
-  bool _loading = false;
-  bool _hasMore = true;
-  String? _error;
+  late final AudiobookPlaybackSession _session;
+  List<Song> get _songs => _session.songs;
+  bool get _loading => _session.loading;
+  bool get _hasMore => _session.hasMore;
+  String? get _error => _session.error;
   String? _preparing;
 
   @override
   void initState() {
     super.initState();
+    _session = AudiobookPlaybackSession(widget.service, widget.book);
+    _session.addListener(_refreshChapters);
     unawaited(_load());
   }
 
+  void _refreshChapters() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _session.removeListener(_refreshChapters);
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    if (_loading) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
     try {
-      final result = await widget.service.chapters(
-        widget.book,
-        page: _page + 1,
-      );
-      if (!mounted) return;
-      setState(() {
-        final ids = _songs.map((song) => song.hash).toSet();
-        _songs.addAll(result.songs.where((song) => ids.add(song.hash)));
-        _page++;
-        _hasMore = result.hasMore;
-      });
+      await _session.loadMore();
     } catch (_) {
-      if (mounted) setState(() => _error = '章节加载失败，请重试');
-    } finally {
-      if (mounted) setState(() => _loading = false);
+      // The shared session exposes the retry message to the list and player.
     }
   }
 
@@ -352,7 +347,7 @@ class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
     if (_preparing != null) return;
     setState(() => _preparing = song.hash);
     try {
-      await widget.player.playSong(song, queue: List<Song>.of(_songs));
+      await widget.player.playAudiobookChapter(song, _session);
       if (mounted && widget.player.errorMessage != null) {
         Toast.error(widget.player.errorMessage!);
       }
@@ -395,7 +390,7 @@ class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '按章节顺序播放已加载内容，可在下方继续加载',
+                  '按章节顺序播放，后续章节将自动加载',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],

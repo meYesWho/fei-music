@@ -20,6 +20,8 @@ import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.AudioEffect
+import android.media.MediaScannerConnection
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -37,6 +39,9 @@ class MainActivity : AudioServiceActivity() {
     private val updateDownloads = mutableMapOf<Long, String>()
     private var downloadReceiverRegistered = false
     private var lyricsStateReceiverRegistered = false
+    private var carMediaKeyChannel: MethodChannel? = null
+    private var carMediaKeysReady = false
+    private var foregroundResumed = false
     private var desktopLyricsChannel: MethodChannel? = null
     private var superLyricChannel: MethodChannel? = null
     private var superLyricRegistered = false
@@ -95,8 +100,55 @@ class MainActivity : AudioServiceActivity() {
         (application as? MusicApplication)?.onFirstFlutterFrame()
     }
 
+    override fun onResume() {
+        super.onResume()
+        foregroundResumed = true
+    }
+
+    override fun onPause() {
+        foregroundResumed = false
+        super.onPause()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val command = when (event.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "previous"
+            KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> "toggle"
+            KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+            KeyEvent.KEYCODE_MEDIA_STOP -> "stop"
+            else -> null
+        }
+        if (command != null) {
+            Log.d("CarMediaKey", "key=${event.keyCode} action=${event.action} repeat=${event.repeatCount} foreground=$foregroundResumed ready=$carMediaKeysReady")
+            if (foregroundResumed && carMediaKeysReady && carMediaKeyChannel != null) {
+                // Consume both halves of one press; ignore long-press repeats.
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !event.isCanceled) {
+                    carMediaKeyChannel?.invokeMethod(command, null)
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        carMediaKeysReady = false
+        carMediaKeyChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, "kgka_music_hl/car_media_keys"
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method == "setReady") {
+                    carMediaKeysReady = call.arguments == true
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kgka_music_hl/screen")
             .setMethodCallHandler { call, result ->
@@ -246,6 +298,26 @@ class MainActivity : AudioServiceActivity() {
                             result.success(bytes)
                         }.onFailure { error ->
                             result.error("album_art_failed", error.message, null)
+                        }
+                    }
+                    // 下载到公共目录后主动通知媒体库，否则系统播放器/车机看不到新文件
+                    "scanFile" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        runCatching {
+                            MediaScannerConnection.scanFile(
+                                applicationContext,
+                                arrayOf(path),
+                                null,
+                                null
+                            )
+                        }.onSuccess {
+                            result.success(true)
+                        }.onFailure { _ ->
+                            result.success(false)
                         }
                     }
                     else -> result.notImplemented()
@@ -1069,6 +1141,9 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        carMediaKeysReady = false
+        carMediaKeyChannel?.setMethodCallHandler(null)
+        carMediaKeyChannel = null
         (application as? MusicApplication)?.onUiLaunchEnded()
         releaseEqualizer()
         releaseBassBoost()

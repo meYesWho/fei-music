@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../models/music_models.dart';
@@ -34,8 +35,57 @@ class MusicAudioHandler extends BaseAudioHandler
   Future<void> Function()? _onPrevious;
   Future<void> Function()? _onPlay;
   Future<void> Function()? _onPause;
+  Future<void> Function()? _onToggle;
   Future<void> Function(Duration)? _onSeek;
+  static const _mediaKeys = MethodChannel('kgka_music_hl/car_media_keys');
   bool _controllerCommand = false;
+
+  void _configureForegroundMediaKeys(bool ready) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    _mediaKeys.setMethodCallHandler(
+      ready
+          ? (call) async {
+              switch (call.method) {
+                case 'next':
+                  await skipToNext();
+                  break;
+                case 'previous':
+                  await skipToPrevious();
+                  break;
+                case 'play':
+                  await play();
+                  break;
+                case 'pause':
+                  await pause();
+                  break;
+                case 'stop':
+                  await pause();
+                  await stop();
+                  break;
+                case 'toggle':
+                  if (_onToggle != null) {
+                    await _onToggle!();
+                  } else if (playbackState.value.playing) {
+                    await pause();
+                  } else {
+                    await play();
+                  }
+                  break;
+                default:
+                  throw MissingPluginException();
+              }
+            }
+          : null,
+    );
+    unawaited(
+      _mediaKeys.invokeMethod<void>('setReady', ready).catchError((
+        Object error,
+      ) {
+        debugPrint('CarMediaKey channel unavailable: $error');
+      }),
+    );
+  }
+
   int _queueIndex = 0;
   Song? _currentSong;
 
@@ -44,20 +94,25 @@ class MusicAudioHandler extends BaseAudioHandler
     required Future<void> Function() onPrevious,
     Future<void> Function()? onPlay,
     Future<void> Function()? onPause,
+    Future<void> Function()? onToggle,
     Future<void> Function(Duration)? onSeek,
   }) {
     _onNext = onNext;
     _onPrevious = onPrevious;
     _onPlay = onPlay;
     _onPause = onPause;
+    _onToggle = onToggle;
     _onSeek = onSeek;
+    _configureForegroundMediaKeys(true);
   }
 
   void detachTransportControls() {
+    _configureForegroundMediaKeys(false);
     _onNext = null;
     _onPrevious = null;
     _onPlay = null;
     _onPause = null;
+    _onToggle = null;
     _onSeek = null;
   }
 

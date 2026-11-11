@@ -1,11 +1,41 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// 下载文件的保存位置。
+///
+/// 只描述“往哪儿存”的用户意图，实际物理路径由 `DownloadService` 按平台解析。
+enum DownloadLocation {
+  /// 公共 Music 目录（系统媒体库、车机、其他播放器可直接识别）。
+  music,
+
+  /// 公共 Download 目录（旧版本默认位置）。
+  download,
+
+  /// 用户自行选择的目录。
+  custom;
+
+  static DownloadLocation fromStorage(String? value) {
+    return switch (value) {
+      'download' => DownloadLocation.download,
+      'custom' => DownloadLocation.custom,
+      _ => DownloadLocation.music,
+    };
+  }
+
+  String get storageValue => name;
+
+  String get title => switch (this) {
+    DownloadLocation.music => '公共 Music 目录',
+    DownloadLocation.download => '公共 Download 目录',
+    DownloadLocation.custom => '自定义目录',
+  };
+}
+
 class AppConfig {
   const AppConfig._();
 
   static const appName = '慧声飞扬';
-  static const appVersion = '9.2.0';
-  static const appVersionCode = '920';
+  static const appVersion = '9.2.4';
+  static const appVersionCode = '924';
   static const updatesEnabled = true;
 
   static const releasesRepository = 'meYesWho/fei-music-releases';
@@ -30,7 +60,13 @@ class AppConfig {
   // ===== 缓存与下载配置 =====
   /// 数据缓存目录名 / 下载目录名 / 播放缓存目录名
   static const cacheDirName = 'ka_music_cache';
-  static const downloadDirName = 'KA Music';
+
+  /// 下载子目录名。放置在各平台公共目录下（如 Android 的 Music/慧声飞扬）。
+  static const downloadDirName = '慧声飞扬';
+
+  /// 旧版本使用的下载子目录名，仅用于升级时把老文件迁移到新位置。
+  static const legacyDownloadDirName = 'KA Music';
+
   static const playCacheDirName = 'ka_music_play_cache';
 
   /// 数据缓存 TTL（分级）
@@ -43,6 +79,52 @@ class AppConfig {
 
   /// 下载并发数
   static const maxConcurrentDownloads = 3;
+
+  // ===== 下载位置 =====
+  static const _downloadLocationKey = 'settings.download_location';
+  static const _customDownloadPathKey = 'settings.download_custom_path';
+
+  static DownloadLocation _downloadLocation = DownloadLocation.music;
+  static String? _customDownloadPath;
+
+  /// 用户选择的下载位置。
+  static DownloadLocation get downloadLocation => _downloadLocation;
+
+  /// 用户自定义的下载根目录（仅 [DownloadLocation.custom] 时生效）。
+  static String? get customDownloadPath => _customDownloadPath;
+
+  /// 从本地存储恢复下载位置设置。
+  static Future<void> loadDownloadLocation() async {
+    final prefs = await SharedPreferences.getInstance();
+    _downloadLocation = DownloadLocation.fromStorage(
+      prefs.getString(_downloadLocationKey),
+    );
+    final custom = prefs.getString(_customDownloadPathKey)?.trim();
+    _customDownloadPath = (custom == null || custom.isEmpty) ? null : custom;
+    // 自定义位置缺少路径时回落默认目录，避免解析出空路径。
+    if (_downloadLocation == DownloadLocation.custom &&
+        _customDownloadPath == null) {
+      _downloadLocation = DownloadLocation.music;
+    }
+  }
+
+  /// 保存下载位置设置。切换到 [DownloadLocation.custom] 前必须提供路径。
+  static Future<void> saveDownloadLocation(
+    DownloadLocation location, {
+    String? customPath,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final trimmed = customPath?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) {
+      _customDownloadPath = trimmed;
+      await prefs.setString(_customDownloadPathKey, trimmed);
+    }
+    _downloadLocation = location == DownloadLocation.custom &&
+            _customDownloadPath == null
+        ? DownloadLocation.music
+        : location;
+    await prefs.setString(_downloadLocationKey, _downloadLocation.storageValue);
+  }
 
   /// User-configured API base URL override. When non-null, takes precedence
   /// over the compile-time `apiBaseUrl`.

@@ -49,15 +49,6 @@ class PlaybackSettingsPage extends StatelessWidget {
                       ),
                       const SettingsDivider(),
                       SettingsSwitchTile(
-                        icon: Icons.auto_awesome_rounded,
-                        iconColor: colorScheme.primary,
-                        title: '智能音质',
-                        subtitle: '播放失败时自动降级音质重试',
-                        value: player.smartQualityEnabled,
-                        onChanged: player.setSmartQualityEnabled,
-                      ),
-                      const SettingsDivider(),
-                      SettingsSwitchTile(
                         icon: Icons.power_settings_new_rounded,
                         iconColor: colorScheme.primary,
                         title: '开机自启播放',

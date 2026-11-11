@@ -726,6 +726,7 @@ class _HomePageState extends State<HomePage> {
                             ),
                           ),
                           onPlay: (video) => playMusicVideo(
+                            context: context,
                             service: widget.api.mv,
                             video: video,
                             onBeforePlay: () async {

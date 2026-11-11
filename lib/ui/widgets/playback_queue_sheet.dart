@@ -9,6 +9,7 @@ import '../design_tokens.dart';
 import 'song_artwork.dart';
 import 'liquid_glass_ui.dart';
 import 'toast.dart';
+import 'playback_queue_manager.dart';
 
 /// 宽屏播放队列：独立滚动的右侧面板，保留背景播放器的空间感。
 Future<void> showPlaybackQueuePanel({
@@ -165,6 +166,12 @@ class _PlaybackQueuePanelState extends State<_PlaybackQueuePanel> {
                                   ],
                                 ),
                               ),
+                              IconButton(
+                                tooltip: '管理队列',
+                                onPressed: () =>
+                                    showPlaybackQueueManager(context, player),
+                                icon: const Icon(Icons.edit_note_rounded),
+                              ),
                               if (widget.showClearAction)
                                 IconButton(
                                   tooltip: '清空队列，保留当前歌曲',
@@ -179,14 +186,7 @@ class _PlaybackQueuePanelState extends State<_PlaybackQueuePanel> {
                                           AppHaptics.lightImpact();
                                           final song = player.currentSong!;
                                           Navigator.of(context).pop();
-                                          unawaited(
-                                            player.playSong(
-                                              song,
-                                              queue: [song],
-                                              preservePersonalFmSession:
-                                                  player.isPersonalFmActive,
-                                            ),
-                                          );
+                                          unawaited(player.updateQueue([song]));
                                           Toast.success('已清空播放队列');
                                         }
                                       : null,

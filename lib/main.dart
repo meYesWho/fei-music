@@ -266,6 +266,13 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
     _client = widget.client;
     _api = widget.api;
     _cacheService = CacheService();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(
+        _cacheService.maintain().catchError((Object error) {
+          debugPrint('Cache maintenance unavailable: $error');
+        }),
+      );
+    });
     _downloadService = DownloadService();
     _downloads = DownloadController(_downloadService, _api);
     _auth = AuthController(_api, _cacheService);
@@ -350,10 +357,12 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
       case AppLifecycleState.resumed:
         _player.setAppForeground(true);
       case AppLifecycleState.inactive:
+        _player.persistCurrentStateSync();
         _player.setAppForeground(false, backgrounded: false);
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
       case AppLifecycleState.hidden:
+        _player.persistCurrentStateSync();
         _player.setAppForeground(false);
     }
   }

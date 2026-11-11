@@ -123,6 +123,16 @@ void main() {
     return (player, api, handler);
   }
 
+  test('a new accompaniment lookup clears an earlier playback error', () async {
+    final (player, api, _) = await setup();
+    player.errorMessage = 'earlier failure';
+    final pending = player.toggleAccompaniment();
+    expect(player.errorMessage, isNull);
+    api.requests.single.complete(null);
+    expect(await pending, isFalse);
+    expect(player.errorMessage, isNull);
+  });
+
   test('late accompaniment lookup cannot replace the next song', () async {
     final (player, api, handler) = await setup();
     final pending = player.toggleAccompaniment();

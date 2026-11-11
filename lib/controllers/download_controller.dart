@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/app_config.dart';
 import '../models/music_models.dart';
 import '../services/download_service.dart';
 import '../services/music_api.dart';
@@ -125,10 +127,133 @@ class DownloadController extends ChangeNotifier {
     _initialized = true;
     final prefs = await SharedPreferences.getInstance();
     _playCacheLimit = prefs.getInt(_playCacheLimitKey) ?? (300 * 1024 * 1024);
+    await AppConfig.loadDownloadLocation();
+    // 必须在读取索引之前迁移：索引里存的是绝对路径。
+    await _migrateLegacyDownloads();
     await _loadDownloads();
     await _loadPlayCache();
     // 启动时 LRU 清理播放缓存
     await _prunePlayCache(excludePaths: const {});
+  }
+
+  /// 把旧版本下载目录（Download/KA Music、文档目录/KA Music）里的文件
+  /// 迁移到当前下载目录，并同步修正索引中的绝对路径。
+  ///
+  /// 不做迁移的话，升级后索引里的老路径全部失效，已下载歌曲会「消失」。
+  Future<void> _migrateLegacyDownloads() async {
+    Directory target;
+    List<Directory> legacyDirs;
+    try {
+      // 启动阶段不弹权限框：没授权时按“已生效的回退目录”迁移，
+      // 保证 docs/KA Music 里的旧文件不会因升级而失联。
+      target = await _service.resolveDownloadDir(requestPermission: false);
+      legacyDirs = await _service.legacyDownloadDirs();
+    } catch (error) {
+      debugPrint('[KA Music] Legacy migration skipped: $error');
+      return;
+    }
+
+    final mapping = <String, String>{};
+    for (final legacy in legacyDirs) {
+      if (legacy.path == target.path || !legacy.existsSync()) continue;
+      try {
+        final moved = await _service.migrateFiles(legacy, target);
+        if (moved.isNotEmpty) mapping.addAll(moved);
+      } catch (error) {
+        debugPrint('[KA Music] Legacy migration failed: $error');
+      }
+    }
+    if (mapping.isEmpty) return;
+
+    await _rewriteIndexPaths(_downloadsIndexKey, mapping);
+    debugPrint(
+      '[KA Music] Migrated ${mapping.length} download(s) to ${target.path}',
+    );
+  }
+
+  /// 按 旧路径 → 新路径 映射修正已持久化的索引，避免重新扫描。
+  Future<void> _rewriteIndexPaths(
+    String key,
+    Map<String, String> mapping,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(key);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final list = jsonDecode(raw);
+      if (list is! List) return;
+      var changed = false;
+      for (final item in list) {
+        if (item is! Map) continue;
+        final path = item['filePath'];
+        if (path is String && mapping.containsKey(path)) {
+          item['filePath'] = mapping[path];
+          changed = true;
+        }
+      }
+      if (changed) await prefs.setString(key, jsonEncode(list));
+    } catch (error) {
+      debugPrint('[KA Music] Rewrite index failed: $error');
+    }
+  }
+
+  // ===== 下载位置 =====
+
+  /// 用户当前选择的下载位置。
+  DownloadLocation get downloadLocation => AppConfig.downloadLocation;
+
+  /// 用户自定义目录（未设置时为 null）。
+  String? get customDownloadPath => AppConfig.customDownloadPath;
+
+  /// 当前实际生效的目录，以及是否因权限/不可写发生了回退。
+  ///
+  /// 只读取已授予的权限，不会在打开设置页时弹出授权框。
+  Future<({String configuredPath, String effectivePath, bool isFallback})>
+  downloadDirectoryStatus() async {
+    final configured = await _service.configuredDownloadPath() ?? '';
+    final effective =
+        (await _service.resolveDownloadDir(requestPermission: false)).path;
+    return (
+      configuredPath: configured,
+      effectivePath: effective,
+      isFallback: configured.isNotEmpty && configured != effective,
+    );
+  }
+
+  /// 切换下载位置。
+  ///
+  /// [moveFiles] 为 true 时把已有下载移动到新目录并更新索引；
+  /// 为 false 时仅切换新下载的位置，旧文件留在原处且仍可播放。
+  Future<({String targetPath, int movedCount, DownloadLocation applied})>
+  setDownloadLocation(
+    DownloadLocation location, {
+    String? customPath,
+    bool moveFiles = true,
+  }) async {
+    final before = await _service.downloadDir();
+    await AppConfig.saveDownloadLocation(location, customPath: customPath);
+    final after = await _service.downloadDir();
+
+    var moved = 0;
+    if (moveFiles && before.path != after.path) {
+      final mapping = await _service.migrateFiles(before, after);
+      moved = mapping.length;
+      if (mapping.isNotEmpty) {
+        for (final entry in _downloads.entries.toList()) {
+          final newPath = mapping[entry.value.filePath];
+          if (newPath != null) {
+            _downloads[entry.key] = entry.value.copyWith(filePath: newPath);
+          }
+        }
+        await _persistDownloads();
+      }
+    }
+    notifyListeners();
+    return (
+      targetPath: after.path,
+      movedCount: moved,
+      applied: AppConfig.downloadLocation,
+    );
   }
 
   // Older versions could index several tracks/qualities against one filename.

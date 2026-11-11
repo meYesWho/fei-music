@@ -1,3 +1,4 @@
+import '../../services/cover_service.dart';
 import 'package:flutter/material.dart';
 import '../widgets/liquid_glass_ui.dart';
 import '../design_tokens.dart';
@@ -15,6 +16,7 @@ import '../widgets/audio_quality_sheet.dart';
 import '../widgets/toast.dart';
 import 'about_page.dart';
 import 'audio_interruption_settings_page.dart';
+import 'download_location_page.dart';
 import 'lyrics_settings_page.dart';
 import 'legal_information_page.dart';
 import 'playback_settings_page.dart';
@@ -230,7 +232,7 @@ class SettingsPage extends StatelessWidget {
                           icon: Icons.play_circle_outline_rounded,
                           iconColor: colorScheme.primary,
                           title: '播放页',
-                          subtitle: '音量均衡、智能音质、自动播放与屏幕常亮',
+                          subtitle: '音量均衡、自动播放与屏幕常亮',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) =>
@@ -264,6 +266,22 @@ class SettingsPage extends StatelessWidget {
                           title: '缓存管理',
                           subtitle: '查看和清理缓存',
                           onTap: () => _showCacheManagement(context),
+                        ),
+                        const Divider(height: 1, indent: 16, endIndent: 16),
+                        SettingsTile(
+                          icon: Icons.folder_rounded,
+                          iconColor: colorScheme.primary,
+                          title: '下载位置',
+                          subtitle: '公共 Music 目录或自定义文件夹',
+                          onTap: downloads == null
+                              ? null
+                              : () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => DownloadLocationPage(
+                                      downloads: downloads!,
+                                    ),
+                                  ),
+                                ),
                         ),
                       ],
                     ),
@@ -500,6 +518,7 @@ class _CacheManagementSheetState extends State<_CacheManagementSheet> {
                       setState(() => _clearing = true);
                       try {
                         await widget.cache!.clearAllCache();
+                        CoverService.instance.clearCache();
                         await _loadSizes();
                         if (mounted) {
                           Toast.success('数据缓存已清理');
@@ -514,6 +533,13 @@ class _CacheManagementSheetState extends State<_CacheManagementSheet> {
                       }
                     }
                   : null,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '数据缓存最多 20 MB / 400 条，自动清理超过 30 天的数据。下载文件不受影响。',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 10),
             _CacheItem(

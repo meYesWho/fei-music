@@ -91,6 +91,7 @@ class _MvPageState extends State<MvPage> {
     setState(() => _opening = video.key);
     try {
       await playMusicVideo(
+        context: context,
         service: widget.service,
         video: video,
         onBeforePlay: widget.onBeforePlay,

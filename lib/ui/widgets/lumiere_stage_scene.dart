@@ -23,12 +23,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart' as models;
@@ -453,25 +453,21 @@ class LumiereStageScope extends StatefulWidget {
   State<LumiereStageScope> createState() => _LumiereStageScopeState();
 }
 
-class _LumiereStageScopeState extends State<LumiereStageScope>
-    with WidgetsBindingObserver {
+class _LumiereStageScopeState extends State<LumiereStageScope> {
   final _clock = LumiereStageClock();
-  Timer? _timer;
+  late final Ticker _ticker;
   List<models.LyricLine> _lyrics = const [];
   String? _identity;
-  bool _foreground = true;
   int _slow = 0;
   int _healthy = 0;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
+    _ticker = Ticker((_) => _sample());
     WidgetsBinding.instance.addTimingsCallback(_onTimings);
-    final state = WidgetsBinding.instance.lifecycleState;
-    _foreground = state == null || state == AppLifecycleState.resumed;
     widget.player.addListener(_sync);
-    widget.player.positionNotifier.addListener(_sample);
+    widget.player.positionNotifier.addListener(_onPositionChanged);
     _syncProgram();
     _sample();
   }
@@ -488,9 +484,9 @@ class _LumiereStageScopeState extends State<LumiereStageScope>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.player != widget.player) {
       oldWidget.player.removeListener(_sync);
-      oldWidget.player.positionNotifier.removeListener(_sample);
+      oldWidget.player.positionNotifier.removeListener(_onPositionChanged);
       widget.player.addListener(_sync);
-      widget.player.positionNotifier.addListener(_sample);
+      widget.player.positionNotifier.addListener(_onPositionChanged);
     }
     _sync();
   }
@@ -508,42 +504,43 @@ class _LumiereStageScopeState extends State<LumiereStageScope>
   bool get _running =>
       widget.player.drawLightLyricsEnabled &&
       widget.player.isPlaying &&
-      !widget.player.isScrubbing &&
-      _foreground &&
-      TickerMode.valuesOf(context).enabled;
+      !widget.player.isScrubbing;
 
   void _sync() {
     _syncProgram();
     _sample();
-    _timer?.cancel();
-    _timer = null;
-    if (_running) {
-      _timer = Timer.periodic(
-        Duration(
-          milliseconds: _clock.still
-              ? 100
-              : _clock.reducedQuality
-              ? 80
-              : 33,
-        ),
-        (_) => _sample(),
-      );
+    // Keep glyphs and light on vsync even when reducing rendering detail.
+    // Timer sampling introduces uneven frames and caps motion at 12–30 fps.
+    if (_running && !_clock.still) {
+      if (!_ticker.isActive) _ticker.start();
+    } else {
+      _ticker.stop();
     }
   }
 
+  void _onPositionChanged() {
+    if (!_ticker.isActive) _sample();
+  }
+
   void _sample() {
-    if (!_foreground || !widget.player.drawLightLyricsEnabled) return;
+    if (!widget.player.drawLightLyricsEnabled) return;
     _clock.refresh(widget.player.smoothPosition.inMicroseconds / 1000000);
   }
 
   void _onTimings(List<ui.FrameTiming> timings) {
     if (!mounted || !_running || _clock.still) return;
+    final refreshRate = View.of(context).display.refreshRate;
+    final budgetMicros = 1000000 / (refreshRate > 0 ? refreshRate : 60);
     for (final timing in timings) {
-      final slow =
-          timing.buildDuration + timing.rasterDuration >
-          const Duration(milliseconds: 24);
+      // UI and raster work are pipelined. Either stage missing the actual
+      // display deadline matters, rather than their sum against a fixed 24ms.
+      final workMicros = math.max(
+        timing.buildDuration.inMicroseconds,
+        timing.rasterDuration.inMicroseconds,
+      );
+      final slow = workMicros > budgetMicros * 1.05;
       _slow = slow ? _slow + 1 : 0;
-      _healthy = slow ? 0 : _healthy + 1;
+      _healthy = workMicros < budgetMicros * .7 ? _healthy + 1 : 0;
       if (!_clock.reducedQuality && _slow >= 4) {
         _clock.reducedQuality = true;
         _healthy = 0;
@@ -560,18 +557,11 @@ class _LumiereStageScopeState extends State<LumiereStageScope>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
-    _sync();
-  }
-
-  @override
   void dispose() {
     widget.player.removeListener(_sync);
-    widget.player.positionNotifier.removeListener(_sample);
-    WidgetsBinding.instance.removeObserver(this);
+    widget.player.positionNotifier.removeListener(_onPositionChanged);
     WidgetsBinding.instance.removeTimingsCallback(_onTimings);
-    _timer?.cancel();
+    _ticker.dispose();
     _clock.dispose();
     super.dispose();
   }

@@ -9,6 +9,7 @@ import '../../models/music_models.dart' as models;
 import '../../services/lyric_converter.dart';
 import 'blurred_lyric_view.dart';
 import 'freeform_lyric_stage.dart';
+import 'lumiere_stage_scene.dart';
 
 /// Uses the same timed lyric renderer as the full player, sized for a sidebar.
 class CarPanelLyrics extends StatefulWidget {
@@ -20,10 +21,10 @@ class CarPanelLyrics extends StatefulWidget {
   State<CarPanelLyrics> createState() => _CarPanelLyricsState();
 }
 
-class _CarPanelLyricsState extends State<CarPanelLyrics>
-    with SingleTickerProviderStateMixin {
+class _CarPanelLyricsState extends State<CarPanelLyrics> {
   final _controller = LyricController();
   late final Ticker _ticker;
+  LumiereStageClock? _stageClock;
   List<models.LyricLine> _lyrics = const [];
   bool _preparing = false;
   late bool _lastDrawLightLyricsEnabled;
@@ -32,8 +33,15 @@ class _CarPanelLyricsState extends State<CarPanelLyrics>
   void initState() {
     super.initState();
     _lastDrawLightLyricsEnabled = widget.player.drawLightLyricsEnabled;
-    _ticker = createTicker((_) => _updateProgress());
+    _ticker = Ticker((_) => _updateProgress());
     _listen(widget.player);
+    _syncPlayer();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _stageClock = LumiereStageScope.maybeOf(context);
     _syncPlayer();
   }
 
@@ -74,7 +82,10 @@ class _CarPanelLyricsState extends State<CarPanelLyrics>
       setState(() {});
     }
     final shouldTick =
-        player.isPlaying && _lyrics.isNotEmpty && !player.isScrubbing;
+        !(player.drawLightLyricsEnabled && _stageClock != null) &&
+        player.isPlaying &&
+        _lyrics.isNotEmpty &&
+        !player.isScrubbing;
     if (shouldTick && !_ticker.isActive) {
       _ticker.start();
     } else if (!shouldTick && _ticker.isActive) {
@@ -84,7 +95,9 @@ class _CarPanelLyricsState extends State<CarPanelLyrics>
   }
 
   void _updateProgress() {
-    if (_lyrics.isNotEmpty && !widget.player.isScrubbing) {
+    if (!(widget.player.drawLightLyricsEnabled && _stageClock != null) &&
+        _lyrics.isNotEmpty &&
+        !widget.player.isScrubbing) {
       _controller.setProgress(widget.player.smoothPosition);
     }
   }

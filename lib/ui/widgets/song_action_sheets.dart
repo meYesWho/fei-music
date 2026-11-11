@@ -67,6 +67,7 @@ Future<void> showSongActionSheet({
         title: '播放 MV',
         isGrid: compactGrid,
         onTap: () => playMusicVideo(
+          context: context,
           service: player.api.mv,
           video: mv,
           onBeforePlay: player.pause,

@@ -72,10 +72,18 @@ class _Player extends ChangeNotifier implements PlayerController {
   @override
   String? get errorMessage => null;
   @override
+  Future<void> playAudiobookChapter(
+    Song song,
+    AudiobookPlaybackSession session,
+  ) => playSong(song, queue: List<Song>.of(session.songs));
+
+  @override
   Future<void> playSong(
     Song song, {
     List<Song>? queue,
     bool preservePersonalFmSession = false,
+    Duration startPosition = Duration.zero,
+    bool automaticRecovery = false,
   }) async {
     played = song;
     playedQueue = queue;

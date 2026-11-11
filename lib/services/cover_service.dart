@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:collection';
 
 import 'package:http/http.dart' as http;
 
@@ -28,8 +29,39 @@ class CoverService {
 
   final http.Client _client;
 
-  /// songId → 补取到的封面地址（null 表示取不到，不再重试）。
-  final _cache = <String, String?>{};
+  /// Bounded LRU; transient lookup failures expire rather than lasting forever.
+  static const maxEntries = 512;
+  static const _successTtl = Duration(days: 1);
+  static const _failureTtl = Duration(minutes: 5);
+  final _cache = LinkedHashMap<String, ({String? url, DateTime expiresAt})>();
+  int _generation = 0;
+
+  void clearCache() {
+    _generation++;
+    _cache.clear();
+    _inflight.clear();
+  }
+
+  ({String? url, DateTime expiresAt})? _cached(String key) {
+    final value = _cache.remove(key);
+    if (value == null || !DateTime.now().isBefore(value.expiresAt)) return null;
+    _cache[key] = value;
+    return value;
+  }
+
+  void _remember(String key, String? url) {
+    final now = DateTime.now();
+    _cache.removeWhere((_, entry) => !now.isBefore(entry.expiresAt));
+    _cache.remove(key);
+    _cache[key] = (
+      url: url,
+      expiresAt: now.add(url == null ? _failureTtl : _successTtl),
+    );
+    while (_cache.length > maxEntries) {
+      _cache.remove(_cache.keys.first);
+    }
+  }
+
   final _inflight = <String, Future<String?>>{};
 
   static const _neteaseDetail = 'https://wyy.music.api.hoilai.cn/song/detail';
@@ -79,15 +111,15 @@ class CoverService {
     final songId = (song.albumAudioId ?? song.id).trim();
     if (songId.isEmpty) return null;
 
-    // 命中缓存就直接返回，包含"取不到"的负缓存（value 为 null）：
-    // 用 containsKey 而不是 null 判断，否则失败过的歌曲每次都会重新请求。
-    if (_cache.containsKey(songId)) return _cache[songId];
-
-    final future = _inflight[songId] ??= _fetchNeteaseCover(
-      songId,
-    ).whenComplete(() => _inflight.remove(songId));
+    final cached = _cached(songId);
+    if (cached != null) return cached.url;
+    final generation = _generation;
+    late final Future<String?> future;
+    future = _inflight[songId] ??= _fetchNeteaseCover(songId).whenComplete(() {
+      if (identical(_inflight[songId], future)) _inflight.remove(songId);
+    });
     final fetched = await future;
-    _cache[songId] = fetched;
+    if (generation == _generation) _remember(songId, fetched);
     return fetched;
   }
 
@@ -99,7 +131,7 @@ class CoverService {
     if (own != null && own.isNotEmpty) return own;
     if (song.source != SongSource.netease) return null;
     final songId = (song.albumAudioId ?? song.id).trim();
-    return _cache[songId];
+    return _cached(songId)?.url;
   }
 
   Future<String?> _fetchNeteaseCover(String songId) async {
@@ -108,7 +140,10 @@ class CoverService {
       final response = await _client
           .get(
             uri,
-            headers: {'User-Agent': imageUserAgent, 'Accept': 'application/json'},
+            headers: {
+              'User-Agent': imageUserAgent,
+              'Accept': 'application/json',
+            },
           )
           .timeout(_timeout);
       if (response.statusCode != 200) return null;
