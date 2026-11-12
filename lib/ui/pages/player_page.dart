@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../adaptive_layout.dart';
 import '../design_tokens.dart';
 import '../widgets/song_artwork.dart';
+import '../widgets/comment_bubble_icon.dart';
 import '../widgets/lyric_line_gap_control.dart';
 import '../widgets/lyric_layout_control.dart';
 import '../widgets/lyric_scale_control.dart';
@@ -2749,7 +2750,9 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
+              // 底部留白：整块（进度条 + 播放按钮）贴底，加大这一处即可
+              // 把整块往上抬，10 比原来的 8 正好抬 2dp。
+              const SizedBox(height: 10),
             ],
           );
 
@@ -2804,22 +2807,24 @@ class _ProgressMvButton extends StatelessWidget {
     iconSize: 20,
     color: Colors.white.withValues(alpha: .60),
     // 用「MV」文字标签代替线条图标：歌词页/播放球上更小，纯图标几乎看不清。
+    // 尺寸与右侧评论气泡（27 宽、气泡高 22.7）对齐，两个图标并排时
+    // 主体量级一致，不会被其中一个压过去。
     icon: Container(
       width: 30,
-      height: 19,
+      height: 20,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(5.5),
         border: Border.all(
           color: Colors.white.withValues(alpha: .58),
-          width: 1.1,
+          width: 1.15,
         ),
       ),
       child: Text(
         'MV',
         style: TextStyle(
-          fontSize: 10,
+          fontSize: 10.5,
           height: 1,
           fontWeight: FontWeight.w800,
           letterSpacing: .5,
@@ -2915,44 +2920,23 @@ class _ProgressCommentButtonState extends State<_ProgressCommentButton> {
   @override
   Widget build(BuildContext context) {
     final total = _total;
-    // 参考主流播放器样式：圆角方形底座 + 气泡图标 + 右上角数字角标。
+    // 没有评论数（或还没拉到）也显示 0：缺口 + 数字的布局恒定，
+    // 与相邻 MV 胶囊并排时不会忽大忽小产生落差。
+    final count = (total != null && total > 0) ? _formatCount(total) : '0';
     return Tooltip(
       message: '查看评论',
       child: Material(
         color: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: InkResponse(
           onTap: _playerHapticAction(
             () => openCommentPage(context, widget.song, auth: widget.auth),
           ),
+          radius: 24,
           child: SizedBox(
             width: _ProgressCommentButton.buttonWidth,
             height: 48,
             child: Center(
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .07),
-                  borderRadius: BorderRadius.circular(13),
-                  border: Border.all(color: Colors.white.withValues(alpha: .13)),
-                ),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Center(
-                      child: Icon(
-                        Icons.chat_bubble_outline_rounded,
-                        size: 19,
-                        color: Colors.white.withValues(alpha: .88),
-                      ),
-                    ),
-                    if (total != null && total > 0)
-                      Positioned(top: -5, right: -7, child: _buildCountBadge(total)),
-                  ],
-                ),
-              ),
+              child: CommentBubbleIcon(count: count),
             ),
           ),
         ),
@@ -2960,30 +2944,12 @@ class _ProgressCommentButtonState extends State<_ProgressCommentButton> {
     );
   }
 
-  /// 角标：1w 以上显示「Nw+」，与主流应用一致；底色深色小胶囊保证可读。
-  Widget _buildCountBadge(int total) {
-    final text = switch (total) {
-      >= 10000 => '${total ~/ 10000}w+',
-      >= 1000 => '9999+',
-      _ => '$total',
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: .62),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 9,
-          height: 1.1,
-          fontWeight: FontWeight.w800,
-          color: Colors.white.withValues(alpha: .95),
-        ),
-      ),
-    );
-  }
+  /// 数字精简：1 万以上显示「Nw+」，千级显示「Nk+」，与主流播放器口径一致。
+  String _formatCount(int total) => switch (total) {
+    >= 10000 => '${total ~/ 10000}w+',
+    >= 1000 => '${total ~/ 1000}k+',
+    _ => '$total',
+  };
 }
 
 class _LyricViewport extends StatefulWidget {

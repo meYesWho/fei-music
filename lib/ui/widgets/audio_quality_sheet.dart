@@ -282,11 +282,11 @@ class _CompactQualityOption extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
+            constraints: const BoxConstraints(minHeight: 34),
             child: Center(
               heightFactor: 1,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -297,30 +297,31 @@ class _CompactQualityOption extends StatelessWidget {
                           ExcludeSemantics(
                             child: Icon(
                               Icons.check_rounded,
-                              size: 16,
+                              size: 13,
                               color: colors.onPrimaryContainer,
                             ),
                           ),
-                          const SizedBox(width: 3),
+                          const SizedBox(width: 2),
                         ],
                         Flexible(
                           child: Text(
                             quality.label.replaceFirst('音质', ''),
                             textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  fontWeight: selected
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                  color: selected
-                                      ? colors.onPrimaryContainer
-                                      : colors.onSurface,
-                                ),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              height: 1.15,
+                              fontWeight: selected
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                              color: selected
+                                  ? colors.onPrimaryContainer
+                                  : colors.onSurface,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       switch (quality) {
                         AudioQuality.standard => '流量较少',
@@ -328,9 +329,12 @@ class _CompactQualityOption extends StatelessWidget {
                         AudioQuality.lossless => '流量较大',
                       },
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1.15,
+                        fontWeight: FontWeight.w500,
                         color: selected
-                            ? colors.onPrimaryContainer
+                            ? colors.onPrimaryContainer.withValues(alpha: .8)
                             : colors.onSurfaceVariant,
                       ),
                     ),
