@@ -463,6 +463,7 @@ class _PlayerBodyState extends State<_PlayerBody> {
                                   _LyricPlayerPage(
                                     key: _lyricPageKey,
                                     player: widget.player,
+                                    auth: widget.auth,
                                     song: widget.song,
                                     onQueue: widget.onQueue,
                                     isPageVisible: _lyricPageVisible,
@@ -1666,7 +1667,7 @@ class _TopBar extends StatelessWidget {
             icon: Icons.comment_outlined,
             title: '查看评论',
             subtitle: '热门 / 最新、楼层回复',
-            onTap: () => openCommentPage(context, song),
+            onTap: () => openCommentPage(context, song, auth: auth),
           ),
         if (song.source == SongSource.kugou)
           SongSheetAction(
@@ -1817,7 +1818,10 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
                   player: widget.player,
                   bright: true,
                   compact: true,
-                  trailing: _ProgressCommentButton(song: widget.song),
+                  trailing: _ProgressCommentButton(
+                    song: widget.song,
+                    auth: widget.auth,
+                  ),
                 ),
               ),
               SizedBox(height: controlsGap),
@@ -1889,7 +1893,10 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
             player: widget.player,
             bright: true,
             compact: true,
-            trailing: _ProgressCommentButton(song: widget.song),
+            trailing: _ProgressCommentButton(
+              song: widget.song,
+              auth: widget.auth,
+            ),
           ),
           const SizedBox(height: 2),
           // 先给控件明确宽度，再在手表上等比缩小，避免无界 LayoutBuilder。
@@ -2274,6 +2281,7 @@ class _LyricPlayerPage extends StatefulWidget {
   const _LyricPlayerPage({
     super.key,
     required this.player,
+    required this.auth,
     required this.song,
     required this.onQueue,
     required this.isPageVisible,
@@ -2281,6 +2289,7 @@ class _LyricPlayerPage extends StatefulWidget {
   });
 
   final PlayerController player;
+  final AuthController auth;
   final Song song;
   final VoidCallback onQueue;
   final bool isPageVisible;
@@ -2551,7 +2560,11 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
                             video: mv,
                           ),
                         ],
-                        _ProgressCommentButton(song: widget.song, iconSize: 20),
+                        _ProgressCommentButton(
+                          song: widget.song,
+                          auth: widget.auth,
+                          iconSize: 20,
+                        ),
                       ],
                     );
                   },
@@ -2644,11 +2657,16 @@ class _ProgressMvButton extends StatelessWidget {
 }
 
 class _ProgressCommentButton extends StatelessWidget {
-  const _ProgressCommentButton({required this.song, this.iconSize = 16});
+  const _ProgressCommentButton({
+    required this.song,
+    required this.auth,
+    this.iconSize = 16,
+  });
 
   static const buttonWidth = 48.0;
 
   final Song song;
+  final AuthController auth;
   final double iconSize;
 
   @override
@@ -2662,7 +2680,7 @@ class _ProgressCommentButton extends StatelessWidget {
       padding: EdgeInsets.zero,
       iconSize: iconSize,
       color: Colors.white.withValues(alpha: .60),
-      onPressed: _playerHapticAction(() => openCommentPage(context, song)),
+      onPressed: _playerHapticAction(() => openCommentPage(context, song, auth: auth)),
       icon: const Icon(Icons.comment_outlined),
     );
   }
@@ -3833,7 +3851,7 @@ class _PosterActions extends StatelessWidget {
                     _PosterActionButton(
                       tooltip: '查看评论',
                       icon: const Icon(Icons.comment_outlined, size: 23),
-                      onTap: () => openCommentPage(context, song),
+                      onTap: () => openCommentPage(context, song, auth: auth),
                     ),
                 ];
                 if (vertical) {

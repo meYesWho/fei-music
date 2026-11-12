@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -37,7 +38,10 @@ class _Service implements AudiobookService {
 }
 
 class _Api extends MusicApi {
-  _Api(super.client);
+  _Api(super.client, this.service);
+  final AudiobookService service;
+  @override
+  AudiobookService get audiobooks => service;
   @override
   Future<PlayUrl> songUrl(
     Song song, {
@@ -52,6 +56,12 @@ class _Api extends MusicApi {
 }
 
 class _CompletionPlayer extends AudioPlayer {
+  Duration offset = Duration.zero;
+  ProcessingState state = ProcessingState.ready;
+  @override
+  ProcessingState get processingState => state;
+  @override
+  Duration get position => offset;
   final states = StreamController<ProcessingState>.broadcast();
   @override
   Stream<ProcessingState> get processingStateStream => states.stream;
@@ -63,6 +73,13 @@ class _Handler extends MusicAudioHandler {
   final _CompletionPlayer audioPlayer = _CompletionPlayer();
   @override
   Future<void> pause() async {}
+  @override
+  Future<void> seekFromController(Duration position) async {
+    audioPlayer.offset = position;
+    audioPlayer.state = ProcessingState.ready;
+    audioPlayer.states.add(ProcessingState.ready);
+  }
+
   @override
   Future<void> play() async {}
   @override
@@ -85,9 +102,9 @@ void main() {
     final client = ApiClient();
     addTearDown(client.close);
     handler = _Handler();
-    player = PlayerController(_Api(client), handler);
-    await player.settingsRestored;
     service = _Service();
+    player = PlayerController(_Api(client, service), handler);
+    await player.settingsRestored;
     session = AudiobookPlaybackSession(
       service,
       const Audiobook(id: 'book', title: '小说'),
@@ -95,11 +112,117 @@ void main() {
     await session.loadMore();
   });
   tearDown(() => player.dispose());
+  test(
+    'restart restores the chapter offset and its next-page continuation',
+    () async {
+      await player.playAudiobookChapter(session.songs.last, session);
+      player.position = const Duration(minutes: 7, seconds: 12);
+      await player.pause();
+      player.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final client = ApiClient();
+      addTearDown(client.close);
+      handler = _Handler();
+      player = PlayerController(_Api(client, service), handler);
+      await player.settingsRestored;
+      await player.restoreQueueState();
+      expect(player.currentSong?.hash, '30');
+      expect(player.position, const Duration(minutes: 7, seconds: 12));
+      expect(player.audiobookSession?.book.id, 'book');
+      await player.prepareRestoredSong();
+      expect(
+        handler.audioPlayer.position,
+        const Duration(minutes: 7, seconds: 12),
+      );
+      await player.next();
+      expect(player.currentSong?.hash, '31');
+      expect(service.pages, [1, 2]);
+    },
+  );
+
+  test(
+    'a corrupt optional session preserves the saved chapter and offset',
+    () async {
+      await player.playAudiobookChapter(session.songs.last, session);
+      player.position = const Duration(seconds: 42);
+      player.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final prefs = await SharedPreferences.getInstance();
+      final snapshot =
+          jsonDecode(prefs.getString('playback.snapshot.v1')!)
+              as Map<String, dynamic>;
+      snapshot['audiobookSession'] = {'page': -1};
+      await prefs.setString('playback.snapshot.v1', jsonEncode(snapshot));
+      final client = ApiClient();
+      addTearDown(client.close);
+      handler = _Handler();
+      player = PlayerController(_Api(client, service), handler);
+      await player.settingsRestored;
+      await player.restoreQueueState();
+      expect(player.currentSong?.hash, '30');
+      expect(player.position, const Duration(seconds: 42));
+      expect(player.audiobookSession, isNull);
+    },
+  );
+
+  test(
+    'explicit queue clears continuation even when it matches the previous queue',
+    () async {
+      await player.playAudiobookChapter(session.songs.first, session);
+      expect(player.audiobookSession, same(session));
+      await player.playAudiobookChapter(
+        session.songs.first,
+        session,
+        orderedSongs: List<Song>.of(session.songs),
+      );
+      expect(player.audiobookSession, isNull);
+      expect(player.queue.map((s) => s.hash), session.songs.map((s) => s.hash));
+    },
+  );
+
+  test(
+    'a music single-loop preference does not repeat audiobook chapters',
+    () async {
+      player.playbackMode = PlaybackMode.singleLoop;
+      await player.playAudiobookChapter(session.songs.last, session);
+      handler.audioPlayer.states.add(ProcessingState.completed);
+      for (var i = 0; i < 20 && player.currentSong?.hash != '31'; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(player.currentSong?.hash, '31');
+    },
+  );
 
   test(
     'completion automatically loads chapter 31 after the page is closed',
     () async {
       await player.playAudiobookChapter(session.songs.last, session);
+      handler.audioPlayer.states.add(ProcessingState.completed);
+      for (var i = 0; i < 20 && player.currentSong?.hash != '31'; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(player.currentSong?.hash, '31');
+      expect(service.pages, [1, 2]);
+    },
+  );
+
+  test(
+    'a replay after cancelling chapter continuation can complete again',
+    () async {
+      await player.playAudiobookChapter(session.songs.last, session);
+      service.pending = Completer<void>();
+      handler.audioPlayer.state = ProcessingState.completed;
+      handler.audioPlayer.states.add(ProcessingState.completed);
+      for (var i = 0; i < 20 && !service.pages.contains(2); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(service.pages, [1, 2]);
+      await player.pause();
+      service.pending!.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(player.currentSong?.hash, '30');
+      await player.togglePlay();
+      expect(handler.audioPlayer.position, Duration.zero);
       handler.audioPlayer.states.add(ProcessingState.completed);
       for (var i = 0; i < 20 && player.currentSong?.hash != '31'; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));

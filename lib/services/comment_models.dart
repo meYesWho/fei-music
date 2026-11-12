@@ -30,6 +30,9 @@ class CommentItem {
     this.images = const [],
     this.firstReply,
     this.childrenId,
+    this.userId,
+    this.parentId,
+    this.code,
   });
 
   /// 评论 id（酷狗楼层回复时作为 `tid`）。
@@ -64,6 +67,9 @@ class CommentItem {
 
   /// 楼层回复接口需要的额外 id（酷狗 `special_child_id`；网易云为空）。
   final String? childrenId;
+  final String? userId;
+  final String? parentId;
+  final String? code;
 
   /// 是否还能展开更多回复（只有酷狗提供楼层回复接口）。
   bool get canLoadMoreReplies {
@@ -125,4 +131,21 @@ abstract class MusicCommentService {
   });
 
   void dispose();
+}
+
+/// Optional write capability. Sources without this capability remain read-only.
+abstract class CommentWriteService {
+  Future<void> sendReply({
+    required Song song,
+    required CommentItem root,
+    CommentItem? reply,
+    required LoginSession session,
+    required String content,
+  });
+
+  Future<void> deleteComment({
+    required CommentItem root,
+    required CommentItem comment,
+    required LoginSession session,
+  });
 }

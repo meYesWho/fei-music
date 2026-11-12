@@ -448,6 +448,7 @@ class Song {
     this.releaseDate,
     this.artists = const [],
     this.isCloudDrive = false,
+    this.isLongAudio = false,
     this.source = SongSource.kugou,
   });
 
@@ -455,6 +456,9 @@ class Song {
   final String title;
   final String artist;
   final String hash;
+
+  /// Longaudio chapters use the standard audio hash and stop on playback errors.
+  final bool isLongAudio;
 
   /// Video references from Kugou song-search `mvdata`, distinct from audio hash.
   final String? mvId;
@@ -890,6 +894,7 @@ class Song {
                 })
             .toList(),
         if (isCloudDrive) 'isCloudDrive': true,
+        if (isLongAudio) 'isLongAudio': true,
       };
 
   factory Song.fromCache(Map<String, dynamic> json) {
@@ -927,6 +932,7 @@ class Song {
           .where((artist) => artist.name.isNotEmpty)
           .toList(),
       isCloudDrive: json['isCloudDrive'] == true,
+      isLongAudio: json['isLongAudio'] == true,
       source: source,
     );
   }

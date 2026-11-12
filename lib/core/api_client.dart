@@ -40,6 +40,21 @@ class ApiClient {
     );
   }
 
+  /// External protocols supply their own headers. Do not forward proxy sessions.
+  Future<dynamic> sendExternal(
+    Uri uri, {
+    String method = 'GET',
+    Map<String, String> headers = const {},
+    String? body,
+  }) => _sendWithRetry(
+    () =>
+        (method == 'POST'
+                ? _client.post(uri, headers: headers, body: body)
+                : _client.get(uri, headers: headers))
+            .timeout(const Duration(seconds: 25)),
+    unwrap: false,
+  );
+
   Future<dynamic> post(
     String path, {
     Map<String, Object?> query = const {},
@@ -80,6 +95,7 @@ class ApiClient {
   Future<dynamic> _sendWithRetry(
     Future<http.Response> Function() request, {
     int maxRetries = 2,
+    bool unwrap = true,
   }) async {
     await _ready;
     for (var attempt = 0; attempt <= maxRetries; attempt++) {
@@ -90,7 +106,7 @@ class ApiClient {
           await Future.delayed(Duration(milliseconds: 500 * (1 << attempt)));
           continue;
         }
-        return _processResponse(response);
+        return await _processResponse(response, unwrap: unwrap);
       } on http.ClientException {
         // 网络连接异常（连接超时、断网等），重试
         if (attempt < maxRetries) {
@@ -108,22 +124,26 @@ class ApiClient {
   }
 
   /// 处理响应：更新 sessionId、校验状态码、解码 JSON。
-  Future<dynamic> _processResponse(http.Response response) {
+  Future<dynamic> _processResponse(
+    http.Response response, {
+    bool unwrap = true,
+  }) {
     final responseSessionId = response.headers['x-kg-session-id'];
-    if (responseSessionId != null && responseSessionId.isNotEmpty) {
+    if (unwrap && responseSessionId != null && responseSessionId.isNotEmpty) {
       sessionId = responseSessionId;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException(response.body, statusCode: response.statusCode);
     }
-    if (response.body.trim().isEmpty) {
+    final body = unwrap ? response.body : utf8.decode(response.bodyBytes);
+    if (body.trim().isEmpty) {
       return Future.value(null);
     }
     try {
-      final decoded = jsonDecode(response.body);
-      return Future.value(unwrapData(decoded));
+      final decoded = jsonDecode(body);
+      return Future.value(unwrap ? unwrapData(decoded) : decoded);
     } on FormatException {
-      return Future.value(response.body);
+      return Future.value(body);
     }
   }
 

@@ -809,6 +809,18 @@ class MusicApi {
     AudioQuality quality = AudioQuality.standard,
     bool hashOnly = false,
   }) async {
+    if (song.isLongAudio) {
+      try {
+        final result = await audiobooks.playUrl(song);
+        if (result.url.isEmpty) throw PlaybackFailure.fromResponse({});
+        return result;
+      } on ApiException catch (error) {
+        throw PlaybackFailure.fromResponse(
+          error.message,
+          statusCode: error.statusCode,
+        );
+      }
+    }
     final Map<String, dynamic> json;
     try {
       json = asMap(

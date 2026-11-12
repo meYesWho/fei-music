@@ -276,6 +276,7 @@ class PlayerController extends ChangeNotifier {
   bool _isScrubbing = false;
   bool _isHandlingCompletion = false;
   AudiobookPlaybackSession? _audiobookSession;
+  AudiobookPlaybackSession? get audiobookSession => _audiobookSession;
   bool _loadingAudiobookContinuation = false;
   bool _isPersonalFmActive = false;
   bool _isLoadingPersonalFm = false;
@@ -595,10 +596,16 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> playAudiobookChapter(
     Song song,
-    AudiobookPlaybackSession session,
-  ) {
-    final playback = playSong(song, queue: List<Song>.of(session.songs));
-    _audiobookSession = session;
+    AudiobookPlaybackSession session, {
+    List<Song>? orderedSongs,
+  }) {
+    final playback = playSong(
+      song,
+      queue: List<Song>.of(orderedSongs ?? session.songs),
+    );
+    // Explicit visible/shuffled queues must not resume original-order pagination,
+    // even when their contents happen to match the previous queue.
+    _audiobookSession = orderedSongs == null ? session : null;
     return playback;
   }
 
@@ -1284,6 +1291,9 @@ class PlayerController extends ChangeNotifier {
         _rememberPlaybackRequestDuringInterruption();
         if (audioPlayer.processingState == ProcessingState.completed) {
           await _audioHandler.seekFromController(Duration.zero);
+          // A cancelled continuation may have consumed this chapter's earlier
+          // completion. Replaying it must allow a fresh completion event.
+          _completedSongHash = null;
         }
         await _startAudioIfAllowed();
       }
@@ -1488,15 +1498,15 @@ class PlayerController extends ChangeNotifier {
         return;
       }
 
+      if (_audiobookSession != null) {
+        await _continueAudiobook();
+        return;
+      }
+
       if (!_isPersonalFmActive && playbackMode == PlaybackMode.singleLoop) {
         _completedSongHash = null;
         await _audioHandler.seekFromController(Duration.zero);
         await _startAudioIfAllowed();
-        return;
-      }
-
-      if (_audiobookSession != null) {
-        await _continueAudiobook();
         return;
       }
 
@@ -2738,6 +2748,8 @@ class PlayerController extends ChangeNotifier {
   void _scheduleFailureSkip(int serial) {
     if (_isDisposed || !_playWhenReady || currentSong == null) return;
     final failed = currentSong!;
+    // A failed chapter must remain selected for retry, rather than skip the story.
+    if (failed.isLongAudio) return;
     final identity = _songIdentity(failed);
     if (!_failedSongs.add(identity)) return;
     final revision = _playbackIntentRevision;
@@ -2952,6 +2964,7 @@ class PlayerController extends ChangeNotifier {
       'queue': queue.map((song) => song.toCache()).toList(),
       'positionMs': (_pendingResumePosition ?? position).inMilliseconds,
       'mode': playbackMode.name,
+      'audiobookSession': _audiobookSession?.toSnapshot(),
     });
     final write = _persistence.then((_) async {
       final prefs = await SharedPreferences.getInstance();
@@ -3030,6 +3043,22 @@ class PlayerController extends ChangeNotifier {
         }
         queue = restoredQueue;
         currentSong = song;
+        // An older or malformed optional session must not discard an otherwise
+        // valid chapter/position snapshot.
+        try {
+          final sessionData = data['audiobookSession'];
+          if (sessionData is Map<String, dynamic> && song != null) {
+            final session = AudiobookPlaybackSession.fromSnapshot(
+              _api.audiobooks,
+              sessionData,
+            );
+            if (session.songs.any((item) => item.hash == song.hash)) {
+              _audiobookSession = session;
+            }
+          }
+        } catch (error) {
+          debugPrint('Audiobook continuation unavailable: $error');
+        }
         playbackMode = PlaybackMode.values.firstWhere(
           (m) => m.name == data['mode'],
           orElse: () => PlaybackMode.playlistLoop,

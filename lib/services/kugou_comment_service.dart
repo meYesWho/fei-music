@@ -12,8 +12,9 @@ import 'comment_models.dart';
 /// - 最新：`/r/v1/rank/newest`
 /// - 热门：`/r/v1/rank/topliked`
 /// - 楼层回复：`commentsv2/getReplyWithLike`
-class KugouCommentService implements MusicCommentService {
-  KugouCommentService({http.Client? client}) : _client = client ?? http.Client();
+class KugouCommentService implements MusicCommentService, CommentWriteService {
+  KugouCommentService({http.Client? client})
+    : _client = client ?? http.Client();
 
   final http.Client _client;
 
@@ -103,6 +104,143 @@ class KugouCommentService implements MusicCommentService {
         .toList(growable: false);
   }
 
+  Map<String, String> _writeIdentity(LoginSession session) {
+    final uid = session.userId?.trim() ?? '';
+    final token = session.token?.trim() ?? '';
+    if (uid.isEmpty || uid == '0' || token.isEmpty) {
+      throw CommentException('请先登录酷狗账号；登录已失效时请重新登录');
+    }
+    final time = '${DateTime.now().millisecondsSinceEpoch ~/ 1000}';
+    const mid = '-';
+    final key = md5
+        .convert(
+          utf8.encode('3116LnT6xpN3khm36zse0QzvmgTZ3waWdRSA11440$time$mid'),
+        )
+        .toString();
+    return {
+      'kugouid': uid,
+      'clienttoken': token,
+      'appid': '3116',
+      'clientver': '11440',
+      'ver': '6',
+      'clienttime': time,
+      'mid': mid,
+      'uuid': '-',
+      'dfid': '-',
+      'key': key,
+    };
+  }
+
+  Map<String, String> _writeResource(CommentItem root) {
+    final resource = root.childrenId?.trim() ?? '';
+    if (resource.isEmpty || root.id.trim().isEmpty) {
+      throw CommentException('评论缺少楼层信息，请刷新评论后重试');
+    }
+    return {
+      'childrenid': resource,
+      'code': root.code?.isNotEmpty == true ? root.code! : _code,
+    };
+  }
+
+  @override
+  Future<void> sendReply({
+    required Song song,
+    required CommentItem root,
+    CommentItem? reply,
+    required LoginSession session,
+    required String content,
+  }) async {
+    final text = content.trim();
+    if (text.isEmpty) throw CommentException('请输入回复内容');
+    if (reply != null && reply.id.trim().isEmpty) {
+      throw CommentException('被回复内容缺少 ID，请刷新后重试');
+    }
+    final target = reply ?? root;
+    final quote = target.content.split('//@').first.trimRight();
+    final name = target.userName?.trim() ?? '';
+    final quotedText =
+        name.isNotEmpty && quote.isNotEmpty && !text.contains('//@')
+        ? '$text//@$name:$quote'
+        : text;
+    await _write({
+      ..._writeIdentity(session),
+      ..._writeResource(root),
+      'r': 'commentsv2/reply',
+      'childrenname': song.title,
+      'tid': root.id,
+      'pid': reply?.id ?? '0',
+      'is_t': reply == null ? '1' : '0',
+      'content': quotedText,
+    }, post: true);
+  }
+
+  @override
+  Future<void> deleteComment({
+    required CommentItem root,
+    required CommentItem comment,
+    required LoginSession session,
+  }) async {
+    final identity = _writeIdentity(session);
+    if (comment.userId?.trim() != identity['kugouid'] ||
+        comment.id.trim().isEmpty) {
+      throw CommentException('只能删除自己发表的评论');
+    }
+    await _write({
+      ...identity,
+      ..._writeResource(root),
+      'r': 'commentsv2/delcomment',
+      'cid': comment.id,
+      if (comment.id != root.id) 'tid': root.id,
+    });
+  }
+
+  /// Mutations deliberately bypass all retrying transports.
+  Future<void> _write(Map<String, String> params, {bool post = false}) async {
+    final uri = Uri.https('gateway.kugou.com', '/index.php', params);
+    final headers = {
+      'User-Agent': 'Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi',
+      'x-router': 'm.comment.service.kugou.com',
+      'mid': params['mid']!,
+      'dfid': params['dfid']!,
+      'clienttime': params['clienttime']!,
+    };
+    http.Response response;
+    try {
+      response =
+          await (post
+                  ? _client.post(uri, headers: headers)
+                  : _client.get(uri, headers: headers))
+              .timeout(_timeout);
+    } catch (_) {
+      throw CommentException('未能确认操作结果，请刷新楼层确认后再决定是否重试');
+    }
+    Map<String, dynamic> result;
+    try {
+      result = (jsonDecode(utf8.decode(response.bodyBytes)) as Map)
+          .cast<String, dynamic>();
+    } catch (_) {
+      throw CommentException('未能确认操作结果，请刷新楼层确认后再决定是否重试');
+    }
+    final error = _asInt(result['error_code']) ?? _asInt(result['err_code']);
+    if (response.statusCode >= 200 &&
+        response.statusCode < 300 &&
+        _asInt(result['status']) == 1 &&
+        (error == null || error == 0)) {
+      return;
+    }
+    if (error == 20028 || error == 60045) {
+      throw CommentException('酷狗要求安全验证，请在官方客户端完成验证后再操作');
+    }
+    final message = _asString(
+      result['msg'] ?? result['error_msg'] ?? result['message'],
+    );
+    throw CommentException(
+      message?.isNotEmpty == true
+          ? message!
+          : '操作失败${error == null ? '' : '（$error）'}',
+    );
+  }
+
   @override
   void dispose() => _client.close();
 
@@ -173,6 +311,9 @@ class KugouCommentService implements MusicCommentService {
       levelLabel: _levelOf(json['uinfo']),
       images: _parseImages(json['images']),
       childrenId: _asString(json['special_child_id']),
+      userId: _asString(json['user_id'] ?? json['userid']),
+      parentId: _asString(json['pid']),
+      code: _asString(json['code']),
       firstReply: withReply && replies.isNotEmpty
           ? _parseComment(replies.first, withReply: false)
           : null,
@@ -182,7 +323,9 @@ class KugouCommentService implements MusicCommentService {
   /// 正文里把 `[at=xxx]` 还原成 `@昵称`，并解码 HTML 实体。
   String _decodeContent(Map<String, dynamic> json) {
     var raw = _asString(json['content']) ?? '';
-    for (final at in _asList(json['atlist']).whereType<Map<String, dynamic>>()) {
+    for (final at in _asList(
+      json['atlist'],
+    ).whereType<Map<String, dynamic>>()) {
       final id = _asString(at['id']);
       final name = _asString(at['name']);
       if (id == null || id.isEmpty || name == null) continue;

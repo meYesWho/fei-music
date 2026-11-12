@@ -1,16 +1,14 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
-
 import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart';
 import '../../services/audiobook_service.dart';
-import '../widgets/app_selection_tabs.dart';
 import '../widgets/artwork.dart';
-import '../widgets/liquid_glass_ui.dart';
-import '../widgets/mini_player.dart';
 import '../widgets/toast.dart';
+import 'audiobook_library_page.dart';
+import 'audiobook_search_page.dart';
+import 'audiobook_widgets.dart';
 
 class AudiobookPage extends StatefulWidget {
   const AudiobookPage({
@@ -19,20 +17,17 @@ class AudiobookPage extends StatefulWidget {
     required this.player,
     required this.auth,
   });
-
   final AudiobookService service;
   final PlayerController player;
   final AuthController auth;
-
   @override
   State<AudiobookPage> createState() => _AudiobookPageState();
 }
 
 class _AudiobookPageState extends State<AudiobookPage> {
   final _sectionKey = GlobalKey<AudiobookSectionState>();
-
   @override
-  Widget build(BuildContext context) => _BookScaffold(
+  Widget build(BuildContext context) => AudiobookScaffold(
     title: '听书',
     player: widget.player,
     auth: widget.auth,
@@ -54,7 +49,7 @@ class _AudiobookPageState extends State<AudiobookPage> {
   );
 }
 
-/// A sliver that shares its parent's scrolling and pull-to-refresh surface.
+/// Shares the home page's scroll and refresh surface.
 class AudiobookSection extends StatefulWidget {
   const AudiobookSection({
     super.key,
@@ -62,231 +57,242 @@ class AudiobookSection extends StatefulWidget {
     required this.player,
     required this.auth,
   });
-
   final AudiobookService service;
   final PlayerController player;
   final AuthController auth;
-
   @override
   AudiobookSectionState createState() => AudiobookSectionState();
 }
 
 class AudiobookSectionState extends State<AudiobookSection> {
-  final _books = <Audiobook>[];
-  int _selectedTab = 0;
-  List<Audiobook> _novels = const [];
-  bool _loadingNovels = false;
-  String? _novelError;
-  bool _loading = false;
-  bool _hasMore = true;
-  String? _error;
-  int _page = 0;
-  ScrollPosition? _scrollPosition;
-  double _lastScrollPixels = 0;
-
+  static const _sections = {
+    'rank': '排行榜推荐',
+    'daily': '每日推荐',
+    'week': '每周推荐',
+    'vip': 'VIP 推荐',
+  };
+  final _books = <String, List<Audiobook>>{};
+  final _errors = <String, String>{};
+  final _loading = <String>{};
+  int _generation = 0;
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
-    unawaited(_loadNovels());
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final position = Scrollable.maybeOf(context)?.position;
-    if (identical(position, _scrollPosition)) return;
-    _scrollPosition?.removeListener(_onScroll);
-    _scrollPosition = position;
-    _lastScrollPixels = position?.pixels ?? 0;
-    position?.addListener(_onScroll);
-  }
-
-  void _onScroll() {
-    final position = _scrollPosition!;
-    final movingDown = position.pixels > _lastScrollPixels;
-    _lastScrollPixels = position.pixels;
-    if (movingDown &&
-        position.extentAfter < 600 &&
-        _selectedTab == 0 &&
-        !_loading &&
-        _hasMore &&
-        _error == null) {
-      unawaited(_load());
-    }
-  }
-
-  @override
-  void dispose() {
-    _scrollPosition?.removeListener(_onScroll);
-    super.dispose();
+    unawaited(refresh());
   }
 
   Future<void> refresh() async {
-    await Future.wait([_load(refresh: true), _loadNovels()]);
+    final generation = ++_generation;
+    await Future.wait(_sections.keys.map((key) => _load(key, generation)));
   }
 
-  Future<void> _loadNovels() async {
-    if (_loadingNovels) return;
+  Future<void> _load(String key, int generation) async {
     setState(() {
-      _loadingNovels = true;
-      _novelError = null;
+      _loading.add(key);
+      _errors.remove(key);
     });
     try {
-      final books = await widget.service.freeNovels();
-      if (mounted) setState(() => _novels = books);
-    } catch (_) {
-      if (mounted) setState(() => _novelError = '免费小说加载失败，请重试');
-    } finally {
-      if (mounted) setState(() => _loadingNovels = false);
-    }
-  }
-
-  Future<void> _load({bool refresh = false}) async {
-    if (_loading) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    var page = refresh ? 1 : _page + 1;
-    var replace = refresh;
-    var added = 0;
-    try {
-      // Repeated/paid pages do not count toward the target of 50 new books.
-      // Cap scanning at 10 pages and retain progress if a later request fails.
-      for (var batch = 0; batch < 10 && added < 50; batch++) {
-        final result = await widget.service.recommendations(page: page);
-        if (!mounted) return;
-        setState(() {
-          if (replace) _books.clear();
-          final ids = _books.map((book) => book.id).toSet();
-          final newBooks = result.books
-              .where((book) => ids.add(book.id))
-              .toList();
-          _books.addAll(newBooks);
-          added += newBooks.length;
-          _page = page;
-          _hasMore = result.hasMore;
-        });
-        replace = false;
-        if (!result.hasMore) break;
-        page++;
+      final books = await widget.service.homeSection(key);
+      if (mounted && generation == _generation) {
+        setState(() => _books[key] = books);
       }
     } catch (_) {
-      if (mounted) setState(() => _error = '听书推荐加载失败，请重试');
+      if (mounted && generation == _generation) {
+        setState(() => _errors[key] = '推荐加载失败，请重试');
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _generation) {
+        setState(() => _loading.remove(key));
+      }
     }
   }
 
+  void _open(Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  @override
   @override
   Widget build(BuildContext context) {
-    final novels = _selectedTab == 1;
-    final books = novels ? _novels : _books;
-    return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 140),
-      sliver: SliverList(
-        delegate: SliverChildBuilderDelegate((context, index) {
-          if (index == 0) {
-            return AppSelectionTabs(
-              labels: const ['免费推荐', '免费小说'],
-              selectedIndex: _selectedTab,
-              onChanged: (value) => setState(() => _selectedTab = value),
-              padding: const EdgeInsets.only(bottom: 12),
-            );
-          }
-          if (index <= books.length) {
-            return _bookCard(context, books[index - 1]);
-          }
-          if (novels &&
-              !_loadingNovels &&
-              _novelError == null &&
-              books.isNotEmpty) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(
-                '当前接口提供的免费小说推荐已展示完',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            );
-          }
-          return _LoadMore(
-            loading: novels ? _loadingNovels : _loading,
-            error: novels ? _novelError : _error,
-            hasMore: novels ? false : _hasMore,
-            empty: books.isEmpty,
-            emptyMessage: novels ? '暂时没有免费小说' : '暂时没有可展示的免费内容',
-            onLoad: novels ? _loadNovels : _load,
-          );
-        }, childCount: books.length + 2),
-      ),
-    );
-  }
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
-  Widget _bookCard(BuildContext context, Audiobook book) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Card(
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => AudiobookChaptersPage(
-                book: book,
-                service: widget.service,
-                player: widget.player,
-                auth: widget.auth,
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 140),
+      sliver: SliverList.list(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              gradient: LinearGradient(
+                colors: [
+                  scheme.primary.withValues(alpha: .14),
+                  scheme.primaryContainer.withValues(alpha: .35),
+                ],
+              ),
+              border: Border.all(
+                color: scheme.primary.withValues(alpha: .35),
+                width: 1.2,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _open(
+                        AudiobookLibraryPage(
+                          service: widget.service,
+                          player: widget.player,
+                          auth: widget.auth,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: scheme.primary,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                Icons.local_library_outlined,
+                                color: scheme.onPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '免费听书库',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '分类 · 排序 · 男/女频 · 连载状态',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: 1,
+                    height: 40,
+                    color: scheme.outlineVariant.withValues(alpha: .45),
+                  ),
+                  InkWell(
+                    onTap: () => _open(
+                      AudiobookSearchPage(
+                        service: widget.service,
+                        player: widget.player,
+                        auth: widget.auth,
+                      ),
+                    ),
+                    child: SizedBox(
+                      width: 58,
+                      height: 64,
+                      child: Icon(
+                        Icons.search_rounded,
+                        size: 22,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Artwork(
-                  url: book.coverUrl,
-                  size: 84,
-                  icon: Icons.menu_book_rounded,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        book.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
+          for (final section in _sections.entries) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 18, bottom: 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 4,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [scheme.primary, scheme.primaryContainer],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        [
-                          if (book.chapterCount != null)
-                            '${book.chapterCount} 集',
-                          if (book.isPaid) '付费内容',
-                        ].join(' · '),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      if (book.intro?.isNotEmpty == true) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          book.intro!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ],
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
-                ),
-                const Icon(Icons.chevron_right_rounded),
-              ],
+                  const SizedBox(width: 8),
+                  Text(
+                    section.value,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+            if ((_books[section.key] ?? []).isEmpty ||
+                _errors.containsKey(section.key))
+              AudiobookLoadState(
+                loading: _loading.contains(section.key),
+                error: _errors[section.key],
+                hasMore: false,
+                empty: true,
+                onLoad: () => _load(section.key, _generation),
+              )
+            else
+              SizedBox(
+                height:
+                    200 + (MediaQuery.textScalerOf(context).scale(14) - 14) * 4,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _books[section.key]!.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  itemBuilder: (context, index) {
+                    final book = _books[section.key]![index];
+                    return SizedBox(
+                      width: 128,
+                      child: AudiobookTile(
+                        book: book,
+                        compact: true,
+                        onTap: () => _open(
+                          AudiobookChaptersPage(
+                            book: book,
+                            service: widget.service,
+                            player: widget.player,
+                            auth: widget.auth,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ],
       ),
     );
   }
@@ -304,50 +310,110 @@ class AudiobookChaptersPage extends StatefulWidget {
   final AudiobookService service;
   final PlayerController player;
   final AuthController auth;
-
   @override
   State<AudiobookChaptersPage> createState() => _AudiobookChaptersPageState();
 }
 
 class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
   late final AudiobookPlaybackSession _session;
-  List<Song> get _songs => _session.songs;
-  bool get _loading => _session.loading;
-  bool get _hasMore => _session.hasMore;
-  String? get _error => _session.error;
-  String? _preparing;
-
+  late Audiobook _book;
+  final _scroll = ScrollController();
+  final _query = TextEditingController();
+  bool _expanded = false;
+  int _sort = 0;
+  String? _preparing, _detailError;
+  bool _detailLoading = true;
+  bool _locating = false;
+  final _chapterKeys = <String, GlobalKey>{};
+  final _headerKey = GlobalKey();
   @override
   void initState() {
     super.initState();
-    _session = AudiobookPlaybackSession(widget.service, widget.book);
-    _session.addListener(_refreshChapters);
-    unawaited(_load());
+    _book = widget.book;
+    final active = widget.player.audiobookSession;
+    _session = active?.book.id == widget.book.id
+        ? active!
+        : AudiobookPlaybackSession(widget.service, widget.book);
+    _session.addListener(_refresh);
+    widget.player.addListener(_refresh);
+    _scroll.addListener(_onScroll);
+    unawaited(_detail());
+    if (_session.songs.isEmpty) unawaited(_load());
   }
 
-  void _refreshChapters() {
+  Future<void> _detail() async {
+    setState(() {
+      _detailLoading = true;
+      _detailError = null;
+    });
+    try {
+      final book = await widget.service.detail(widget.book);
+      if (mounted) setState(() => _book = book);
+    } catch (_) {
+      if (mounted) setState(() => _detailError = '书籍详情加载失败');
+    } finally {
+      if (mounted) setState(() => _detailLoading = false);
+    }
+  }
+
+  void _refresh() {
     if (mounted) setState(() {});
   }
 
-  @override
-  void dispose() {
-    _session.removeListener(_refreshChapters);
-    super.dispose();
+  void _onScroll() {
+    if (_scroll.position.extentAfter < 450 &&
+        !_session.loading &&
+        _session.hasMore &&
+        _session.error == null) {
+      unawaited(_load());
+    }
   }
 
   Future<void> _load() async {
     try {
       await _session.loadMore();
     } catch (_) {
-      // The shared session exposes the retry message to the list and player.
+      /* Session retains retry state. */
     }
   }
 
-  Future<void> _play(Song song) async {
+  @override
+  void dispose() {
+    _session.removeListener(_refresh);
+    widget.player.removeListener(_refresh);
+    _scroll.dispose();
+    _query.dispose();
+    super.dispose();
+  }
+
+  List<Song> get _visible {
+    final query = _query.text.trim().toLowerCase();
+    final songs = _session.songs
+        .where((s) => s.title.toLowerCase().contains(query))
+        .toList();
+    if (_sort == 1) return songs.reversed.toList();
+    if (_sort == 2) songs.sort((a, b) => a.title.compareTo(b.title));
+    if (_sort == 3) {
+      songs.sort(
+        (a, b) => (a.duration ?? Duration.zero).compareTo(
+          b.duration ?? Duration.zero,
+        ),
+      );
+    }
+    return songs;
+  }
+
+  Future<void> _play(Song song, {List<Song>? orderedSongs}) async {
     if (_preparing != null) return;
     setState(() => _preparing = song.hash);
     try {
-      await widget.player.playAudiobookChapter(song, _session);
+      await widget.player.playAudiobookChapter(
+        song,
+        _session,
+        orderedSongs:
+            orderedSongs ??
+            (_sort != 0 || _query.text.trim().isNotEmpty ? _visible : null),
+      );
       if (mounted && widget.player.errorMessage != null) {
         Toast.error(widget.player.errorMessage!);
       }
@@ -358,155 +424,253 @@ class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => _BookScaffold(
-    title: widget.book.title,
-    player: widget.player,
-    auth: widget.auth,
-    child: ListView.builder(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 140),
-      itemCount: _songs.length + 2,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (widget.book.intro?.isNotEmpty == true)
-                  Text(
-                    widget.book.intro!,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                if (widget.book.isPaid) ...[
-                  const SizedBox(height: 8),
-                  const Text('含付费内容，播放以当前账号权限为准'),
-                ],
-                const SizedBox(height: 12),
-                Text(
-                  '章节 · 已加载 ${_songs.length} 集',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '按章节顺序播放，后续章节将自动加载',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-          );
-        }
-        if (index == _songs.length + 1) {
-          return _LoadMore(
-            loading: _loading,
-            error: _error,
-            hasMore: _hasMore,
-            empty: _songs.isEmpty,
-            onLoad: _load,
-          );
-        }
-        final song = _songs[index - 1];
-        return ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: SizedBox(width: 32, child: Center(child: Text('$index'))),
-          title: Text(song.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(song.artist),
-          trailing: _preparing == song.hash
-              ? const SizedBox.square(
-                  dimension: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.play_circle_outline_rounded),
-          enabled: _preparing == null,
-          onTap: () => _play(song),
+  Future<void> _locate() async {
+    final current = widget.player.currentSong;
+    final hash = current?.hash;
+    if (current?.albumId != null && current!.albumId != widget.book.id) {
+      Toast.error('当前播放的章节不在本书中');
+      return;
+    }
+    if (hash == null || _locating) return;
+    setState(() {
+      _locating = true;
+      _query.clear();
+      _sort = 0;
+    });
+    try {
+      while (mounted &&
+          !_session.songs.any((s) => s.hash == hash) &&
+          _session.hasMore &&
+          _session.error == null) {
+        await _load();
+      }
+      if (!mounted) return;
+      final index = _session.songs.indexWhere((s) => s.hash == hash);
+      if (index < 0) {
+        Toast.error('当前播放的章节不在本书中');
+        return;
+      }
+      // Fixed chapter extents make locating reliable even before a lazy row is built.
+      _scroll.jumpTo(0);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !_scroll.hasClients) return;
+      final header =
+          _headerKey.currentContext?.findRenderObject() as RenderBox?;
+      final offset = (header?.size.height ?? 540) + 20 + index * 76;
+      await _scroll.animateTo(
+        offset.clamp(0, _scroll.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+      if (!mounted) return;
+      final row = _chapterKeys[hash]?.currentContext;
+      if (row != null && row.mounted) {
+        await Scrollable.ensureVisible(
+          row,
+          alignment: .35,
+          duration: const Duration(milliseconds: 200),
         );
-      },
-    ),
-  );
-}
-
-class _BookScaffold extends StatelessWidget {
-  const _BookScaffold({
-    required this.title,
-    required this.player,
-    required this.auth,
-    required this.child,
-  });
-  final String title;
-  final PlayerController player;
-  final AuthController auth;
-  final Widget child;
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
 
   @override
-  Widget build(BuildContext context) => LiquidGlassBackground(
-    child: Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        backgroundColor: Colors.transparent,
-      ),
-      body: Stack(
-        children: [
-          Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 900),
-              child: child,
+  Widget build(BuildContext context) {
+    final songs = _visible;
+    return AudiobookScaffold(
+      title: _book.title,
+      player: widget.player,
+      auth: widget.auth,
+      child: CustomScrollView(
+        controller: _scroll,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                key: _headerKey,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Artwork(
+                        url: _book.coverUrl,
+                        size: 128,
+                        icon: Icons.menu_book_rounded,
+                      ),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _book.title,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(_book.author ?? '有声书'),
+                            if (_book.chapterCount != null)
+                              Text('${_book.chapterCount} 集'),
+                            if (_book.isPaid) const Text('含付费内容，播放以账号权限为准'),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_detailLoading) const LinearProgressIndicator(),
+                  if (_detailError != null)
+                    TextButton(
+                      onPressed: _detail,
+                      child: Text('$_detailError · 重试'),
+                    ),
+                  if (_book.intro?.isNotEmpty == true) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      _book.intro!,
+                      maxLines: _expanded ? null : 3,
+                      overflow: _expanded
+                          ? TextOverflow.visible
+                          : TextOverflow.ellipsis,
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _expanded = !_expanded),
+                      child: Text(_expanded ? '收起简介' : '展开简介'),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: songs.isEmpty || _preparing != null
+                            ? null
+                            : () => _play(songs.first),
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: const Text('播放全部'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: songs.isEmpty || _preparing != null
+                            ? null
+                            : () {
+                                final shuffled = List<Song>.of(songs)
+                                  ..shuffle();
+                                // Avoid an unchanged order masquerading as shuffle.
+                                if (shuffled.length > 1 &&
+                                    List.generate(
+                                      shuffled.length,
+                                      (i) => shuffled[i].hash == songs[i].hash,
+                                    ).every((v) => v)) {
+                                  shuffled.add(shuffled.removeAt(0));
+                                }
+                                _play(shuffled.first, orderedSongs: shuffled);
+                              },
+                        icon: const Icon(Icons.shuffle_rounded),
+                        label: const Text('随机播放'),
+                      ),
+                      TextButton.icon(
+                        onPressed:
+                            widget.player.currentSong == null || _locating
+                            ? null
+                            : _locate,
+                        icon: const Icon(Icons.my_location_rounded),
+                        label: Text(_locating ? '正在定位' : '当前章节'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    '章节 · 已加载 ${_session.songs.length}${_session.total == null ? '' : ' / ${_session.total}'} 集',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _query,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: '搜索已加载章节',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _query.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: '清空章节搜索',
+                              onPressed: () => setState(_query.clear),
+                              icon: const Icon(Icons.clear),
+                            ),
+                    ),
+                  ),
+                  DropdownButton<int>(
+                    value: _sort,
+                    isExpanded: true,
+                    items: const [
+                      DropdownMenuItem(value: 0, child: Text('章节正序')),
+                      DropdownMenuItem(value: 1, child: Text('章节倒序')),
+                      DropdownMenuItem(value: 2, child: Text('按标题排序')),
+                      DropdownMenuItem(value: 3, child: Text('按时长排序')),
+                    ],
+                    onChanged: (v) => setState(() => _sort = v!),
+                  ),
+                ],
+              ),
             ),
           ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: SafeArea(
-              child: MiniPlayer(player: player, auth: auth),
+          SliverFixedExtentList(
+            itemExtent: 76,
+            delegate: SliverChildBuilderDelegate((context, index) {
+              final song = songs[index];
+              final current = widget.player.currentSong?.hash == song.hash;
+              return ListTile(
+                key: _chapterKeys.putIfAbsent(song.hash, GlobalKey.new),
+                selected: current,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                leading: SizedBox(
+                  width: 32,
+                  child: Center(
+                    child: current
+                        ? const Icon(Icons.equalizer_rounded)
+                        : Text('${_session.songs.indexOf(song) + 1}'),
+                  ),
+                ),
+                title: Text(
+                  song.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  song.duration == null
+                      ? song.artist
+                      : '${song.duration!.inMinutes} 分钟',
+                ),
+                trailing: _preparing == song.hash
+                    ? const SizedBox.square(
+                        dimension: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.play_circle_outline_rounded),
+                onTap: _preparing == null ? () => _play(song) : null,
+              );
+            }, childCount: songs.length),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.only(bottom: 140),
+            sliver: SliverToBoxAdapter(
+              child: AudiobookLoadState(
+                loading: _session.loading,
+                error: _session.error,
+                hasMore: _session.hasMore,
+                empty: songs.isEmpty,
+                emptyMessage: _query.text.isEmpty
+                    ? '暂时没有可播放章节'
+                    : '已加载章节中没有匹配结果，可继续加载',
+                onLoad: _load,
+              ),
             ),
           ),
         ],
       ),
-    ),
-  );
-}
-
-class _LoadMore extends StatelessWidget {
-  const _LoadMore({
-    required this.loading,
-    required this.error,
-    required this.hasMore,
-    required this.empty,
-    required this.onLoad,
-    this.emptyMessage = '暂时没有内容',
-  });
-  final String emptyMessage;
-  final bool loading;
-  final String? error;
-  final bool hasMore;
-  final bool empty;
-  final VoidCallback onLoad;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 20),
-    child: Center(
-      child: loading
-          ? const CircularProgressIndicator()
-          : error != null
-          ? Column(
-              children: [
-                Text(error!),
-                TextButton(onPressed: onLoad, child: const Text('重试')),
-              ],
-            )
-          : empty
-          ? Column(
-              children: [
-                Text(emptyMessage),
-                if (hasMore)
-                  TextButton(onPressed: onLoad, child: const Text('继续加载')),
-              ],
-            )
-          : hasMore
-          ? TextButton(onPressed: onLoad, child: const Text('加载更多'))
-          : const Text('已加载全部内容'),
-    ),
-  );
+    );
+  }
 }

@@ -10,10 +10,10 @@ void main() {
   test(
     'recommendations show free books and preserve chapter pagination',
     () async {
-      final requests = <Uri>[];
+      final requests = <http.Request>[];
       final client = ApiClient(
         client: MockClient((request) async {
-          requests.add(request.url);
+          requests.add(request);
           final data = request.url.path.endsWith('/recommend')
               ? {
                   'data': {
@@ -68,8 +68,8 @@ void main() {
       expect(page.songs.single.duration, const Duration(minutes: 2));
       expect(page.total, 120);
       expect(page.hasMore, isTrue);
-      expect(requests.last.queryParameters['page'], '2');
-      expect(requests.last.queryParameters['pagesize'], '2');
+      expect(jsonDecode(requests.last.body)['page'], 2);
+      expect(jsonDecode(requests.last.body)['pagesize'], 2);
       expect(requests, hasLength(2));
     },
   );

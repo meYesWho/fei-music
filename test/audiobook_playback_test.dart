@@ -10,39 +10,15 @@ import 'package:kgka_music_hl/ui/pages/audiobook_page.dart';
 
 class _Service implements AudiobookService {
   final pages = <int>[];
-  int novelLoads = 0;
-  bool failNovels = false;
-  bool repeatedPages = false;
+  bool failDaily = false;
   @override
-  Future<List<Audiobook>> freeNovels() async {
-    novelLoads++;
-    if (failNovels) throw StateError('network');
-    return const [Audiobook(id: 'novel', title: '小说榜推荐')];
+  Future<List<Audiobook>> homeSection(String section) async {
+    if (section == 'daily' && failDaily) throw StateError('network');
+    return [Audiobook(id: section, title: '$section 推荐')];
   }
 
   @override
-  Future<AudiobookPageData> recommendations({
-    int page = 1,
-    int pageSize = 20,
-  }) async {
-    pages.add(page);
-    if (repeatedPages) {
-      final group = page <= 4 ? 0 : page - 4;
-      return AudiobookPageData(
-        books: List.generate(
-          20,
-          (i) =>
-              Audiobook(id: '${group * 20 + i}', title: '推荐${group * 20 + i}'),
-        ),
-        hasMore: true,
-      );
-    }
-    return AudiobookPageData(
-      books: page <= 10 ? [] : [const Audiobook(id: 'free', title: '免费故事')],
-      hasMore: page <= 10,
-    );
-  }
-
+  Future<Audiobook> detail(Audiobook book) async => book;
   @override
   Future<AudiobookChapters> chapters(
     Audiobook book, {
@@ -63,6 +39,9 @@ class _Service implements AudiobookService {
 }
 
 class _Player extends ChangeNotifier implements PlayerController {
+  @override
+  AudiobookPlaybackSession? get audiobookSession => activeSession;
+  AudiobookPlaybackSession? activeSession;
   Song? played;
   List<Song>? playedQueue;
   @override
@@ -74,8 +53,9 @@ class _Player extends ChangeNotifier implements PlayerController {
   @override
   Future<void> playAudiobookChapter(
     Song song,
-    AudiobookPlaybackSession session,
-  ) => playSong(song, queue: List<Song>.of(session.songs));
+    AudiobookPlaybackSession session, {
+    List<Song>? orderedSongs,
+  }) => playSong(song, queue: List<Song>.of(orderedSongs ?? session.songs));
 
   @override
   Future<void> playSong(
@@ -100,171 +80,155 @@ class _Auth extends ChangeNotifier implements AuthController {
 
 void main() {
   testWidgets(
-    'fills unique recommendations past repeated pages and loads on scroll',
+    'descending filtered and shuffled playback use explicit visible queues',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final theme = ThemeController();
-      final service = _Service()..repeatedPages = true;
+      final service = _Service();
+      const book = Audiobook(id: 'book', title: '书名');
+      final session = AudiobookPlaybackSession(service, book);
+      session.songs.addAll(
+        List.generate(
+          8,
+          (i) => Song(id: '$i', hash: '$i', title: '章节$i', artist: '作者'),
+        ),
+      );
+      session.hasMore = false;
+      final player = _Player()..activeSession = session;
+      final auth = _Auth();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AudiobookChaptersPage(
+            book: book,
+            service: service,
+            player: player,
+            auth: auth,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('章节正序'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('章节倒序').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('播放全部'));
+      await tester.pump();
+      expect(player.playedQueue!.map((s) => s.hash), [
+        '7',
+        '6',
+        '5',
+        '4',
+        '3',
+        '2',
+        '1',
+        '0',
+      ]);
+      await tester.enterText(find.byType(TextField), '章节3');
+      await tester.pump();
+      await tester.tap(find.text('播放全部'));
+      await tester.pump();
+      expect(player.playedQueue!.map((s) => s.hash), ['3']);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump();
+      await tester.tap(find.text('随机播放'));
+      await tester.pump();
+      expect(
+        player.playedQueue!.map((s) => s.hash).toSet(),
+        session.songs.map((s) => s.hash).toSet(),
+      );
+      expect(player.playedQueue!.first.hash, player.played!.hash);
+      expect(
+        player.playedQueue!.map((s) => s.hash),
+        isNot(['7', '6', '5', '4', '3', '2', '1', '0']),
+      );
+      await tester.pumpWidget(const SizedBox());
+      player.dispose();
+      auth.dispose();
+      theme.dispose();
+      session.dispose();
+    },
+  );
+  testWidgets(
+    'reopening the active book reuses its session without another loader',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final theme = ThemeController();
+      final service = _Service();
+      const book = Audiobook(id: 'book', title: '书名');
+      final session = AudiobookPlaybackSession(service, book);
+      await session.loadMore();
+      final player = _Player()..activeSession = session;
+      final auth = _Auth();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AudiobookChaptersPage(
+            book: book,
+            service: service,
+            player: player,
+            auth: auth,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('第1章'), findsOneWidget);
+      expect(service.pages, [1]);
+      await tester.pumpWidget(const SizedBox());
+      player.dispose();
+      auth.dispose();
+      theme.dispose();
+      session.dispose();
+    },
+  );
+  testWidgets(
+    'home section failure retries independently and refreshes all groups',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final theme = ThemeController();
+      final service = _Service()..failDaily = true;
       final player = _Player();
       final auth = _Auth();
-      final scroll = ScrollController();
+      final key = GlobalKey<AudiobookSectionState>();
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: CustomScrollView(
-              controller: scroll,
               slivers: [
-                AudiobookSection(service: service, player: player, auth: auth),
+                AudiobookSection(
+                  key: key,
+                  service: service,
+                  player: player,
+                  auth: auth,
+                ),
               ],
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      // Pages 2–4 repeat page 1; later pages still contain new free books.
-      expect(service.pages, [1, 2, 3, 4, 5, 6]);
-      scroll.jumpTo(scroll.position.maxScrollExtent);
+      expect(find.text('免费听书库'), findsOneWidget);
+      expect(find.text('分类 · 排序 · 男/女频 · 连载状态'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('免费听书库')).dy,
+        lessThan(tester.getTopLeft(find.text('每日推荐')).dy),
+      );
+      expect(find.text('推荐加载失败，请重试'), findsOneWidget);
+      expect(find.text('rank 推荐'), findsOneWidget);
+      service.failDaily = false;
+      await tester.tap(find.text('重试'));
       await tester.pumpAndSettle();
-      expect(service.pages, List.generate(9, (i) => i + 1));
-      // Layout changes alone must not start an unbounded request chain.
+      expect(find.text('daily 推荐'), findsOneWidget);
+      expect(find.text('推荐加载失败，请重试'), findsNothing);
+      await key.currentState!.refresh();
       await tester.pumpAndSettle();
-      expect(service.pages.length, 9);
-      scroll.jumpTo(0);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('免费小说'));
-      await tester.pumpAndSettle();
-      scroll.jumpTo(scroll.position.maxScrollExtent);
-      await tester.pumpAndSettle();
-      expect(service.pages.length, 9);
-      expect(tester.takeException(), isNull);
+      expect(find.text('daily 推荐'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
-      scroll.dispose();
       player.dispose();
       auth.dispose();
       theme.dispose();
     },
   );
-
-  testWidgets('section embeds in a scroll view and refresh resets pagination', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final theme = ThemeController();
-    final service = _Service();
-    final player = _Player();
-    final auth = _Auth();
-    final key = GlobalKey<AudiobookSectionState>();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: CustomScrollView(
-            slivers: [
-              const SliverToBoxAdapter(child: Text('首页分区')),
-              AudiobookSection(
-                key: key,
-                service: service,
-                player: player,
-                auth: auth,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('首页分区'), findsOneWidget);
-    expect(find.text('免费小说'), findsOneWidget);
-    expect(find.text('免费推荐'), findsOneWidget);
-    expect(find.text('小说榜推荐'), findsNothing);
-    await tester.tap(find.text('免费小说'));
-    await tester.pumpAndSettle();
-    expect(find.text('小说榜推荐'), findsOneWidget);
-    await tester.tap(find.text('免费推荐'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('继续加载'));
-    await tester.pumpAndSettle();
-    expect(find.text('免费故事'), findsOneWidget);
-    await key.currentState!.refresh();
-    await tester.pumpAndSettle();
-    expect(service.pages, [
-      ...List.generate(11, (i) => i + 1),
-      ...List.generate(10, (i) => i + 1),
-    ]);
-    expect(service.novelLoads, 2);
-    expect(find.text('免费故事'), findsNothing);
-    expect(find.text('继续加载'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-    player.dispose();
-    auth.dispose();
-    theme.dispose();
-  });
-
-  testWidgets('novel failure can retry without blocking free recommendations', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final theme = ThemeController();
-    final service = _Service()..failNovels = true;
-    final player = _Player();
-    final auth = _Auth();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: AudiobookPage(service: service, player: player, auth: auth),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('免费小说加载失败，请重试'), findsNothing);
-    await tester.tap(find.text('继续加载'));
-    await tester.pumpAndSettle();
-    expect(find.text('免费故事'), findsOneWidget);
-    await tester.tap(find.text('免费小说'));
-    await tester.pumpAndSettle();
-    expect(find.text('免费小说加载失败，请重试'), findsOneWidget);
-    service.failNovels = false;
-    await tester.tap(find.text('重试'));
-    await tester.pumpAndSettle();
-    expect(find.text('小说榜推荐'), findsOneWidget);
-    expect(find.text('免费故事'), findsNothing);
-    await tester.tap(find.text('免费推荐'));
-    await tester.pumpAndSettle();
-    expect(find.text('免费故事'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-    theme.dispose();
-    player.dispose();
-    auth.dispose();
-  });
-
-  testWidgets('empty filtered page still offers loading the next free books', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final theme = ThemeController();
-    final service = _Service();
-    final player = _Player();
-    final auth = _Auth();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: AudiobookPage(service: service, player: player, auth: auth),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('暂时没有可展示的免费内容'), findsOneWidget);
-    await tester.tap(find.text('继续加载'));
-    await tester.pumpAndSettle();
-    expect(find.text('免费故事'), findsOneWidget);
-    expect(service.pages, List.generate(11, (i) => i + 1));
-    expect(find.text('继续加载'), findsNothing);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-    player.dispose();
-    auth.dispose();
-    theme.dispose();
-  });
-
   testWidgets(
-    'chapter playback uses loaded queue and only loads more on request',
+    'chapter playback retains shared queue through pagination and sorting',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final theme = ThemeController();
@@ -282,18 +246,19 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('含付费内容，播放以当前账号权限为准'), findsOneWidget);
+      expect(find.text('含付费内容，播放以账号权限为准'), findsOneWidget);
       await tester.tap(find.text('第1章'));
       await tester.pump();
       expect(player.played?.hash, 'hash1');
       expect(player.playedQueue, hasLength(1));
-      expect(service.pages, [1]);
+      await tester.ensureVisible(find.text('加载更多'));
       await tester.tap(find.text('加载更多'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('第2章'));
       await tester.tap(find.text('第2章'));
       await tester.pump();
       expect(player.played?.hash, 'hash2');
-      expect(player.playedQueue?.map((song) => song.hash), ['hash1', 'hash2']);
+      expect(player.playedQueue?.map((s) => s.hash), ['hash1', 'hash2']);
       expect(service.pages, [1, 2]);
       await tester.pumpWidget(const SizedBox());
       player.dispose();

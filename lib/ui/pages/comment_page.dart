@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/music_models.dart';
+import '../../controllers/auth_controller.dart';
+import '../../services/comment_thread.dart';
+import 'comment_reply_composer.dart';
 import '../../services/comment_models.dart';
 import '../../services/kugou_comment_service.dart';
 import '../../services/netease_comment_service.dart';
@@ -11,13 +14,15 @@ import '../widgets/toast.dart';
 /// 打开评论页的统一入口（播放页封面区、歌词页、更多菜单都走这里）。
 ///
 /// 目前支持酷狗与网易云两个来源，其它来源直接提示。
-void openCommentPage(BuildContext context, Song song) {
+void openCommentPage(BuildContext context, Song song, {AuthController? auth}) {
   if (!supportsComments(song)) {
     Toast.error('目前只支持查看酷狗 / 网易云评论');
     return;
   }
   Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => CommentPage(song: song)),
+    MaterialPageRoute<void>(
+      builder: (_) => CommentPage(song: song, auth: auth),
+    ),
   );
 }
 
@@ -38,9 +43,11 @@ bool supportsComments(Song song) {
 /// - 列表自带的第一条楼层回复 / 被引用评论，可展开查看全部回复（酷狗）
 /// - 底部按页翻页（上一页 / 下一页），刷新按钮重新拉取
 class CommentPage extends StatefulWidget {
-  const CommentPage({super.key, required this.song});
+  const CommentPage({super.key, required this.song, this.auth, this.service});
 
   final Song song;
+  final AuthController? auth;
+  final MusicCommentService? service;
 
   @override
   State<CommentPage> createState() => _CommentPageState();
@@ -56,7 +63,7 @@ class _CommentPageState extends State<CommentPage> {
   @override
   void initState() {
     super.initState();
-    _service = _createService(widget.song);
+    _service = widget.service ?? _createService(widget.song);
     for (var i = 0; i < _service.tabs.length; i++) {
       _tabKeys.add(GlobalKey<_CommentTabState>());
       _totals.add(null);
@@ -84,31 +91,126 @@ class _CommentPageState extends State<CommentPage> {
     }
   }
 
+  bool get _canWrite =>
+      widget.song.source == SongSource.kugou && _service is CommentWriteService;
+
+  LoginSession? _requireSession() {
+    final session = widget.auth?.session;
+    if (session?.token?.isNotEmpty != true ||
+        session?.userId?.isNotEmpty != true) {
+      Toast.error('请先在“我的”页面登录酷狗账号后再回复；已登录时请重新登录');
+      return null;
+    }
+    return session;
+  }
+
+  Future<bool> _reply(
+    BuildContext context,
+    CommentItem root,
+    CommentItem? reply,
+  ) async {
+    if (_requireSession() == null) return false;
+    final target = reply ?? root;
+    final sent = await showCommentReplyComposer(
+      context,
+      targetName: target.userName ?? '匿名用户',
+      send: (text) async {
+        final session = _requireSession();
+        if (session == null) throw CommentException('登录已失效，请重新登录');
+        await (_service as CommentWriteService).sendReply(
+          song: widget.song,
+          root: root,
+          reply: reply,
+          session: session,
+          content: text,
+        );
+      },
+    );
+    if (sent && mounted) {
+      _refresh();
+      Toast.show('回复已提交，审核通过后展示');
+    }
+    return sent;
+  }
+
+  Future<bool> _delete(
+    BuildContext context,
+    CommentItem root,
+    CommentItem comment,
+  ) async {
+    final session = _requireSession();
+    if (session == null) return false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除这条评论？'),
+        content: const Text('删除后无法恢复。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return false;
+    if (!identical(widget.auth?.session, session)) {
+      Toast.error('账号已变更，请重新操作');
+      return false;
+    }
+    try {
+      await (_service as CommentWriteService).deleteComment(
+        root: root,
+        comment: comment,
+        session: session,
+      );
+      if (mounted) {
+        _refresh();
+        Toast.show('已删除');
+      }
+      return true;
+    } catch (error) {
+      if (mounted) {
+        Toast.error(error is CommentException ? error.message : '删除失败，请刷新后确认');
+      }
+      return false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-      ),
-      child: Scaffold(
-        appBar: AppBar(
-          centerTitle: false,
-          title: Text(
-            '${widget.song.title} 的评论',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          actions: [
-            IconButton(
-              tooltip: '刷新',
-              onPressed: _supported ? _refresh : null,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
+    return _CommentActions(
+      userId: widget.auth?.session?.userId,
+      onReply: _canWrite ? _reply : null,
+      onDelete: _canWrite ? _delete : null,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
         ),
-        body: _supported ? _buildBody() : _buildUnavailable(),
+        child: Scaffold(
+          appBar: AppBar(
+            centerTitle: false,
+            title: Text(
+              '${widget.song.title} 的评论',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            actions: [
+              IconButton(
+                tooltip: '刷新',
+                onPressed: _supported ? _refresh : null,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ],
+          ),
+          body: _supported ? _buildBody() : _buildUnavailable(),
+        ),
       ),
     );
   }
@@ -244,6 +346,7 @@ class _CommentTabState extends State<_CommentTab> {
   var _maxPage = 1;
   var _total = 0;
   var _isLoading = true;
+  int _generation = 0;
   String? _errorMessage;
 
   /// 最近一次失败的那一页，重试时直接回到这一页。
@@ -265,6 +368,7 @@ class _CommentTabState extends State<_CommentTab> {
   void reload() => _load(_page);
 
   Future<void> _load(int page) async {
+    final generation = ++_generation;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -277,7 +381,7 @@ class _CommentTabState extends State<_CommentTab> {
         page: page,
         pageSize: _pageSize,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _comments = data.comments;
         _page = data.page < 1
@@ -293,7 +397,7 @@ class _CommentTabState extends State<_CommentTab> {
         _scrollController.jumpTo(0);
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _errorMessage = error is CommentException
             ? error.message
@@ -342,10 +446,9 @@ class _CommentTabState extends State<_CommentTab> {
             Icon(
               Icons.comment_outlined,
               size: 48,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurfaceVariant
-                  .withValues(alpha: .42),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurfaceVariant.withValues(alpha: .42),
             ),
             const SizedBox(height: 12),
             Text(
@@ -453,6 +556,88 @@ class _CommentTabState extends State<_CommentTab> {
             ),
         ],
       ),
+    );
+  }
+}
+
+typedef _ReplyAction =
+    Future<bool> Function(BuildContext, CommentItem, CommentItem?);
+typedef _DeleteAction =
+    Future<bool> Function(BuildContext, CommentItem, CommentItem);
+
+class _CommentActions extends InheritedWidget {
+  const _CommentActions({
+    required super.child,
+    this.userId,
+    this.onReply,
+    this.onDelete,
+  });
+  final String? userId;
+  final _ReplyAction? onReply;
+  final _DeleteAction? onDelete;
+  static _CommentActions? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CommentActions>();
+  @override
+  bool updateShouldNotify(_CommentActions oldWidget) =>
+      userId != oldWidget.userId ||
+      onReply != oldWidget.onReply ||
+      onDelete != oldWidget.onDelete;
+}
+
+class _CommentControls extends StatefulWidget {
+  const _CommentControls({required this.root, this.reply, this.onChanged});
+  final CommentItem root;
+  final CommentItem? reply;
+  final VoidCallback? onChanged;
+  @override
+  State<_CommentControls> createState() => _CommentControlsState();
+}
+
+class _CommentControlsState extends State<_CommentControls> {
+  bool _busy = false;
+  @override
+  Widget build(BuildContext context) {
+    final actions = _CommentActions.maybeOf(context);
+    if (actions?.onReply == null ||
+        widget.root.childrenId?.isNotEmpty != true ||
+        widget.root.id.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final comment = widget.reply ?? widget.root;
+    final own =
+        actions!.userId?.isNotEmpty == true && actions.userId == comment.userId;
+    Future<void> run(Future<bool> Function() action) async {
+      if (_busy) return;
+      setState(() => _busy = true);
+      try {
+        if (await action() && mounted) widget.onChanged?.call();
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    }
+
+    return Wrap(
+      spacing: 8,
+      children: [
+        TextButton.icon(
+          onPressed: _busy
+              ? null
+              : () => run(
+                  () => actions.onReply!(context, widget.root, widget.reply),
+                ),
+          icon: const Icon(Icons.reply_rounded, size: 16),
+          label: const Text('回复'),
+        ),
+        if (own && actions.onDelete != null)
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => run(
+                    () => actions.onDelete!(context, widget.root, comment),
+                  ),
+            child: const Text('删除'),
+          ),
+      ],
     );
   }
 }
@@ -568,6 +753,7 @@ class _CommentTile extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 8),
                     child: _CommentImages(urls: comment.images),
                   ),
+                _CommentControls(root: comment),
                 if (comment.firstReply != null ||
                     (comment.replyCount ?? 0) > 0 ||
                     comment.canLoadMoreReplies)
@@ -724,6 +910,7 @@ class _ReplyBlock extends StatelessWidget {
                           color: scheme.onSurface.withValues(alpha: .82),
                         ),
                       ),
+                      _CommentControls(root: comment, reply: firstReply),
                     ],
                   ),
                 ),
@@ -779,12 +966,25 @@ Future<void> _openReplies(
   Song song,
   CommentItem comment,
 ) {
+  final actions = _CommentActions.maybeOf(context);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (sheetContext) {
-      return _RepliesSheet(service: service, song: song, comment: comment);
+      final sheet = _RepliesSheet(
+        service: service,
+        song: song,
+        comment: comment,
+      );
+      return actions == null
+          ? sheet
+          : _CommentActions(
+              userId: actions.userId,
+              onReply: actions.onReply,
+              onDelete: actions.onDelete,
+              child: sheet,
+            );
     },
   );
 }
@@ -811,6 +1011,7 @@ class _RepliesSheetState extends State<_RepliesSheet> {
   final _scrollController = ScrollController();
   final _replies = <CommentItem>[];
   var _page = 1;
+  int _generation = 0;
   var _isLoading = false;
   var _hasMore = true;
   String? _errorMessage;
@@ -839,6 +1040,17 @@ class _RepliesSheetState extends State<_RepliesSheet> {
     }
   }
 
+  void _reload() {
+    _generation++;
+    setState(() {
+      _replies.clear();
+      _page = 1;
+      _isLoading = false;
+      _hasMore = true;
+    });
+    _loadMore();
+  }
+
   Future<void> _loadMore() async {
     if (_isLoading || !_hasMore) return;
     setState(() {
@@ -846,6 +1058,7 @@ class _RepliesSheetState extends State<_RepliesSheet> {
       _errorMessage = null;
     });
 
+    final generation = _generation;
     try {
       final page = await widget.service.fetchReplies(
         song: widget.song,
@@ -853,7 +1066,7 @@ class _RepliesSheetState extends State<_RepliesSheet> {
         page: _page,
         pageSize: _pageSize,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _replies.addAll(page);
         _page++;
@@ -861,7 +1074,7 @@ class _RepliesSheetState extends State<_RepliesSheet> {
         _isLoading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _errorMessage = error is CommentException
             ? error.message
@@ -889,6 +1102,7 @@ class _RepliesSheetState extends State<_RepliesSheet> {
               ),
             ),
           ),
+          _CommentControls(root: widget.comment, onChanged: _reload),
           const Divider(height: 1),
           Expanded(child: _buildList()),
         ],
@@ -928,12 +1142,13 @@ class _RepliesSheetState extends State<_RepliesSheet> {
       );
     }
 
+    final thread = buildCommentThread(_replies);
     return ListView.builder(
       controller: _scrollController,
       padding: const EdgeInsets.only(bottom: 16),
-      itemCount: _replies.length + (_hasMore ? 1 : 0),
+      itemCount: thread.length + (_hasMore ? 1 : 0),
       itemBuilder: (context, index) {
-        if (index == _replies.length) {
+        if (index == thread.length) {
           if (_errorMessage != null) {
             return Padding(
               padding: const EdgeInsets.all(12),
@@ -957,9 +1172,15 @@ class _RepliesSheetState extends State<_RepliesSheet> {
             ),
           );
         }
-        final reply = _replies[index];
+        final node = thread[index];
+        final reply = node.comment;
         return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          padding: EdgeInsets.fromLTRB(
+            16 + node.depth.clamp(0, 3) * 12.0,
+            10,
+            16,
+            10,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1006,6 +1227,11 @@ class _RepliesSheetState extends State<_RepliesSheet> {
                         fontSize: 13,
                         height: 1.45,
                       ),
+                    ),
+                    _CommentControls(
+                      root: widget.comment,
+                      reply: reply,
+                      onChanged: _reload,
                     ),
                   ],
                 ),
