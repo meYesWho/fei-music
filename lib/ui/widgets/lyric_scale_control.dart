@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Matches the lyric line-spacing control while retaining the saved scale range.
+import 'lyric_slider_row.dart';
+
+/// 歌词字号：0.7x ~ 1.6x，步进按钮 + 滑块，方便精确调到想要的档位。
 class LyricScaleControl extends StatelessWidget {
   const LyricScaleControl({
     super.key,
@@ -8,34 +10,27 @@ class LyricScaleControl extends StatelessWidget {
     required this.onChanged,
   });
 
+  static const _min = .7;
+  static const _max = 1.6;
+
   final double value;
   final ValueChanged<double> onChanged;
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Row(
-        children: [
-          const Expanded(child: Text('歌词字号')),
-          Text('${(value * 100).round()}%'),
-          const SizedBox(width: 8),
-          TextButton(
-            onPressed: (value - 1).abs() < .01 ? null : () => onChanged(1),
-            child: const Text('重置'),
-          ),
-        ],
-      ),
-      Slider(
-        key: const ValueKey('lyric-font-scale'),
-        value: value.clamp(.7, 1.6),
-        min: .7,
-        max: 1.6,
-        divisions: 18,
-        label: '${(value * 100).round()}%',
-        onChanged: onChanged,
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final percent = (value * 100).round();
+    final isDefault = (value - 1).abs() < .01;
+    return LyricSliderRow(
+      label: '字号',
+      valueText: '$percent%',
+      value: value,
+      min: _min,
+      max: _max,
+      divisions: 18,
+      step: .05,
+      sliderKey: const ValueKey('lyric-font-scale'),
+      onChanged: onChanged,
+      onReset: isDefault ? null : () => onChanged(1),
+    );
+  }
 }

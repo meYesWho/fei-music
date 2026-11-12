@@ -4,7 +4,7 @@ import '../../controllers/player_controller.dart';
 import 'draw_light_stage_background.dart';
 import 'lumiere_stage_scene.dart';
 
-String lyricStyleLabel(bool drawLightEnabled) => drawLightEnabled ? '舞台' : '标准';
+String lyricStyleLabel(bool drawLightEnabled) => drawLightEnabled ? '绘光' : '标准';
 
 Future<void> showLyricStyleSheet({
   required BuildContext context,
@@ -47,21 +47,13 @@ class LyricStyleSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: player,
-    builder: (context, _) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('歌词样式', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 12),
-        _LyricStyleOptions(
-          selected: player.drawLightLyricsEnabled,
-          onChanged: (value) {
-            if (value != player.drawLightLyricsEnabled) {
-              player.setDrawLightLyricsEnabled(value);
-            }
-          },
-        ),
-      ],
+    builder: (context, _) => _LyricStyleOptions(
+      selected: player.drawLightLyricsEnabled,
+      onChanged: (value) {
+        if (value != player.drawLightLyricsEnabled) {
+          player.setDrawLightLyricsEnabled(value);
+        }
+      },
     ),
   );
 }
@@ -119,7 +111,7 @@ class _LyricStyleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    const radius = BorderRadius.all(Radius.circular(16));
+    const radius = BorderRadius.all(Radius.circular(14));
     return Semantics(
       selected: selected,
       inMutuallyExclusiveGroup: true,
@@ -132,15 +124,15 @@ class _LyricStyleCard extends StatelessWidget {
           color: selected
               ? Color.alphaBlend(
                   colors.primary.withValues(alpha: .08),
-                  colors.surface,
+                  colors.surfaceContainerLow,
                 )
               : colors.surfaceContainerLow,
           borderRadius: radius,
           border: Border.all(
-            width: 1.5,
+            width: selected ? 1.2 : 1,
             color: selected
-                ? colors.primary.withValues(alpha: .75)
-                : colors.outlineVariant.withValues(alpha: .6),
+                ? colors.primary
+                : colors.outlineVariant.withValues(alpha: .5),
           ),
         ),
         child: Material(
@@ -172,9 +164,11 @@ class _LyricStyleCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           lyricStyleLabel(stage),
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: selected ? colors.primary : colors.onSurface,
+                          style: TextStyle(
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w700,
+                            letterSpacing: .1,
+                            color: selected ? colors.primary : colors.onSurface,
                           ),
                         ),
                       ),
@@ -193,9 +187,11 @@ class _LyricStyleCard extends StatelessWidget {
                   const SizedBox(height: 5),
                   Text(
                     stage ? '光束穿雾 · 流动歌词' : '简洁阅读 · 连续滚动',
-                    style: theme.textTheme.bodySmall?.copyWith(
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      height: 1.35,
                       color: colors.onSurfaceVariant,
-                      height: 1.4,
                     ),
                   ),
                 ],
@@ -265,8 +261,9 @@ class _LyricStylePreview extends StatelessWidget {
                       Text(
                         '上一句歌词',
                         style: TextStyle(
-                          color: secondary.withValues(alpha: .45),
-                          fontSize: 10,
+                          color: secondary.withValues(alpha: .6),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                       const SizedBox(height: 5),
@@ -274,7 +271,7 @@ class _LyricStylePreview extends StatelessWidget {
                         '当前歌词',
                         style: TextStyle(
                           color: active,
-                          fontSize: 14,
+                          fontSize: 14.5,
                           fontWeight: FontWeight.w700,
                           letterSpacing: stage ? 1 : .3,
                           shadows: stage
@@ -291,8 +288,9 @@ class _LyricStylePreview extends StatelessWidget {
                       Text(
                         '下一句歌词',
                         style: TextStyle(
-                          color: secondary.withValues(alpha: stage ? .6 : .65),
-                          fontSize: 10,
+                          color: secondary.withValues(alpha: stage ? .68 : .72),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],

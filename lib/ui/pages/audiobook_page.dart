@@ -122,6 +122,11 @@ class AudiobookSectionState extends State<AudiobookSection> {
           Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
+              // 极浅主色 tint 打底，渐变半透明，让入口卡更醒目。
+              color: Color.alphaBlend(
+                scheme.primary.withValues(alpha: .06),
+                scheme.surface,
+              ),
               gradient: LinearGradient(
                 colors: [
                   scheme.primary.withValues(alpha: .14),
@@ -129,8 +134,8 @@ class AudiobookSectionState extends State<AudiobookSection> {
                 ],
               ),
               border: Border.all(
-                color: scheme.primary.withValues(alpha: .35),
-                width: 1.2,
+                color: scheme.primary.withValues(alpha: .55),
+                width: 1.4,
               ),
             ),
             clipBehavior: Clip.antiAlias,
@@ -154,8 +159,8 @@ class AudiobookSectionState extends State<AudiobookSection> {
                         child: Row(
                           children: [
                             Container(
-                              width: 40,
-                              height: 40,
+                              width: 44,
+                              height: 44,
                               decoration: BoxDecoration(
                                 color: scheme.primary,
                                 borderRadius: BorderRadius.circular(12),
@@ -227,26 +232,26 @@ class AudiobookSectionState extends State<AudiobookSection> {
           ),
           for (final section in _sections.entries) ...[
             Padding(
-              padding: const EdgeInsets.only(top: 18, bottom: 8),
+              padding: const EdgeInsets.only(top: 12, bottom: 6),
               child: Row(
                 children: [
                   Container(
-                    width: 4,
-                    height: 18,
+                    width: 3,
+                    height: 14,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [scheme.primary, scheme.primaryContainer],
                       ),
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     section.value,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontSize: 16,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: scheme.onSurface,
                     ),
@@ -266,7 +271,7 @@ class AudiobookSectionState extends State<AudiobookSection> {
             else
               SizedBox(
                 height:
-                    200 + (MediaQuery.textScalerOf(context).scale(14) - 14) * 4,
+                    192 + (MediaQuery.textScalerOf(context).scale(14) - 14) * 4,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: _books[section.key]!.length,
@@ -274,7 +279,7 @@ class AudiobookSectionState extends State<AudiobookSection> {
                   itemBuilder: (context, index) {
                     final book = _books[section.key]![index];
                     return SizedBox(
-                      width: 128,
+                      width: 120,
                       child: AudiobookTile(
                         book: book,
                         compact: true,
@@ -510,7 +515,7 @@ class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
                               _book.title,
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 10),
                             Text(_book.author ?? '有声书'),
                             if (_book.chapterCount != null)
                               Text('${_book.chapterCount} 集'),
@@ -527,7 +532,7 @@ class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
                       child: Text('$_detailError · 重试'),
                     ),
                   if (_book.intro?.isNotEmpty == true) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Text(
                       _book.intro!,
                       maxLines: _expanded ? null : 3,
@@ -540,7 +545,7 @@ class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
                       child: Text(_expanded ? '收起简介' : '展开简介'),
                     ),
                   ],
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -581,7 +586,7 @@ class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   Text(
                     '章节 · 已加载 ${_session.songs.length}${_session.total == null ? '' : ' / ${_session.total}'} 集',
                     style: Theme.of(context).textTheme.titleMedium,

@@ -58,6 +58,8 @@ class _AppShellState extends State<AppShell>
   var _index = 1; // Default to '推荐' tab (index 1) in landscape
   var _lastHomeTab =
       1; // 首页分区：1 推荐、2 电台、3 排行榜、4 听书。
+  /// 底部 tab（1 推荐、2 电台、3 排行榜、4 听书）映射到首页分区
+  /// （0 推荐、1 排行榜、2 电台、3 听书）。
   int get _homeSectionIndex {
     final tab = _index == 0 ? _lastHomeTab : _index;
     return switch (tab) { 3 => 1, 2 => 2, 4 => 3, _ => 0 };

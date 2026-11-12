@@ -1070,68 +1070,58 @@ class _TypeSelector extends StatelessWidget {
               width: width,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: Color.alphaBlend(
-                    colors.primary.withValues(alpha: .045),
-                    colors.surface,
-                  ),
+                  color: colors.surfaceContainerHigh,
                   border: Border.all(
-                    color: colors.outlineVariant.withValues(alpha: .35),
+                    color: colors.outlineVariant.withValues(alpha: .5),
                   ),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: TabBar(
-                  controller: controller,
-                  isScrollable: scrollable,
-                  tabAlignment: scrollable
-                      ? TabAlignment.start
-                      : TabAlignment.fill,
-                  padding: EdgeInsets.zero,
-                  labelPadding: const EdgeInsets.symmetric(horizontal: 22),
-                  labelColor: colors.onPrimary,
-                  unselectedLabelColor: colors.onSurfaceVariant,
-                  labelStyle: const TextStyle(
-                    fontSize: 15,
-                    height: 1.25,
-                    fontWeight: FontWeight.w800,
-                  ),
-                  unselectedLabelStyle: const TextStyle(
-                    fontSize: 15,
-                    height: 1.25,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  indicator: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color.alphaBlend(
-                          colors.onPrimary.withValues(alpha: .1),
-                          colors.primary,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: TabBar(
+                    controller: controller,
+                    isScrollable: scrollable,
+                    tabAlignment: scrollable
+                        ? TabAlignment.start
+                        : TabAlignment.fill,
+                    padding: EdgeInsets.zero,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 22),
+                    labelColor: colors.onPrimary,
+                    unselectedLabelColor: colors.onSurfaceVariant,
+                    labelStyle: const TextStyle(
+                      fontSize: 15,
+                      height: 1.25,
+                      fontWeight: FontWeight.w800,
+                    ),
+                    unselectedLabelStyle: const TextStyle(
+                      fontSize: 15,
+                      height: 1.25,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    indicator: BoxDecoration(
+                      color: colors.primary,
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: colors.primary.withValues(alpha: .16),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
                         ),
-                        colors.primary,
                       ],
                     ),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: colors.primary.withValues(alpha: .18),
-                        blurRadius: 5,
-                        offset: const Offset(0, 2),
-                      ),
+                    indicatorPadding: const EdgeInsets.all(4),
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    dividerColor: Colors.transparent,
+                    overlayColor: WidgetStatePropertyAll(
+                      colors.primary.withValues(alpha: .08),
+                    ),
+                    splashBorderRadius: BorderRadius.circular(10),
+                    onTap: (_) => AppHaptics.selectionClick(),
+                    tabs: [
+                      for (final label in const ['单曲', '专辑', '歌手'])
+                        Tab(height: visualHeight, text: label),
                     ],
                   ),
-                  indicatorPadding: const EdgeInsets.all(4),
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  dividerColor: Colors.transparent,
-                  overlayColor: WidgetStatePropertyAll(
-                    colors.primary.withValues(alpha: .06),
-                  ),
-                  splashBorderRadius: BorderRadius.circular(12),
-                  onTap: (_) => AppHaptics.selectionClick(),
-                  tabs: [
-                    for (final label in const ['单曲', '专辑', '歌手'])
-                      Tab(height: visualHeight + 8, text: label),
-                  ],
                 ),
               ),
             ),
@@ -1679,23 +1669,30 @@ class _CategoryTab extends StatelessWidget {
       selected: active,
       button: true,
       child: Material(
-        color: active ? colors.primaryContainer : colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
+        color: active ? colors.primary : colors.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: active
+                ? colors.primary
+                : colors.outlineVariant.withValues(alpha: .6),
+          ),
+        ),
         clipBehavior: Clip.antiAlias,
+        elevation: active ? 1 : 0,
+        shadowColor: colors.primary.withValues(alpha: .16),
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Center(
               child: Text(
                 label,
                 style: TextStyle(
-                  color: active
-                      ? colors.onPrimaryContainer
-                      : colors.onSurfaceVariant,
+                  color: active ? colors.onPrimary : colors.onSurfaceVariant,
                   fontSize: 13,
                   height: 1.25,
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
                 ),
               ),
             ),
@@ -2219,36 +2216,57 @@ class _HistoryChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Material(
-      color: colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(12),
+      color: Color.alphaBlend(
+        colors.primary.withValues(alpha: .06),
+        colors.surfaceContainerHigh,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: .55)),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+          padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Icon(
+                  Icons.history_rounded,
+                  size: 14,
+                  color: colors.onSurfaceVariant.withValues(alpha: .7),
+                ),
+              ),
               Flexible(
-                child: Text(
-                  keyword,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: colors.onSurface,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    keyword,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.onSurface,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 4),
-              GestureDetector(
-                onTap: onDelete,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
+              SizedBox(
+                width: 28,
+                height: 28,
+                child: IconButton(
+                  onPressed: onDelete,
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  splashRadius: 12,
+                  icon: Icon(
                     Icons.close_rounded,
-                    size: 14,
+                    size: 13,
                     color: colors.onSurfaceVariant,
                   ),
                 ),

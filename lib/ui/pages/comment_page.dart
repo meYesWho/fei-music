@@ -616,6 +616,17 @@ class _CommentControlsState extends State<_CommentControls> {
       }
     }
 
+    // 回复 / 删除是次要的辅助操作，用低调的小号文字按钮，避免抢评论正文的视觉重心。
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final style = TextButton.styleFrom(
+      foregroundColor: muted,
+      minimumSize: const Size(0, 30),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
+      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+    );
+
     return Wrap(
       spacing: 8,
       children: [
@@ -625,7 +636,8 @@ class _CommentControlsState extends State<_CommentControls> {
               : () => run(
                   () => actions.onReply!(context, widget.root, widget.reply),
                 ),
-          icon: const Icon(Icons.reply_rounded, size: 16),
+          style: style,
+          icon: Icon(Icons.reply_rounded, size: 13, color: muted),
           label: const Text('回复'),
         ),
         if (own && actions.onDelete != null)
@@ -635,6 +647,7 @@ class _CommentControlsState extends State<_CommentControls> {
                 : () => run(
                     () => actions.onDelete!(context, widget.root, comment),
                   ),
+            style: style,
             child: const Text('删除'),
           ),
       ],

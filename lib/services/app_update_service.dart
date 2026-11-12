@@ -213,6 +213,23 @@ class AppUpdateService {
     }
   }
 
+  /// 打开快速更新直链（CDN 等更快的下载渠道，不限于 GitHub Releases）。
+  Future<void> openUpdateUrl(String url) async {
+    final trimmed = url.trim();
+    final uri = Uri.tryParse(trimmed);
+    if (trimmed.isEmpty ||
+        uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        uri.host.isEmpty) {
+      throw const FormatException('快速更新地址无效');
+    }
+
+    final success = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!success) {
+      throw StateError('无法在浏览器中打开下载链接');
+    }
+  }
+
   Uri _validateDownloadUrl(String url) {
     final uri = Uri.tryParse(url);
     final prefix = '/${AppConfig.releasesRepository}/releases/download/';

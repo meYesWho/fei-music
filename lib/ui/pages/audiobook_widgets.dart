@@ -77,11 +77,11 @@ class AudiobookTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               child: Artwork(
                 url: book.coverUrl,
-                size: 112,
+                size: 104,
                 icon: Icons.menu_book_rounded,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               title,
               maxLines: 2,
@@ -91,7 +91,7 @@ class AudiobookTile extends StatelessWidget {
                 height: 1.25,
               ),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 2),
             Text(
               author,
               maxLines: 1,
@@ -104,7 +104,7 @@ class AudiobookTile extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
@@ -120,19 +120,19 @@ class AudiobookTile extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(8),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     child: Artwork(
                       url: book.coverUrl,
-                      size: 72,
+                      size: 50,
                       icon: Icons.menu_book_rounded,
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,12 +142,12 @@ class AudiobookTile extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall?.copyWith(
-                            fontSize: 15,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                             height: 1.28,
                           ),
                         ),
-                        const SizedBox(height: 5),
+                        const SizedBox(height: 4),
                         Row(
                           children: [
                             Flexible(
@@ -167,7 +167,7 @@ class AudiobookTile extends StatelessWidget {
                           ],
                         ),
                         if (intro?.isNotEmpty == true) ...[
-                          const SizedBox(height: 5),
+                          const SizedBox(height: 4),
                           Text(
                             intro!,
                             maxLines: 2,

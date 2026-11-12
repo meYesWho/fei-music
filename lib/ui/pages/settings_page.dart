@@ -16,7 +16,6 @@ import '../widgets/audio_quality_sheet.dart';
 import '../widgets/toast.dart';
 import 'about_page.dart';
 import 'audio_interruption_settings_page.dart';
-import 'download_location_page.dart';
 import 'lyrics_settings_page.dart';
 import 'legal_information_page.dart';
 import 'playback_settings_page.dart';
@@ -173,6 +172,7 @@ class SettingsPage extends StatelessWidget {
                             MaterialPageRoute(
                               builder: (_) => PersonalizationSettingsPage(
                                 themeController: theme,
+                                downloads: downloads,
                               ),
                             ),
                           ),
@@ -184,20 +184,6 @@ class SettingsPage extends StatelessWidget {
                     const SizedBox(height: 8),
                     SettingsCard(
                       children: [
-                        SettingsSwitchTile(
-                          icon: Icons.screen_rotation_rounded,
-                          iconColor: colorScheme.primary,
-                          title: '横屏模式',
-                          subtitle: '允许手机横屏时自动旋转（平板默认开启）',
-                          value: theme.landscapeEnabled,
-                          onChanged: (value) {
-                            theme.setLandscapeEnabled(
-                              value,
-                              AdaptiveLayout.isTablet(context),
-                            );
-                          },
-                        ),
-                        const SettingsDivider(),
                         SettingsSwitchTile(
                           icon: Icons.directions_car_rounded,
                           iconColor: colorScheme.primary,
@@ -267,22 +253,6 @@ class SettingsPage extends StatelessWidget {
                           subtitle: '查看和清理缓存',
                           onTap: () => _showCacheManagement(context),
                         ),
-                        const Divider(height: 1, indent: 16, endIndent: 16),
-                        SettingsTile(
-                          icon: Icons.folder_rounded,
-                          iconColor: colorScheme.primary,
-                          title: '下载位置',
-                          subtitle: '公共 Music 目录或自定义文件夹',
-                          onTap: downloads == null
-                              ? null
-                              : () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => DownloadLocationPage(
-                                      downloads: downloads!,
-                                    ),
-                                  ),
-                                ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -298,7 +268,7 @@ class SettingsPage extends StatelessWidget {
                           subtitle: '版本、作者与更新日志',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) => AboutPage(api: api),
+                              builder: (_) => AboutPage(api: api, auth: auth),
                             ),
                           ),
                         ),

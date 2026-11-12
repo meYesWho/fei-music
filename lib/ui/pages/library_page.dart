@@ -535,13 +535,26 @@ class _UserProfileHeader extends StatelessWidget {
     final vip = auth.vipInfo;
     final hasVip = vip?.hasActiveVip == true;
     final avatar = profile?.avatarUrl;
+    // 昵称兜底：null / 空串 / 纯空格 统一显示「慧声飞扬用户」
+    final trimmedNickname = profile?.nickname.trim();
+    final displayName =
+        (trimmedNickname != null && trimmedNickname.isNotEmpty)
+        ? trimmedNickname
+        : '慧声飞扬用户';
+    // 头像兜底：主色容器 + 音乐图标
     final fallback = ColoredBox(
       color: scheme.primaryContainer,
       child: Icon(
-        Icons.person_outline_rounded,
+        Icons.music_note_rounded,
         color: scheme.onPrimaryContainer,
         size: 32,
       ),
+    );
+    // 默认头像：应用 Logo（logo 本身是圆形徽章图案，圆形裁剪 + cover 填满即为"应用头像"效果）
+    final logoAvatar = Image.asset(
+      'lib/assets/logo.png',
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => fallback,
     );
 
     return Padding(
@@ -574,9 +587,9 @@ class _UserProfileHeader extends StatelessWidget {
                   ? Image.network(
                       avatar!,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => fallback,
+                      errorBuilder: (_, _, _) => logoAvatar,
                     )
-                  : fallback,
+                  : logoAvatar,
             ),
           ),
           const SizedBox(width: 14),
@@ -586,7 +599,7 @@ class _UserProfileHeader extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  profile?.nickname ?? '慧声飞扬用户',
+                  displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(

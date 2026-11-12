@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../controllers/theme_controller.dart';
 import '../../services/mv_service.dart';
+import '../app_theme.dart';
 
 class MvPlayerPage extends StatefulWidget {
   const MvPlayerPage({
@@ -315,15 +316,13 @@ class _MvPlayerPageState extends State<MvPlayerPage>
     final value = controller?.value;
     final error =
         _error ?? (value?.hasError == true ? 'MV 播放失败，请检查网络后重试' : null);
-    final theme = ThemeData.dark(useMaterial3: true).copyWith(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: Theme.of(context).colorScheme.primary,
-        brightness: Brightness.dark,
-      ),
-      scaffoldBackgroundColor: Colors.black,
-    );
+    // 沿用应用自身的暗色主题（与全局配色一致），而不是 Material 默认配色，
+    // 避免播放页颜色与应用主题脱节。视频区域仍以纯黑衬底保证观感。
+    final theme = AppTheme.dark(seedColor: ThemeController.instance.seedColor);
     final stage = Center(
-      child: error != null
+      child: ColoredBox(
+        color: Colors.black,
+        child: error != null
           ? SingleChildScrollView(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -372,6 +371,7 @@ class _MvPlayerPageState extends State<MvPlayerPage>
                 );
               },
             ),
+      ),
     );
     return Theme(
       data: theme,
@@ -384,7 +384,6 @@ class _MvPlayerPageState extends State<MvPlayerPage>
           appBar: _fullscreen
               ? null
               : AppBar(
-                  backgroundColor: Colors.black,
                   title: Text(
                     widget.video.title,
                     maxLines: 1,

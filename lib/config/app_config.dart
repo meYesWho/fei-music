@@ -34,9 +34,13 @@ class AppConfig {
   const AppConfig._();
 
   static const appName = '慧声飞扬';
-  static const appVersion = '9.2.4';
-  static const appVersionCode = '924';
+  static const appVersion = '9.3.0';
+  static const appVersionCode = '930';
   static const updatesEnabled = true;
+
+  /// 快速更新直链（CDN/直链下载，比 GitHub Releases 更快）。
+  /// 留空时更新弹窗不显示「快速更新」按钮；填入后自动出现。
+  static const fastUpdateUrl = '';
 
   static const releasesRepository = 'meYesWho/fei-music-releases';
   static const updateManifestUrl =

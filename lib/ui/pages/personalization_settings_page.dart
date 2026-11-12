@@ -3,15 +3,23 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import '../design_tokens.dart';
 
+import '../../controllers/download_controller.dart';
 import '../../controllers/theme_controller.dart';
 import '../../services/app_haptics.dart';
+import '../adaptive_layout.dart';
 import '../widgets/toast.dart';
+import 'download_location_page.dart';
 
 /// 个性化设置页面：全局皮肤配色 + 自定义背景图。
 class PersonalizationSettingsPage extends StatefulWidget {
-  const PersonalizationSettingsPage({super.key, required this.themeController});
+  const PersonalizationSettingsPage({
+    super.key,
+    required this.themeController,
+    this.downloads,
+  });
 
   final ThemeController themeController;
+  final DownloadController? downloads;
 
   @override
   State<PersonalizationSettingsPage> createState() =>
@@ -75,6 +83,43 @@ class _PersonalizationSettingsPageState
                     subtitle: '点击按钮时提供轻微振动（手机支持时生效）',
                     value: AppHaptics.instance.enabled,
                     onChanged: AppHaptics.instance.setEnabled,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              // ===== 屏幕与显示 =====
+              _SectionHeader(title: '屏幕与显示'),
+              const SizedBox(height: 8),
+              _SettingsCard(
+                children: [
+                  _SettingsSwitchTile(
+                    icon: Icons.screen_rotation_rounded,
+                    iconColor: colorScheme.primary,
+                    title: '横屏模式',
+                    subtitle: '允许手机横屏时自动旋转（平板默认开启）',
+                    value: tc.landscapeEnabled,
+                    onChanged: (value) {
+                      tc.setLandscapeEnabled(
+                        value,
+                        AdaptiveLayout.isTablet(context),
+                      );
+                    },
+                  ),
+                  const _SettingsDivider(),
+                  _SettingsTile(
+                    icon: Icons.folder_rounded,
+                    iconColor: colorScheme.primary,
+                    title: '下载位置',
+                    subtitle: '公共 Music 目录或自定义文件夹',
+                    onTap: widget.downloads == null
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => DownloadLocationPage(
+                                downloads: widget.downloads!,
+                              ),
+                            ),
+                          ),
                   ),
                 ],
               ),
@@ -775,11 +820,11 @@ class _ThemeModeSelector extends StatelessWidget {
     ];
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
           for (var i = 0; i < modes.length; i++) ...[
-            if (i > 0) const SizedBox(width: 12),
+            if (i > 0) const SizedBox(width: 8),
             Expanded(
               child: _ThemeModeOption(
                 mode: modes[i].$1,
@@ -823,7 +868,7 @@ class _ThemeModeOption extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(
@@ -836,17 +881,18 @@ class _ThemeModeOption extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                size: 26,
+                size: 19,
                 color: selected
                     ? colorScheme.primary
                     : colorScheme.onSurfaceVariant,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 label,
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  fontSize: 12,
                   color: selected ? colorScheme.primary : colorScheme.onSurface,
-                  fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                  fontWeight: selected ? FontWeight.bold : FontWeight.w600,
                 ),
               ),
             ],

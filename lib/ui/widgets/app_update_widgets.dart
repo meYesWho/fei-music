@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../design_tokens.dart';
 
+import '../../config/app_config.dart';
 import '../../models/app_version.dart';
 import '../../services/app_update_service.dart';
 import 'toast.dart';
@@ -139,6 +140,25 @@ Future<void> showAppUpdateDialog({
         }
       }
 
+      Future<void> startFastUpdate() async {
+        try {
+          await service.openUpdateUrl(AppConfig.fastUpdateUrl);
+          if (!dialogContext.mounted) {
+            return;
+          }
+          Toast.info('正在跳转至快速下载渠道');
+          if (!force) {
+            Navigator.of(dialogContext).pop();
+          }
+        } catch (error) {
+          if (!dialogContext.mounted) {
+            return;
+          }
+          Toast.error('快速更新失败：$error');
+        }
+      }
+
+      final hasFastUpdate = AppConfig.fastUpdateUrl.trim().isNotEmpty;
       return PopScope(
         canPop: !force,
         child: AlertDialog(
@@ -160,11 +180,23 @@ Future<void> showAppUpdateDialog({
                 onPressed: () => Navigator.of(dialogContext).pop(),
                 child: const Text('以后再说'),
               ),
-            FilledButton.icon(
-              onPressed: startUpdate,
-              icon: const Icon(Icons.download_rounded),
-              label: const Text('立即更新'),
-            ),
+            if (hasFastUpdate) ...[
+              OutlinedButton.icon(
+                onPressed: startUpdate,
+                icon: const Icon(Icons.download_rounded),
+                label: const Text('立即更新'),
+              ),
+              FilledButton.icon(
+                onPressed: startFastUpdate,
+                icon: const Icon(Icons.bolt_rounded),
+                label: const Text('快速更新（推荐）'),
+              ),
+            ] else
+              FilledButton.icon(
+                onPressed: startUpdate,
+                icon: const Icon(Icons.download_rounded),
+                label: const Text('立即更新'),
+              ),
           ],
         ),
       );

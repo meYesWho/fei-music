@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -6,11 +7,13 @@ import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart';
 import '../pages/search_page.dart';
 import 'car_panel_lyrics.dart';
+import 'mv_playback.dart';
 import 'song_action_sheets.dart';
 import 'marquee_text.dart';
 import 'playback_queue_sheet.dart';
 import 'player_artwork_background.dart';
 import 'lumiere_stage_scene.dart';
+import 'toast.dart';
 
 /// A compact lyric player; the shell owns the panel width and placement.
 class CarLeftPlayerPanel extends StatelessWidget {
@@ -125,6 +128,7 @@ class CarLeftPlayerPanel extends StatelessWidget {
                           return const Center(child: Text('暂无播放歌曲'));
                         }
                         final liked = auth.isLiked(song);
+                        final isKugou = song.source == SongSource.kugou;
                         final content = SizedBox(
                           height: contentHeight,
                           child: Column(
@@ -193,6 +197,22 @@ class CarLeftPlayerPanel extends StatelessWidget {
                                                         .onSurfaceVariant,
                                               size: 26,
                                             ),
+                                          ),
+                                        ),
+                                        GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () {},
+                                          child: _CarMvButton(
+                                            player: player,
+                                            enabled: isKugou,
+                                          ),
+                                        ),
+                                        GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () {},
+                                          child: _CarKaraokeButton(
+                                            player: player,
+                                            enabled: isKugou,
                                           ),
                                         ),
                                         GestureDetector(
@@ -563,5 +583,184 @@ class CarLeftPlayerPanel extends StatelessWidget {
     final minutes = d.inMinutes.toString().padLeft(2, '0');
     final seconds = (d.inSeconds % 60).toString().padLeft(2, '0');
     return '$minutes:$seconds';
+  }
+}
+
+/// 车机面板顶部的 MV 入口，徽标样式与播放页进度条上的 MV 按钮保持一致。
+/// 拉取 MV 期间有本地 loading 态，故为 StatefulWidget。
+class _CarMvButton extends StatefulWidget {
+  const _CarMvButton({required this.player, required this.enabled});
+
+  final PlayerController player;
+  final bool enabled;
+
+  @override
+  State<_CarMvButton> createState() => _CarMvButtonState();
+}
+
+class _CarMvButtonState extends State<_CarMvButton> {
+  bool _loading = false;
+
+  Future<void> _open() async {
+    final player = widget.player;
+    final song = player.currentSong;
+    if (song == null || song.source != SongSource.kugou) {
+      Toast.show('当前歌曲暂无 MV');
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final video = await player.api.mv.forSong(song);
+      if (!mounted) return;
+      if (video == null) {
+        Toast.show('当前歌曲暂无 MV');
+        return;
+      }
+      await playMusicVideo(
+        context: context,
+        service: player.api.mv,
+        video: video,
+        onBeforePlay: player.pause,
+        isActive: () => context.mounted,
+      );
+    } catch (_) {
+      Toast.show('MV 打开失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final badge = Container(
+      width: 30,
+      height: 19,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: .58),
+          width: 1.1,
+        ),
+      ),
+      child: Text(
+        'MV',
+        style: TextStyle(
+          fontSize: 10,
+          height: 1,
+          fontWeight: FontWeight.w800,
+          letterSpacing: .5,
+          color: Colors.white.withValues(alpha: .90),
+        ),
+      ),
+    );
+    return IconButton(
+      key: const ValueKey('car-player-mv'),
+      tooltip: '播放 MV',
+      constraints: const BoxConstraints.tightFor(width: 40, height: 44),
+      padding: EdgeInsets.zero,
+      onPressed: !widget.enabled || _loading ? null : _open,
+      icon: _loading
+          ? const SizedBox.square(
+              dimension: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Opacity(
+              opacity: widget.enabled ? 1 : .45,
+              child: badge,
+            ),
+    );
+  }
+}
+
+/// 车机面板顶部的 K歌（伴奏）入口，胶囊样式与播放页海报操作区一致。
+/// 伴奏匹配中的 loading 直接来自 player（外层 AnimatedBuilder 已监听），
+/// 因此无需本地状态。
+class _CarKaraokeButton extends StatelessWidget {
+  const _CarKaraokeButton({required this.player, required this.enabled});
+
+  final PlayerController player;
+  final bool enabled;
+
+  Future<void> _toggle(BuildContext context) async {
+    final song = player.currentSong;
+    if (song == null || song.source != SongSource.kugou) {
+      Toast.show('当前歌曲暂不支持 K歌');
+      return;
+    }
+    final switched = await player.toggleAccompaniment();
+    if (!context.mounted || !identical(player.currentSong, song)) return;
+    if (switched) {
+      Toast.show(player.isAccompaniment ? '已开启K歌' : '已关闭K歌');
+    } else {
+      final error = player.errorMessage;
+      if (error != null) {
+        Toast.error(error);
+      } else {
+        Toast.show('当前歌曲暂无可用伴奏');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final active = player.isAccompaniment;
+    final matching = player.isMatchingAccompaniment;
+    final capsule = Container(
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: active
+            ? colorScheme.primary
+            : Colors.white.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(
+          color: active
+              ? colorScheme.primary
+              : Colors.white.withValues(alpha: .58),
+          width: 1.1,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.mic_rounded,
+            size: 14,
+            color: Colors.white.withValues(alpha: .92),
+          ),
+          const SizedBox(width: 3),
+          Text(
+            'K',
+            style: TextStyle(
+              fontSize: 11,
+              height: 1,
+              fontWeight: FontWeight.w800,
+              letterSpacing: .3,
+              color: Colors.white.withValues(alpha: .95),
+            ),
+          ),
+        ],
+      ),
+    );
+    return IconButton(
+      key: const ValueKey('car-player-karaoke'),
+      tooltip: active ? '切回原唱' : '播放伴奏',
+      constraints: const BoxConstraints.tightFor(width: 40, height: 44),
+      padding: EdgeInsets.zero,
+      onPressed: !enabled || matching ? null : () => unawaited(_toggle(context)),
+      icon: matching
+          ? const SizedBox.square(
+              dimension: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Opacity(
+              opacity: enabled ? 1 : .45,
+              child: FittedBox(fit: BoxFit.scaleDown, child: capsule),
+            ),
+    );
   }
 }

@@ -776,7 +776,7 @@ class _HomePageState extends State<HomePage> {
                             final carWide =
                                 isCarMode && constraints.maxWidth >= 1180;
                             final songs = _SongSection(
-                              title: '母带音质·精选',
+                              title: '每日推荐',
                               songs: data.daily.songs,
                               onPlay: _playSong,
                               isLiked: (song) => widget.auth.isLiked(song),
@@ -1841,8 +1841,8 @@ class _SectionHeader extends StatelessWidget {
     return Row(
       children: [
         Container(
-          width: 4,
-          height: 18,
+          width: 3,
+          height: 14,
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
@@ -1852,17 +1852,15 @@ class _SectionHeader extends StatelessWidget {
                 Theme.of(context).colorScheme.primaryContainer,
               ],
             ),
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(2),
           ),
         ),
         SizedBox(width: spacious ? 10 : 8),
         Expanded(
           child: Text(
             title,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontSize: title == '母带音质·精选' || title == '新碟上架'
-                  ? 16
-                  : (spacious ? 17 : 16),
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              fontSize: 14,
               fontWeight: FontWeight.w700,
               letterSpacing: spacious ? .2 : 0,
               color: Theme.of(context).colorScheme.onSurface,
@@ -2158,7 +2156,7 @@ class _RadioSectionState extends State<_RadioSection> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               if (radio.recommended.isNotEmpty)
                 _RadioHeroCard(
                   station: radio.recommended.first,
@@ -2166,7 +2164,7 @@ class _RadioSectionState extends State<_RadioSection> {
                   onTap: () => _playStation(radio.recommended.first),
                 ),
               if (radio.recommended.length > 1) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 _RadioStationRail(
                   stations: radio.recommended.skip(1).toList(),
                   loadingStationId: _loadingStationId,
@@ -2174,7 +2172,7 @@ class _RadioSectionState extends State<_RadioSection> {
                 ),
               ],
               for (final group in radio.groups) ...[
-                const SizedBox(height: 24),
+                const SizedBox(height: 18),
                 _SectionHeader(
                   title: group.name,
                   action: Icon(
@@ -2182,7 +2180,7 @@ class _RadioSectionState extends State<_RadioSection> {
                     color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 _RadioStationRail(
                   stations: group.stations,
                   loadingStationId: _loadingStationId,
@@ -2213,7 +2211,7 @@ class _RadioHeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AspectRatio(
-      aspectRatio: 2.08,
+      aspectRatio: 2.45,
       child: LiquidGlassCard(
         borderRadius: AppRadius.lg,
         padding: EdgeInsets.zero,
@@ -2247,7 +2245,7 @@ class _RadioHeroCard extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -2256,17 +2254,18 @@ class _RadioHeroCard extends StatelessWidget {
                       station.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontSize: 18,
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                     Text(
                       station.subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Colors.white.withValues(alpha: .82),
                         fontWeight: FontWeight.w700,
                       ),
@@ -2275,8 +2274,8 @@ class _RadioHeroCard extends StatelessWidget {
                 ),
               ),
               Positioned(
-                right: 14,
-                bottom: 14,
+                right: 12,
+                bottom: 12,
                 child: _RadioPlayBadge(loading: loading),
               ),
             ],
@@ -2306,7 +2305,7 @@ class _RadioStationRail extends StatelessWidget {
 
     return SizedBox(
       height:
-          140 +
+          116 +
           MediaQuery.textScalerOf(context).scale(16) * 1.4 +
           MediaQuery.textScalerOf(context).scale(12) * 1.4,
       child: ListView.separated(
@@ -2317,6 +2316,7 @@ class _RadioStationRail extends StatelessWidget {
           final station = stations[index];
           return _RadioStationCard(
             station: station,
+            width: 96,
             loading: loadingStationId == station.id,
             onTap: () => onTap(station),
           );
@@ -2373,11 +2373,15 @@ class _RadioStationCard extends StatelessWidget {
     required this.station,
     required this.loading,
     required this.onTap,
+    this.width = 120,
   });
 
   final FmStation station;
   final bool loading;
   final VoidCallback onTap;
+
+  /// 卡片宽度：手机端横向轨用 96 紧凑尺寸，车机网格保持默认 120。
+  final double width;
 
   @override
   Widget build(BuildContext context) {
@@ -2386,7 +2390,7 @@ class _RadioStationCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.lg),
       onTap: loading ? null : onTap,
       child: SizedBox(
-        width: 120,
+        width: width,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -2396,7 +2400,7 @@ class _RadioStationCard extends StatelessWidget {
                 LayoutBuilder(
                   builder: (context, constraints) => Artwork(
                     url: station.artworkUrl,
-                    size: constraints.maxWidth.clamp(0, 120),
+                    size: constraints.maxWidth.clamp(0, width),
                     borderRadius: 10,
                   ),
                 ),
@@ -2424,13 +2428,14 @@ class _RadioStationCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               station.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w800,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
                 height: 1.16,
               ),
             ),
@@ -2440,6 +2445,7 @@ class _RadioStationCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontSize: 11,
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
@@ -2499,21 +2505,21 @@ class _RadioSkeleton extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const _SkeletonBox(width: 112, height: 24, radius: 8),
-          const SizedBox(height: 14),
-          const _SkeletonBox(width: double.infinity, height: 170, radius: 14),
-          const SizedBox(height: 22),
-          const _SkeletonBox(width: 90, height: 22, radius: 8),
           const SizedBox(height: 12),
+          const _SkeletonBox(width: double.infinity, height: 146, radius: 14),
+          const SizedBox(height: 18),
+          const _SkeletonBox(width: 90, height: 22, radius: 8),
+          const SizedBox(height: 10),
           SizedBox(
-            height: 164,
+            height: 140,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: 3,
               separatorBuilder: (_, _) => const SizedBox(width: 13),
               itemBuilder: (context, index) {
                 return _SkeletonBox(
-                  width: index == 2 ? 76 : 128,
-                  height: 164,
+                  width: index == 2 ? 76 : 104,
+                  height: 140,
                   radius: 10,
                 );
               },

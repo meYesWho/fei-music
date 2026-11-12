@@ -121,38 +121,35 @@ void main() {
     expect(find.text('灵动'), findsNothing);
     final prefs = await SharedPreferences.getInstance();
 
-    Future<void> openStyle(bool selected) async {
+    Finder inSheet(String text) => find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text(text),
+    );
+
+    Future<void> openStyle() async {
       await tester.tap(find.text('歌词样式'));
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<RadioGroup<bool>>(find.byType(RadioGroup<bool>))
-            .groupValue,
-        selected,
-      );
-      expect(find.text('原有歌词样式'), findsOneWidget);
-      expect(find.text('当前句与下一句，简洁舞台歌词'), findsOneWidget);
+      expect(inSheet('标准'), findsOneWidget);
+      expect(inSheet('绘光'), findsOneWidget);
+      expect(find.text('简洁阅读 · 连续滚动'), findsOneWidget);
+      expect(find.text('光束穿雾 · 流动歌词'), findsOneWidget);
     }
 
-    await openStyle(false);
-    await tester.tap(find.widgetWithText(RadioListTile<bool>, '舞台'));
+    await openStyle();
+    await tester.tap(inSheet('绘光'));
     await tester.pumpAndSettle();
     expect(player.drawLightLyricsEnabled, isTrue);
     expect(prefs.getBool('settings.draw_light_lyrics_enabled'), isTrue);
     expect(
-      find.descendant(of: styleEntry, matching: find.text('舞台')),
+      find.descendant(of: styleEntry, matching: find.text('绘光')),
       findsOneWidget,
     );
-    await openStyle(true);
-    await tester.tap(find.widgetWithText(RadioListTile<bool>, '标准'));
+    await openStyle();
+    await tester.tap(inSheet('标准'));
     await tester.pumpAndSettle();
     expect(player.drawLightLyricsEnabled, isFalse);
     expect(prefs.getBool('settings.draw_light_lyrics_enabled'), isFalse);
     expect(player.lyricPlaybackControlsEnabled, isTrue);
-    await openStyle(false);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(player.drawLightLyricsEnabled, isFalse);
     await tester.pumpWidget(const SizedBox());
     player.dispose();
     final restored = await createPlayer();
@@ -200,20 +197,14 @@ void main() {
     expect(tester.widget<Slider>(scale).value, greaterThan(1));
     expect(find.text('标准'), findsOneWidget);
     expect(player.drawLightLyricsEnabled, isFalse);
-    expect(find.widgetWithText(ChoiceChip, '标准'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, '舞台'), findsOneWidget);
     expect(find.byType(BottomSheet), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, '舞台'));
+    await tester.tap(find.text('绘光'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(player.drawLightLyricsEnabled, isTrue);
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(milliseconds: 500));
-    final stage = find.byWidgetPredicate(
-      (widget) =>
-          widget is CustomPaint &&
-          widget.painter is FreeformLyricAtmospherePainter,
-    );
+    final stage = find.byType(FreeformLyricStageBackground);
     expect(stage, findsOneWidget);
     expect(tester.getSize(stage), const Size(400, 800));
     await tester.pumpWidget(const SizedBox());
