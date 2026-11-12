@@ -2915,44 +2915,72 @@ class _ProgressCommentButtonState extends State<_ProgressCommentButton> {
   @override
   Widget build(BuildContext context) {
     final total = _total;
-    return IconButton(
-      tooltip: '查看评论',
-      constraints: const BoxConstraints.tightFor(
-        width: _ProgressCommentButton.buttonWidth,
-        height: 48,
-      ),
-      padding: EdgeInsets.zero,
-      iconSize: widget.iconSize,
-      color: Colors.white.withValues(alpha: .60),
-      onPressed: _playerHapticAction(
-        () => openCommentPage(context, widget.song, auth: widget.auth),
-      ),
-      icon: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.comment_outlined),
-          // 数字槽位固定高度：总数异步返回后图标不会上下跳动。
-          SizedBox(
-            height: 11,
-            child: total != null && total > 0
-                ? Align(
-                    alignment: Alignment.topCenter,
-                    child: Text(
-                      total > 999 ? '999+' : '$total',
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 9,
-                        height: 1.1,
-                        fontWeight: FontWeight.w700,
-                        // 播放页是深色背景，数字统一走白色系 alpha。
-                        color: Colors.white.withValues(alpha: .75),
+    // 参考主流播放器样式：圆角方形底座 + 气泡图标 + 右上角数字角标。
+    return Tooltip(
+      message: '查看评论',
+      child: Material(
+        color: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _playerHapticAction(
+            () => openCommentPage(context, widget.song, auth: widget.auth),
+          ),
+          child: SizedBox(
+            width: _ProgressCommentButton.buttonWidth,
+            height: 48,
+            child: Center(
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .07),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: Colors.white.withValues(alpha: .13)),
+                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Center(
+                      child: Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        size: 19,
+                        color: Colors.white.withValues(alpha: .88),
                       ),
                     ),
-                  )
-                : null,
+                    if (total != null && total > 0)
+                      Positioned(top: -5, right: -7, child: _buildCountBadge(total)),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  /// 角标：1w 以上显示「Nw+」，与主流应用一致；底色深色小胶囊保证可读。
+  Widget _buildCountBadge(int total) {
+    final text = switch (total) {
+      >= 10000 => '${total ~/ 10000}w+',
+      >= 1000 => '9999+',
+      _ => '$total',
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: .62),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 9,
+          height: 1.1,
+          fontWeight: FontWeight.w800,
+          color: Colors.white.withValues(alpha: .95),
+        ),
       ),
     );
   }

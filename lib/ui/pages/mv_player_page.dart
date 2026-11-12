@@ -381,6 +381,8 @@ class _MvPlayerPageState extends State<MvPlayerPage>
           if (!didPop && _fullscreen) _toggleFullscreen();
         },
         child: Scaffold(
+          // 视频页统一纯黑背景（0x06070A 会在视频边缘露出色差），控件配色仍走应用主题。
+          backgroundColor: Colors.black,
           appBar: _fullscreen
               ? null
               : AppBar(

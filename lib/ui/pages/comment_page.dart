@@ -616,41 +616,84 @@ class _CommentControlsState extends State<_CommentControls> {
       }
     }
 
-    // 回复 / 删除是次要的辅助操作，用低调的小号文字按钮，避免抢评论正文的视觉重心。
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final style = TextButton.styleFrom(
-      foregroundColor: muted,
-      minimumSize: const Size(0, 30),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
-      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-    );
+    // 回复 / 删除是次要的辅助操作：小号描边胶囊，轻、干净，不抢评论正文的视觉重心。
+    final colors = Theme.of(context).colorScheme;
+    final muted = colors.onSurfaceVariant;
 
     return Wrap(
       spacing: 8,
       children: [
-        TextButton.icon(
-          onPressed: _busy
+        _CommentGhostPill(
+          onTap: _busy
               ? null
               : () => run(
                   () => actions.onReply!(context, widget.root, widget.reply),
                 ),
-          style: style,
-          icon: Icon(Icons.reply_rounded, size: 13, color: muted),
-          label: const Text('回复'),
+          icon: Icons.reply_rounded,
+          label: '回复',
+          color: muted,
         ),
         if (own && actions.onDelete != null)
-          TextButton(
-            onPressed: _busy
+          _CommentGhostPill(
+            onTap: _busy
                 ? null
                 : () => run(
                     () => actions.onDelete!(context, widget.root, comment),
                   ),
-            style: style,
-            child: const Text('删除'),
+            icon: Icons.delete_outline_rounded,
+            label: '删除',
+            color: muted,
           ),
       ],
+    );
+  }
+}
+
+/// 评论区的次级操作胶囊：细描边 + 小图标 + 小字，视觉重量刻意压低。
+class _CommentGhostPill extends StatelessWidget {
+  const _CommentGhostPill({
+    required this.onTap,
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final VoidCallback? onTap;
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainerLow.withValues(alpha: .6),
+      shape: StadiumBorder(
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: .7)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 12, color: color),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.2,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -125,9 +125,7 @@ class _MvPageState extends State<MvPage> {
                     onPressed: () => _submit(_search.text),
                     icon: const Icon(Icons.arrow_forward_rounded),
                   ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
+                  // 边框/底色走全局 inputDecorationTheme，与其它页面一致。
                 ),
               ),
             ),
@@ -139,9 +137,10 @@ class _MvPageState extends State<MvPage> {
                   for (final artist in ['周杰伦', '邓紫棋', '陈奕迅', '林俊杰'])
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
-                      child: ActionChip(
-                        label: Text(artist),
-                        onPressed: () {
+                      child: _MvKeywordChip(
+                        label: artist,
+                        selected: _keywords == artist,
+                        onTap: () {
                           _search.text = artist;
                           _submit(artist);
                         },
@@ -220,21 +219,27 @@ class _MvPageState extends State<MvPage> {
                         }
                         final video = _items[index];
                         final opening = _opening == video.key;
-                        return Card(
-                          margin: EdgeInsets.zero,
-                          clipBehavior: Clip.antiAlias,
+                        return DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: colors.outlineVariant.withValues(alpha: .5),
+                            ),
+                          ),
                           child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
                             onTap: _opening == null ? () => _play(video) : null,
                             child: Padding(
-                              padding: const EdgeInsets.all(12),
+                              padding: const EdgeInsets.all(10),
                               child: Row(
                                 children: [
                                   Artwork(
                                     url: video.coverUrl,
-                                    size: 72,
+                                    size: 68,
                                     icon: Icons.video_library_rounded,
                                   ),
-                                  const SizedBox(width: 14),
+                                  const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
@@ -244,20 +249,27 @@ class _MvPageState extends State<MvPage> {
                                           video.title,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.titleSmall,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleSmall
+                                              ?.copyWith(
+                                                fontSize: 14.5,
+                                                fontWeight: FontWeight.w700,
+                                              ),
                                         ),
-                                        const SizedBox(height: 4),
+                                        const SizedBox(height: 3),
                                         Text(
                                           video.artist,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.bodySmall,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                              ),
                                         ),
-                                        const SizedBox(height: 8),
+                                        const SizedBox(height: 6),
                                         Row(
                                           children: [
                                             if (opening)
@@ -272,7 +284,7 @@ class _MvPageState extends State<MvPage> {
                                             else
                                               Icon(
                                                 Icons.play_circle_rounded,
-                                                size: 18,
+                                                size: 17,
                                                 color: colors.primary,
                                               ),
                                             const SizedBox(width: 5),
@@ -281,6 +293,7 @@ class _MvPageState extends State<MvPage> {
                                               style: TextStyle(
                                                 color: colors.primary,
                                                 fontSize: 12,
+                                                fontWeight: FontWeight.w600,
                                               ),
                                             ),
                                           ],
@@ -297,6 +310,49 @@ class _MvPageState extends State<MvPage> {
                     ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// MV 关键词胶囊：选中态用主题色实底，与全局分段控件/分类标签风格一致。
+class _MvKeywordChip extends StatelessWidget {
+  const _MvKeywordChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? colors.primary : colors.surfaceContainerHigh,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected
+              ? colors.primary
+              : colors.outlineVariant.withValues(alpha: .6),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+              color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+            ),
+          ),
         ),
       ),
     );
