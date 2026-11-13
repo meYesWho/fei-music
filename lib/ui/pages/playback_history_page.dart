@@ -163,6 +163,9 @@ class _PlaybackHistoryPageState extends State<PlaybackHistoryPage> {
                           },
                         ),
                       ),
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: bottomInset + 112),
+                    ),
                   ],
                 );
               },
@@ -188,7 +191,8 @@ class _PlaybackHistoryPageState extends State<PlaybackHistoryPage> {
   ) {
     return SliverAppBar(
       pinned: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
       title: const Text(
         '播放历史',

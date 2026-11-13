@@ -24,7 +24,8 @@ class AudiobookScaffold extends StatelessWidget {
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        backgroundColor: Colors.transparent,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        scrolledUnderElevation: 0,
       ),
       body: Stack(
         children: [
@@ -32,7 +33,7 @@ class AudiobookScaffold extends StatelessWidget {
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1000),
-              child: child,
+              child: SafeArea(top: false, bottom: false, child: child),
             ),
           ),
           Align(
@@ -65,6 +66,16 @@ class AudiobookTile extends StatelessWidget {
     final title = book.title;
     final author = book.author?.isNotEmpty == true ? book.author! : '有声书';
     final intro = book.intro;
+    final titleStyle = theme.textTheme.titleSmall?.copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w700,
+      color: scheme.onSurface,
+    );
+    final detailStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 12,
+      fontWeight: FontWeight.w500,
+      color: scheme.onSurfaceVariant,
+    );
 
     if (compact) {
       return InkWell(
@@ -86,17 +97,14 @@ class AudiobookTile extends StatelessWidget {
               title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                height: 1.25,
-              ),
+              style: titleStyle,
             ),
             const SizedBox(height: 2),
             Text(
               author,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              style: detailStyle,
             ),
           ],
         ),
@@ -141,11 +149,7 @@ class AudiobookTile extends StatelessWidget {
                           title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            height: 1.28,
-                          ),
+                          style: titleStyle,
                         ),
                         const SizedBox(height: 4),
                         Row(
@@ -155,9 +159,7 @@ class AudiobookTile extends StatelessWidget {
                                 author,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
+                                style: detailStyle,
                               ),
                             ),
                             if (book.chapterCount != null) ...[
@@ -172,12 +174,7 @@ class AudiobookTile extends StatelessWidget {
                             intro!,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant.withValues(
-                                alpha: .8,
-                              ),
-                              height: 1.35,
-                            ),
+                            style: detailStyle,
                           ),
                         ],
                       ],

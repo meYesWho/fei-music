@@ -1175,7 +1175,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                   stretch: !_isSearching,
                   expandedHeight: _isSearching ? 0 : 198,
                   surfaceTintColor: Colors.transparent,
-                  backgroundColor: Colors.transparent,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  scrolledUnderElevation: 0,
                 title: _isSearching
                     ? TextField(
                         controller: _searchController,
@@ -1411,6 +1412,8 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                     ),
                 ],
               ],
+              // Leave the last row clear of the floating player and system gestures.
+              SliverToBoxAdapter(child: SizedBox(height: bottomInset + 112)),
             ],
           ),
           ),
@@ -1912,7 +1915,7 @@ class _LoadMoreFooter extends StatelessWidget {
 
     if (errorMessage != null) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 118),
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
         child: Center(
           child: TextButton.icon(
             onPressed: onRetry,
@@ -1925,7 +1928,7 @@ class _LoadMoreFooter extends StatelessWidget {
 
     if (isLoading) {
       return const Padding(
-        padding: EdgeInsets.fromLTRB(18, 14, 18, 118),
+        padding: EdgeInsets.fromLTRB(18, 14, 18, 12),
         child: Center(
           child: SizedBox.square(
             dimension: 22,
@@ -1936,7 +1939,7 @@ class _LoadMoreFooter extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 118),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       child: Center(
         child: Text(
           hasMore ? '继续下滑加载更多' : '已加载全部',

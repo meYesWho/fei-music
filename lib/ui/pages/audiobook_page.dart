@@ -429,6 +429,14 @@ class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
     }
   }
 
+  double get _chapterExtent =>
+      76 +
+      (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(
+            0,
+            double.infinity,
+          ) *
+          3;
+
   Future<void> _locate() async {
     final current = widget.player.currentSong;
     final hash = current?.hash;
@@ -461,7 +469,7 @@ class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
       if (!mounted || !_scroll.hasClients) return;
       final header =
           _headerKey.currentContext?.findRenderObject() as RenderBox?;
-      final offset = (header?.size.height ?? 540) + 20 + index * 76;
+      final offset = (header?.size.height ?? 540) + 20 + index * _chapterExtent;
       await _scroll.animateTo(
         offset.clamp(0, _scroll.position.maxScrollExtent),
         duration: const Duration(milliseconds: 300),
@@ -623,7 +631,7 @@ class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
             ),
           ),
           SliverFixedExtentList(
-            itemExtent: 76,
+            itemExtent: _chapterExtent,
             delegate: SliverChildBuilderDelegate((context, index) {
               final song = songs[index];
               final current = widget.player.currentSong?.hash == song.hash;
@@ -636,18 +644,39 @@ class _AudiobookChaptersPageState extends State<AudiobookChaptersPage> {
                   child: Center(
                     child: current
                         ? const Icon(Icons.equalizer_rounded)
-                        : Text('${_session.songs.indexOf(song) + 1}'),
+                        : Text(
+                            '${_session.songs.indexOf(song) + 1}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
                   ),
                 ),
                 title: Text(
                   song.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: current
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
                 subtitle: Text(
                   song.duration == null
                       ? song.artist
                       : '${song.duration!.inMinutes} 分钟',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: current
+                        ? Theme.of(
+                            context,
+                          ).colorScheme.primary.withValues(alpha: .72)
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 trailing: _preparing == song.hash
                     ? const SizedBox.square(

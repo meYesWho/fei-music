@@ -126,6 +126,12 @@ class _AudiobookLibraryPageState extends State<AudiobookLibraryPage> {
     final picked = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      constraints: BoxConstraints(
+        maxWidth: 640,
+        maxHeight: MediaQuery.sizeOf(context).height * .72,
+      ),
       builder: (sheetContext) {
         final scheme = Theme.of(sheetContext).colorScheme;
         return SafeArea(
@@ -137,21 +143,35 @@ class _AudiobookLibraryPageState extends State<AudiobookLibraryPage> {
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
                 child: Text(
                   title,
-                  style: Theme.of(
-                    sheetContext,
-                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                  style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-              for (final option in options)
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                  title: Text(option.$2),
-                  trailing: option.$1 == current
-                      ? Icon(Icons.check_rounded, color: scheme.primary)
-                      : null,
-                  onTap: () => Navigator.of(sheetContext).pop(option.$1),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.only(bottom: 8),
+                  itemCount: options.length,
+                  itemBuilder: (context, index) {
+                    final option = options[index];
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                      ),
+                      selected: option.$1 == current,
+                      title: Text(
+                        option.$2,
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                      trailing: option.$1 == current
+                          ? Icon(Icons.check_rounded, color: scheme.primary)
+                          : null,
+                      onTap: () => Navigator.of(sheetContext).pop(option.$1),
+                    );
+                  },
                 ),
-              const SizedBox(height: 8),
+              ),
             ],
           ),
         );
@@ -171,21 +191,9 @@ class _AudiobookLibraryPageState extends State<AudiobookLibraryPage> {
           if (t.id != 906) t.id: t.name,
       }.entries.map((t) => (t.key, t.value)),
     ];
-    const sortOptions = <(int, String)>[
-      (0, '默认'),
-      (1, '播放量'),
-      (2, '更新时间'),
-    ];
-    const genderOptions = <(int, String)>[
-      (0, '不限'),
-      (1, '男频'),
-      (2, '女频'),
-    ];
-    const statusOptions = <(int, String)>[
-      (0, '全部'),
-      (1, '连载'),
-      (2, '完结'),
-    ];
+    const sortOptions = <(int, String)>[(0, '默认'), (1, '播放量'), (2, '更新时间')];
+    const genderOptions = <(int, String)>[(0, '不限'), (1, '男频'), (2, '女频')];
+    const statusOptions = <(int, String)>[(0, '全部'), (1, '连载'), (2, '完结')];
 
     String labelOf(List<(int, String)> options, int value) {
       for (final option in options) {

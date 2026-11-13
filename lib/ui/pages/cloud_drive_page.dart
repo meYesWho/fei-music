@@ -170,7 +170,8 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
                     pinned: true,
                     expandedHeight: 198,
                     surfaceTintColor: Colors.transparent,
-                    backgroundColor: Colors.transparent,
+                    backgroundColor: Theme.of(context).colorScheme.surface,
+                    scrolledUnderElevation: 0,
                     title: const Text(
                       '云盘',
                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
@@ -240,6 +241,7 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
                     ),
                   ],
                 ],
+                SliverToBoxAdapter(child: SizedBox(height: bottomInset + 112)),
               ],
             ),
             Positioned(
@@ -698,7 +700,7 @@ class _LoadMoreFooter extends StatelessWidget {
 
     if (errorMessage != null) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 118),
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
         child: Center(
           child: TextButton.icon(
             onPressed: onRetry,
@@ -711,7 +713,7 @@ class _LoadMoreFooter extends StatelessWidget {
 
     if (isLoading) {
       return const Padding(
-        padding: EdgeInsets.fromLTRB(18, 14, 18, 118),
+        padding: EdgeInsets.fromLTRB(18, 14, 18, 12),
         child: Center(
           child: SizedBox.square(
             dimension: 22,
@@ -722,7 +724,7 @@ class _LoadMoreFooter extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 118),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       child: Center(
         child: Text(
           hasMore ? '继续下滑加载更多' : '已加载全部',

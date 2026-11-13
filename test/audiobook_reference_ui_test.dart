@@ -13,6 +13,8 @@ import 'package:kgka_music_hl/ui/pages/audiobook_page.dart';
 
 class Service implements AudiobookService {
   final sections = <String>[];
+  List<AudiobookTag> tagValues = [];
+  final libraryTags = <int>[];
   final queries = <String, Completer<AudiobookPageData>>{};
   final libraryRequests = <(int, Completer<AudiobookPageData>)>[];
   @override
@@ -22,7 +24,7 @@ class Service implements AudiobookService {
     int pageSize = 20,
   }) => (queries[keyword] = Completer<AudiobookPageData>()).future;
   @override
-  Future<List<AudiobookTag>> tags() async => [];
+  Future<List<AudiobookTag>> tags() async => tagValues;
   @override
   Future<AudiobookPageData> freeLibrary({
     int tagId = 906,
@@ -34,6 +36,7 @@ class Service implements AudiobookService {
   }) {
     final result = Completer<AudiobookPageData>();
     libraryRequests.add((sort, result));
+    libraryTags.add(tagId);
     return result.future;
   }
 
@@ -144,6 +147,67 @@ void main() {
     expect(find.text('热门书'), findsOneWidget);
     expect(find.text('旧筛选'), findsNothing);
   });
+  for (final size in [const Size(375, 812), const Size(812, 375)]) {
+    testWidgets('library categories scroll within safe bounds at $size', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      tester.view.padding = const FakeViewPadding(top: 32, bottom: 24);
+      addTearDown(tester.view.resetPadding);
+      final service = Service()
+        ..tagValues = List.generate(
+          40,
+          (i) => AudiobookTag(id: 1000 + i, name: '分类$i'),
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(1.5)),
+            child: child!,
+          ),
+          home: AudiobookLibraryPage(
+            service: service,
+            player: Player(),
+            auth: Auth(),
+          ),
+        ),
+      );
+      service.libraryRequests.first.$2.complete(
+        const AudiobookPageData(books: [], hasMore: false),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('全部').first);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final scrollable = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text('分类39'),
+        200,
+        scrollable: scrollable.last,
+      );
+      await tester.pumpAndSettle();
+      final option = tester.getRect(find.text('分类39'));
+      expect(option.bottom, lessThanOrEqualTo(size.height - 24));
+      await tester.tap(find.text('分类39'));
+      await tester.pump();
+      expect(service.libraryTags.last, 1039);
+      service.libraryRequests.last.$2.complete(
+        const AudiobookPageData(books: [], hasMore: false),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('分类39'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
   testWidgets('home exposes library search and all four independent sections', (
     tester,
   ) async {

@@ -2157,20 +2157,18 @@ class _RadioSectionState extends State<_RadioSection> {
                 ),
               ),
               const SizedBox(height: 10),
-              if (radio.recommended.isNotEmpty)
-                _RadioHeroCard(
-                  station: radio.recommended.first,
-                  loading: _loadingStationId == radio.recommended.first.id,
-                  onTap: () => _playStation(radio.recommended.first),
-                ),
-              if (radio.recommended.length > 1) ...[
-                const SizedBox(height: 12),
+              if (radio.recommended.length == 1)
+                _RadioFeaturedStation(
+                  station: radio.recommended.single,
+                  loading: _loadingStationId == radio.recommended.single.id,
+                  onTap: () => _playStation(radio.recommended.single),
+                )
+              else if (radio.recommended.isNotEmpty)
                 _RadioStationRail(
-                  stations: radio.recommended.skip(1).toList(),
+                  stations: radio.recommended,
                   loadingStationId: _loadingStationId,
                   onTap: _playStation,
                 ),
-              ],
               for (final group in radio.groups) ...[
                 const SizedBox(height: 18),
                 _SectionHeader(
@@ -2193,6 +2191,86 @@ class _RadioSectionState extends State<_RadioSection> {
           ),
         );
       },
+    );
+  }
+}
+
+/// 单个推荐用整行信息卡，保持方形封面，同时利用右侧空间。
+class _RadioFeaturedStation extends StatelessWidget {
+  const _RadioFeaturedStation({
+    required this.station,
+    required this.loading,
+    required this.onTap,
+  });
+
+  final FmStation station;
+  final bool loading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: .35)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: loading ? null : onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Artwork(url: station.artworkUrl, size: 88, borderRadius: 12),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      station.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 14,
+                        height: 1.3,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      station.subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        _RadioPlayBadge(loading: loading, compact: true),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            loading ? '加载中…' : '立即收听',
+                            style: TextStyle(fontSize: 12, color: scheme.primary),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -2506,7 +2584,16 @@ class _RadioSkeleton extends StatelessWidget {
         children: [
           const _SkeletonBox(width: 112, height: 24, radius: 8),
           const SizedBox(height: 12),
-          const _SkeletonBox(width: double.infinity, height: 146, radius: 14),
+          SizedBox(
+            height: 150,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: 3,
+              separatorBuilder: (_, _) => const SizedBox(width: 13),
+              itemBuilder: (_, _) =>
+                  const _SkeletonBox(width: 96, height: 140, radius: 10),
+            ),
+          ),
           const SizedBox(height: 18),
           const _SkeletonBox(width: 90, height: 22, radius: 8),
           const SizedBox(height: 10),
