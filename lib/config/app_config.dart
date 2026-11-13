@@ -38,14 +38,6 @@ class AppConfig {
   static const appVersionCode = '932';
   static const updatesEnabled = true;
 
-  /// 快速更新直链（CDN/直链下载，比 GitHub Releases 更快）。
-  /// 留空时更新弹窗不显示「快速更新」按钮；填入后自动出现。
-  /// 注意：链接若带 expire_at 签名参数会过期，过期后点击将返回 403。
-  static const fastUpdateUrl =
-      'https://env-00jy726lv6ad.normal.cloudstatic.cn/'
-      '慧声飞扬_v9.3.0_930_6c05aa6-dirty_1112-1534_kugouCompat_arm64_release.apk'
-      '?expire_at=1794472957&er_sign=7f2436dd4316bab1e78301eb18ddbe57';
-
   static const releasesRepository = 'meYesWho/fei-music-releases';
   static const updateManifestUrl =
       'https://github.com/$releasesRepository/releases/latest/download/update.json';
@@ -127,8 +119,8 @@ class AppConfig {
       _customDownloadPath = trimmed;
       await prefs.setString(_customDownloadPathKey, trimmed);
     }
-    _downloadLocation = location == DownloadLocation.custom &&
-            _customDownloadPath == null
+    _downloadLocation =
+        location == DownloadLocation.custom && _customDownloadPath == null
         ? DownloadLocation.music
         : location;
     await prefs.setString(_downloadLocationKey, _downloadLocation.storageValue);
