@@ -21,7 +21,8 @@ void main() {
         releases.expand((r) => r.groups).expand((g) => g.items).length,
         bullets,
       );
-      expect(releases.first.date, '2026-11-04');
+      expect(releases.first.version, '9.3.2');
+      expect(releases.first.date, '2026-11-13');
     },
   );
 
