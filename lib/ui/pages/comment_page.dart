@@ -10,6 +10,7 @@ import '../../services/kugou_comment_service.dart';
 import '../../services/netease_comment_service.dart';
 import '../widgets/retryable_network_image.dart';
 import '../widgets/toast.dart';
+import '../widgets/comment_images.dart';
 
 /// 打开评论页的统一入口（播放页封面区、歌词页、更多菜单都走这里）。
 ///
@@ -807,7 +808,7 @@ class _CommentTile extends StatelessWidget {
                 if (comment.images.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: _CommentImages(urls: comment.images),
+                    child: CommentImages(urls: comment.images),
                   ),
                 _CommentControls(root: comment),
                 if (comment.firstReply != null ||
@@ -828,81 +829,6 @@ class _CommentTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 评论配图，点击放大。
-class _CommentImages extends StatelessWidget {
-  const _CommentImages({required this.urls});
-
-  final List<String> urls;
-
-  @override
-  Widget build(BuildContext context) {
-    final shown = urls.take(6).toList(growable: false);
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final url in shown)
-          GestureDetector(
-            onTap: () => _showImage(context, url),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: RetryableNetworkImage(
-                url: url,
-                width: 96,
-                height: 96,
-                cacheWidth: 192,
-                cacheHeight: 192,
-                placeholderBuilder: (context) => Container(
-                  width: 96,
-                  height: 96,
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  child: Icon(
-                    Icons.broken_image_outlined,
-                    size: 20,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-void _showImage(BuildContext context, String url) {
-  showDialog<void>(
-    context: context,
-    barrierColor: Colors.black87,
-    builder: (dialogContext) {
-      return GestureDetector(
-        onTap: () => Navigator.of(dialogContext).pop(),
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          body: SafeArea(
-            child: Center(
-              child: InteractiveViewer(
-                maxScale: 4,
-                child: RetryableNetworkImage(
-                  url: url,
-                  fit: BoxFit.contain,
-                  cacheWidth: 1024,
-                  cacheHeight: 1024,
-                  placeholderBuilder: (context) => const Icon(
-                    Icons.broken_image_outlined,
-                    color: Colors.white54,
-                    size: 48,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    },
-  );
 }
 
 /// 楼层回复区：展示首条回复 / 被引用内容，可展开全部回复。

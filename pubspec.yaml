@@ -27,6 +27,7 @@ dependencies:
   permission_handler: ^13.0.1
   lpinyin: ^2.0.3
   video_player: ^2.14.1
+  gal: ^2.3.3
 dev_dependencies:
   flutter_test:
     sdk: flutter

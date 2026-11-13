@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/cover_service.dart';
+import '../../services/comment_image_service.dart';
 import '../../services/netease_image_provider.dart';
 
 /// 带正确请求头的远程图片。
@@ -29,9 +30,13 @@ class RetryableNetworkImage extends StatelessWidget {
     this.cacheWidth,
     this.cacheHeight,
     this.placeholderBuilder,
+    this.original = false,
   });
 
   final String url;
+
+  /// 大图使用原地址，避免封面专用的正方形缩放。
+  final bool original;
   final BoxFit fit;
   final double? width;
   final double? height;
@@ -51,7 +56,9 @@ class RetryableNetworkImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedUrl = CoverService.sized(url, _targetSize) ?? url;
+    final resolvedUrl = original
+        ? originalImageUrl(url)
+        : CoverService.sized(url, _targetSize) ?? url;
 
     Widget fallback(BuildContext context) =>
         placeholderBuilder?.call(context) ?? const SizedBox.shrink();

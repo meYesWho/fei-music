@@ -4,6 +4,33 @@ import 'package:kgka_music_hl/services/netease_image_provider.dart';
 import 'package:kgka_music_hl/ui/widgets/retryable_network_image.dart';
 
 void main() {
+  for (final url in [
+    'http://p1.music.126.net/portrait.jpg?param=192y192',
+    'https://example.com/landscape.jpg?signature=keep',
+  ]) {
+    testWidgets('original preview never forces square decoding: $url', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RetryableNetworkImage(
+            url: url,
+            original: true,
+            fit: BoxFit.contain,
+          ),
+        ),
+      );
+      final provider = tester.widget<Image>(find.byType(Image)).image;
+      expect(provider, isNot(isA<ResizeImage>()));
+      if (provider is NeteaseImageProvider) {
+        expect(provider.url, startsWith('https://'));
+        expect(provider.url, isNot(contains('param=')));
+      } else {
+        expect((provider as NetworkImage).url, url);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
   testWidgets('NetEase artwork keeps its requested decode memory bound', (
     tester,
   ) async {

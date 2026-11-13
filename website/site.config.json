@@ -1,10 +1,10 @@
 {
-  "version": "9.3.0",
+  "version": "9.3.2",
   "android": {
-    "url": "https://env-00jy726lv6ad.normal.cloudstatic.cn/慧声飞扬_v9.3.0_release.apk?expire_at=1794473497&er_sign=3ac7cd5acd18cc7e1d850fef121462f9",
+    "url": "https://env-00jy726lv6ad.normal.cloudstatic.cn/慧声飞扬_v9.3.2_932_89789b5_1113-1111_kugouCompat_arm64_release.apk?expire_at=1794543364&er_sign=4efee73f37a94a5eef2e5fafc9e6d934",
     "size": "25.7 MB",
     "minimum": "Android 8.0 及以上 · ARM64"
   },
   "ios": { "url": "" },
-  "updatedAt": "2026-11-12"
+  "updatedAt": "2026-11-13"
 }
