@@ -619,22 +619,36 @@ class _LandscapePlayerContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tabletActions =
+        AdaptiveLayout.isTablet(context) &&
+        !ThemeController.instance.carModeEnabled;
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxHeight < 350;
+        final padding = EdgeInsets.fromLTRB(
+          compact ? 14 : 24,
+          compact ? 0 : 10,
+          compact ? 16 : 30,
+          0,
+        );
+        final columnGap = compact ? 26.0 : 48.0;
+        final columnSpace = math.max(
+          0.0,
+          constraints.maxWidth - padding.horizontal - columnGap,
+        );
+        final defaultLeftWidth = columnSpace * 10 / 23;
+        // Leave room for all seven actions even on narrow portrait tablets.
+        final leftWidth = tabletActions
+            ? math.max(defaultLeftWidth, math.min(7 * 44.0, columnSpace * .65))
+            : defaultLeftWidth;
         return Padding(
-          padding: EdgeInsets.fromLTRB(
-            compact ? 14 : 24,
-            compact ? 0 : 10,
-            compact ? 16 : 30,
-            0,
-          ),
+          padding: padding,
           child: Row(
             children: [
               // Keep navigation within the left column so the lyric viewport
               // can extend to the top without being covered by header buttons.
-              Expanded(
-                flex: 10,
+              SizedBox(
+                width: leftWidth,
                 child: Padding(
                   padding: EdgeInsets.only(bottom: compact ? 4 : 8),
                   child: Column(
@@ -686,7 +700,8 @@ class _LandscapePlayerContent extends StatelessWidget {
                                             artworkConstraints.maxHeight;
                                         // Keep the cover square and bounded so lyrics retain
                                         // visual priority; short displays place actions beside it.
-                                        final sideActions = height < 240;
+                                        final sideActions =
+                                            !tabletActions && height < 240;
                                         final artworkSize = math.min(
                                           contentWidth * .70,
                                           math.min(height * .72, 360.0),
@@ -699,7 +714,9 @@ class _LandscapePlayerContent extends StatelessWidget {
                                             compact: compact,
                                           ),
                                         );
-                                        final actions = _PosterActions(
+                                        Widget buildActions(
+                                          MusicVideo? video,
+                                        ) => _PosterActions(
                                           player: player,
                                           auth: auth,
                                           song: song,
@@ -708,7 +725,17 @@ class _LandscapePlayerContent extends StatelessWidget {
                                               ?._showLyricSettings(),
                                           showComment: true,
                                           vertical: sideActions,
+                                          singleRow: tabletActions,
+                                          video: video,
                                         );
+                                        final actions = tabletActions
+                                            ? _TabletPosterActions(
+                                                key: ObjectKey(song),
+                                                player: player,
+                                                song: song,
+                                                builder: buildActions,
+                                              )
+                                            : buildActions(null);
                                         if (sideActions) {
                                           return Row(
                                             crossAxisAlignment:
@@ -793,9 +820,8 @@ class _LandscapePlayerContent extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(width: compact ? 26 : 48),
+              SizedBox(width: columnGap),
               Expanded(
-                flex: 13,
                 // SafeArea handles system bars; this extra inset keeps the last
                 // lyric and its fade comfortably above the navigation edge.
                 child: Padding(
@@ -2780,6 +2806,34 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
   }
 }
 
+class _TabletPosterActions extends StatefulWidget {
+  const _TabletPosterActions({
+    super.key,
+    required this.player,
+    required this.song,
+    required this.builder,
+  });
+
+  final PlayerController player;
+  final Song song;
+  final Widget Function(MusicVideo?) builder;
+
+  @override
+  State<_TabletPosterActions> createState() => _TabletPosterActionsState();
+}
+
+class _TabletPosterActionsState extends State<_TabletPosterActions> {
+  late final Future<MusicVideo?> _video = widget.player.api.mv.forSong(
+    widget.song,
+  );
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<MusicVideo?>(
+    future: _video,
+    builder: (context, snapshot) => widget.builder(snapshot.data),
+  );
+}
+
 class _ProgressMvButton extends StatelessWidget {
   const _ProgressMvButton({
     required this.player,
@@ -3950,6 +4004,8 @@ class _PosterActions extends StatelessWidget {
     this.onLyricSettings,
     this.showComment = false,
     this.vertical = false,
+    this.singleRow = false,
+    this.video,
   });
 
   final PlayerController player;
@@ -3958,6 +4014,8 @@ class _PosterActions extends StatelessWidget {
   final VoidCallback? onLyricSettings;
   final bool showComment;
   final bool vertical;
+  final bool singleRow;
+  final MusicVideo? video;
 
   @override
   Widget build(BuildContext context) {
@@ -3988,7 +4046,7 @@ class _PosterActions extends StatelessWidget {
             constraints: BoxConstraints(maxWidth: showComment ? 440 : 280),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final actions = <_PosterActionButton>[
+                final actions = <Widget>[
                   if (song.source == SongSource.kugou)
                     _PosterActionButton(
                       tooltip: player.isAccompaniment ? '切回原唱' : '播放伴奏',
@@ -4162,6 +4220,8 @@ class _PosterActions extends StatelessWidget {
                       icon: const Icon(Icons.comment_outlined, size: 23),
                       onTap: () => openCommentPage(context, song, auth: auth),
                     ),
+                  if (video case final mv?)
+                    _ProgressMvButton(player: player, song: song, video: mv),
                 ];
                 if (vertical) {
                   return Wrap(
@@ -4176,7 +4236,7 @@ class _PosterActions extends StatelessWidget {
                     ],
                   );
                 }
-                if (constraints.maxWidth >= actions.length * 48) {
+                if (singleRow || constraints.maxWidth >= actions.length * 48) {
                   return Row(
                     children: [
                       for (final action in actions) Expanded(child: action),

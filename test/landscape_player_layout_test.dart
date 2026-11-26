@@ -16,15 +16,17 @@ import 'package:kgka_music_hl/ui/pages/search_page.dart';
 
 void main() {
   for (final scenario in [
-    (size: const Size(900, 420), car: false),
-    (size: const Size(1280, 800), car: false),
-    (size: const Size(800, 1280), car: false),
-    (size: const Size(1280, 600), car: true),
-    (size: const Size(800, 320), car: true),
-    (size: const Size(500, 320), car: false),
+    (size: const Size(900, 420), car: false, hasMv: true),
+    (size: const Size(1280, 800), car: false, hasMv: true),
+    (size: const Size(800, 1280), car: false, hasMv: true),
+    (size: const Size(600, 960), car: false, hasMv: true),
+    (size: const Size(800, 1280), car: false, hasMv: false),
+    (size: const Size(1280, 600), car: true, hasMv: true),
+    (size: const Size(800, 320), car: true, hasMv: true),
+    (size: const Size(500, 320), car: false, hasMv: true),
   ]) {
     testWidgets(
-      'cover and original actions fit ${scenario.size}, car=${scenario.car}',
+      'player actions fit ${scenario.size}, car=${scenario.car}, MV=${scenario.hasMv}',
       (tester) async {
         tester.view.physicalSize = scenario.size;
         tester.view.devicePixelRatio = 1;
@@ -41,12 +43,13 @@ void main() {
         final player = PlayerController(MusicApi(client), MusicAudioHandler());
         await player.settingsRestored;
         final auth = AuthController(player.api, CacheService());
-        player.restoreFromServerQueue(const [
+        player.restoreFromServerQueue([
           Song(
             id: 'layout',
             hash: 'layout',
             title: 'Cover layout',
             artist: 'Artist',
+            mvHash: scenario.hasMv ? 'layout-mv' : null,
           ),
         ]);
         await tester.pumpWidget(
@@ -57,6 +60,33 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text('HQ'), findsOneWidget);
+        final mv = find.byTooltip('播放 MV');
+        final tablet = scenario.size.shortestSide >= 600 && !scenario.car;
+        if (!tablet || !scenario.hasMv) expect(mv, findsNothing);
+        if (tablet) {
+          final actionTooltips = [
+            '播放伴奏',
+            '添加到歌单',
+            '当前音质：高品质，点击切换',
+            '下载歌曲',
+            '歌词显示与字体设置',
+            '查看评论',
+            if (scenario.hasMv) '播放 MV',
+          ];
+          Rect? previous;
+          for (final tooltip in actionTooltips) {
+            final action = find.byTooltip(tooltip);
+            expect(action.hitTestable(), findsOneWidget);
+            final rect = tester.getRect(action);
+            expect(rect.width, greaterThanOrEqualTo(44));
+            expect(rect.height, greaterThanOrEqualTo(48));
+            if (previous != null) {
+              expect(rect.center.dy, closeTo(previous.center.dy, .5));
+              expect(rect.left, greaterThanOrEqualTo(previous.right - .5));
+            }
+            previous = rect;
+          }
+        }
         expect(find.byIcon(Icons.graphic_eq_rounded), findsNothing);
         final cover = find.byWidgetPredicate(
           (widget) =>
@@ -94,7 +124,10 @@ void main() {
               .descendant(of: action, matching: find.byType(Icon))
               .first;
           expect(IconTheme.of(tester.element(icon)).color, Colors.white70);
-          expect(tester.getSize(action).shortestSide, greaterThanOrEqualTo(48));
+          expect(
+            tester.getSize(action).shortestSide,
+            greaterThanOrEqualTo(tablet ? 44 : 48),
+          );
           expect(action.hitTestable(), findsOneWidget);
         }
         if (scenario.size == const Size(1280, 600)) {
