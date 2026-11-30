@@ -94,8 +94,6 @@ Future<void> showPlaybackQueuePanel({
 
 enum _ListAction { select, selectOthers, deleteSelected, clear }
 
-enum _SongAction { up, down, remove }
-
 class _PlaybackQueue extends StatefulWidget {
   const _PlaybackQueue({required this.player, this.bottomSheet = false});
 
@@ -327,11 +325,11 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
         selected: active || selected,
         child: Material(
           color: active
-              ? colors.primaryContainer
+              ? colors.primary.withValues(alpha: .10)
               : selected
-              ? colors.secondaryContainer
-              : colors.surfaceContainerLow.withValues(alpha: .64),
-          borderRadius: BorderRadius.circular(16),
+              ? colors.secondary.withValues(alpha: .08)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
           clipBehavior: Clip.antiAlias,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -361,10 +359,7 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
                           );
                         },
                   child: Padding(
-                    padding: EdgeInsets.only(
-                      left: selecting ? 2 : 10,
-                      right: 2,
-                    ),
+                    padding: EdgeInsets.only(left: selecting ? 2 : 8, right: 2),
                     child: Row(
                       children: [
                         if (!compact || !selecting) ...[
@@ -373,7 +368,7 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
                             size: compact ? 34 : 46,
                             borderRadius: 10,
                           ),
-                          SizedBox(width: compact ? 8 : 12),
+                          const SizedBox(width: 8),
                         ],
                         Expanded(
                           child: Column(
@@ -385,49 +380,24 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: active
-                                      ? colors.onPrimaryContainer
-                                      : null,
+                                  fontWeight: active
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: active ? colors.primary : null,
                                 ),
                               ),
-                              const SizedBox(height: 3),
-                              Row(
-                                children: [
-                                  if (active && !compact) ...[
-                                    Flexible(
-                                      child: Text(
-                                        status,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              color: colors.onPrimaryContainer,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  Flexible(
-                                    child: Text(
-                                      song.artist,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: active
-                                                ? colors.onPrimaryContainer
-                                                : colors.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ),
-                                ],
+                              Text(
+                                song.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
                               ),
                             ],
                           ),
                         ),
-                        if (active && compact)
+                        if (active)
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
                             child: Icon(
@@ -435,7 +405,7 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
                                   ? Icons.equalizer_rounded
                                   : Icons.pause_rounded,
                               semanticLabel: status,
-                              color: colors.onPrimaryContainer,
+                              color: colors.primary,
                               size: 16,
                             ),
                           ),
@@ -444,43 +414,7 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
                   ),
                 ),
               ),
-              if (!selecting)
-                PopupMenuButton<_SongAction>(
-                  tooltip: '${song.title} 的操作',
-                  icon: const Icon(Icons.more_vert_rounded, size: 19),
-                  enabled: !_busy && (!active || queue.length > 1),
-                  onSelected: (action) {
-                    switch (action) {
-                      case _SongAction.up:
-                        _move(queue, index, index - 1);
-                      case _SongAction.down:
-                        _move(queue, index, index + 1);
-                      case _SongAction.remove:
-                        _remove(queue, {index});
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: _SongAction.up,
-                      enabled: index > 0,
-                      child: const Text('上移'),
-                    ),
-                    PopupMenuItem(
-                      value: _SongAction.down,
-                      enabled: index < queue.length - 1,
-                      child: const Text('下移'),
-                    ),
-                    if (!active)
-                      PopupMenuItem(
-                        value: _SongAction.remove,
-                        child: Text(
-                          '移出列表',
-                          style: TextStyle(color: colors.error),
-                        ),
-                      ),
-                  ],
-                ),
-              if (!selecting && !compact && queue.length > 1)
+              if (!selecting && queue.length > 1) ...[
                 ReorderableDragStartListener(
                   index: index,
                   enabled: !_busy,
@@ -491,11 +425,24 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
                       child: Icon(
                         Icons.drag_indicator_rounded,
                         color: colors.onSurfaceVariant,
-                        size: 20,
+                        size: 17,
                       ),
                     ),
                   ),
                 ),
+                if (active)
+                  const SizedBox(width: 48)
+                else
+                  SizedBox(
+                    width: 48,
+                    child: IconButton(
+                      tooltip: '移出列表：${song.title}',
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      color: colors.onSurfaceVariant,
+                      onPressed: _busy ? null : () => _remove(queue, {index}),
+                    ),
+                  ),
+              ],
             ],
           ),
         ),
