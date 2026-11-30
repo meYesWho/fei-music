@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
@@ -70,17 +71,24 @@ class _StartupAppState extends State<_StartupApp> {
     _api = MusicApi(_client);
     _audioHandler = MusicAudioHandler();
     _theme = ThemeController();
-    // Render the actual application before invoking native services or storage.
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    // MediaBrowser can start the engine without attaching an Activity.
+    if (android) {
+      unawaited(_registerAudioService());
+      unawaited(_loadConfiguration());
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
       if (!mounted) return;
       debugPrint(
         '[Startup] first app frame: ${_startupClock.elapsedMilliseconds} ms',
       );
-      unawaited(_loadConfiguration());
+      if (!android) {
+        unawaited(_loadConfiguration());
+        unawaited(_registerAudioService());
+      }
       unawaited(_loadTheme());
       unawaited(AppHaptics.instance.initialize());
-      unawaited(_registerAudioService());
     });
   }
 

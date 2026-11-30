@@ -40,6 +40,10 @@ class _Player extends ChangeNotifier implements PlayerController {
   @override
   bool get isPreparing => false;
   @override
+  bool get isAccompaniment => false;
+  @override
+  bool get isMatchingAccompaniment => false;
+  @override
   bool get isPersonalFmActive => false;
   @override
   bool get keepScreenOnEnabled => false;
@@ -118,6 +122,15 @@ void main() {
         findsNothing,
       );
       expect(find.text('Blue Sky'), findsOneWidget);
+      expect(find.byTooltip('列表操作'), findsOneWidget);
+      expect(find.byTooltip('Blue Sky 的操作'), findsOneWidget);
+      await tester.tap(find.byTooltip('列表操作'));
+      await tester.pumpAndSettle();
+      expect(find.text('多选歌曲'), findsOneWidget);
+      expect(find.text('去除重复歌曲'), findsNothing);
+      expect(find.text('撤销上次编辑'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       expect(find.text('Golden Hour'), findsOneWidget);
       expect(find.textContaining('正在播放'), findsOneWidget);
       await tester.binding.handlePopRoute();
@@ -139,5 +152,9 @@ void main() {
       expect(find.byType(BottomSheet), findsNothing);
       expect(player.queue.length, 3);
     },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
   );
 }

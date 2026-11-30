@@ -12,6 +12,24 @@ import 'package:kgka_music_hl/services/music_audio_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Session extends Fake implements AudioSession {
+  Future<bool> Function() activate = () async => true;
+  int activationRequests = 0;
+
+  @override
+  Future<bool> setActive(
+    bool active, {
+    AVAudioSessionSetActiveOptions? avAudioSessionSetActiveOptions,
+    AndroidAudioFocusGainType? androidAudioFocusGainType,
+    AndroidAudioAttributes? androidAudioAttributes,
+    bool? androidWillPauseWhenDucked,
+    AudioSessionConfiguration fallbackConfiguration =
+        const AudioSessionConfiguration.music(),
+  }) async {
+    if (!active) return true;
+    activationRequests++;
+    return activate();
+  }
+
   final interruptions = StreamController<AudioInterruptionEvent>.broadcast();
   final noisy = StreamController<void>.broadcast();
   final devices = StreamController<Set<AudioDevice>>.broadcast();
@@ -60,7 +78,15 @@ class _SeekHandler extends MusicAudioHandler {
   final _SeekPlayer audioPlayer = _SeekPlayer();
 }
 
+class _ReadyPlayer extends AudioPlayer {
+  @override
+  ProcessingState get processingState => ProcessingState.ready;
+}
+
 class _RecordingHandler extends MusicAudioHandler {
+  @override
+  // ignore: overridden_fields
+  final audioPlayer = _ReadyPlayer();
   int pauses = 0;
   int plays = 0;
 
@@ -190,7 +216,6 @@ void main() {
     tester,
   ) async {
     final (controller, handler, session) = await setup(tester);
-    controller.autoResumeAfterInterruption = true;
     controller.isPlaying = true;
     interruption(session, true, AudioInterruptionType.unknown);
     await tester.pump();
@@ -202,18 +227,25 @@ void main() {
     expect(handler.pauses, 1);
   });
 
-  iosTest('iOS resumes permitted playback after interruption', (tester) async {
+  iosTest('iOS pauses during an interruption and resumes in the background', (
+    tester,
+  ) async {
     final (controller, handler, session) = await setup(tester);
-    controller.autoResumeAfterInterruption = true;
     controller.isPlaying = true;
+    controller.setAppForeground(false);
     interruption(session, true, AudioInterruptionType.unknown);
     await tester.pump();
     controller.isPlaying = false;
+    await tester.pump(const Duration(seconds: 2));
+    expect(handler.pauses, 1);
+    expect(handler.plays, 0);
+    expect(session.activationRequests, 0);
+
     interruption(session, false, AudioInterruptionType.pause);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
+    expect(session.activationRequests, 1);
     expect(handler.plays, 1);
-    expect(handler.pauses, 1);
   });
 
   iosTest('manual pause cancels a pending interruption resume', (tester) async {
@@ -227,6 +259,171 @@ void main() {
     await tester.pump();
     await controller.pause();
     await tester.pump(const Duration(seconds: 1));
+    expect(handler.plays, 0);
+  });
+
+  iosTest('returning from another app recovers a missing interruption end', (
+    tester,
+  ) async {
+    final (controller, handler, session) = await setup(tester);
+    controller.isPlaying = true;
+    controller.setAppForeground(false);
+    interruption(session, true, AudioInterruptionType.unknown);
+    await tester.pump();
+    controller.isPlaying = false;
+
+    controller.setAppForeground(true);
+    await tester.pump();
+
+    expect(session.activationRequests, 1);
+    expect(handler.plays, 1);
+  });
+
+  iosTest('play retries activation if foreground recovery was denied', (
+    tester,
+  ) async {
+    final (controller, handler, session) = await setup(tester);
+    session.activate = () async => false;
+    controller.isPlaying = true;
+    controller.setAppForeground(false);
+    interruption(session, true, AudioInterruptionType.unknown);
+    await tester.pump();
+    controller.isPlaying = false;
+    controller.setAppForeground(true);
+    await tester.pump();
+    expect(handler.plays, 0);
+
+    session.activate = () async => true;
+    await controller.togglePlay();
+
+    expect(session.activationRequests, 2);
+    expect(handler.plays, 1);
+  });
+
+  iosTest('returning to the app resumes after an ambiguous interruption end', (
+    tester,
+  ) async {
+    final (controller, handler, session) = await setup(tester);
+    controller.isPlaying = true;
+    controller.setAppForeground(false);
+    interruption(session, true, AudioInterruptionType.unknown);
+    await tester.pump();
+    controller.isPlaying = false;
+    interruption(session, false, AudioInterruptionType.unknown);
+    await tester.pump();
+    expect(handler.plays, 0);
+
+    controller.setAppForeground(true);
+    await tester.pump();
+    expect(handler.plays, 1);
+  });
+
+  iosTest('foreground playback resumes when activation succeeds on retry', (
+    tester,
+  ) async {
+    final (controller, handler, session) = await setup(tester);
+    session.activate = () async => session.activationRequests > 1;
+    controller.isPlaying = true;
+    controller.setAppForeground(false);
+    interruption(session, true, AudioInterruptionType.unknown);
+    await tester.pump();
+    controller.isPlaying = false;
+
+    controller.setAppForeground(true);
+    await tester.pump();
+    expect(handler.plays, 0);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(handler.plays, 1);
+  });
+
+  iosTest('lock screen play recovers a missing interruption end', (
+    tester,
+  ) async {
+    final (controller, handler, session) = await setup(tester);
+    controller.setAppForeground(false);
+    interruption(session, true, AudioInterruptionType.unknown);
+    await tester.pump();
+
+    await controller.play();
+
+    expect(session.activationRequests, 1);
+    expect(handler.plays, 1);
+  });
+
+  iosTest('interruption recovery reloads a failed audio source', (
+    tester,
+  ) async {
+    final handler = _TrackHandler();
+    final session = _Session();
+    final controller = PlayerController(
+      MusicApi(ApiClient()),
+      handler,
+      audioSession: session,
+    );
+    addTearDown(session.close);
+    await controller.settingsRestored;
+    await tester.pump();
+    const song = Song(
+      id: '/music.mp3',
+      hash: '/music.mp3',
+      title: 'Local',
+      artist: 'Artist',
+      source: SongSource.local,
+    );
+    controller.currentSong = song;
+    interruption(session, true, AudioInterruptionType.unknown);
+    await tester.pump();
+    controller.errorMessage = 'Source failed';
+
+    await controller.togglePlay();
+
+    expect(handler.loadedSongs, [song]);
+    expect(handler.plays, 1);
+    controller.dispose();
+    await tester.pump();
+  });
+
+  iosTest('saved auto-resume opt-out still allows manual playback', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'settings.auto_resume_after_interruption': false,
+    });
+    final (controller, handler, session) = await setup(tester);
+    controller.isPlaying = true;
+    controller.setAppForeground(false);
+    interruption(session, true, AudioInterruptionType.unknown);
+    await tester.pump();
+    controller.isPlaying = false;
+    controller.setAppForeground(true);
+    await tester.pump();
+    expect(session.activationRequests, 0);
+
+    await controller.play();
+
+    expect(session.activationRequests, 1);
+    expect(handler.plays, 1);
+  });
+
+  iosTest('manual pause cancels foreground activation in flight', (
+    tester,
+  ) async {
+    final (controller, handler, session) = await setup(tester);
+    final activation = Completer<bool>();
+    session.activate = () => activation.future;
+    controller.isPlaying = true;
+    controller.setAppForeground(false);
+    interruption(session, true, AudioInterruptionType.unknown);
+    await tester.pump();
+    controller.isPlaying = false;
+    controller.setAppForeground(true);
+    await tester.pump();
+    expect(session.activationRequests, 1);
+
+    await controller.pause();
+    activation.complete(true);
+    await tester.pump();
+
     expect(handler.plays, 0);
   });
 

@@ -27,6 +27,7 @@ import '../../core/lyric_timing.dart';
 import '../../models/music_models.dart';
 import '../../services/lyric_converter.dart';
 import '../../services/mv_service.dart';
+import '../../services/playback_failure.dart';
 import '../widgets/mv_playback.dart';
 import '../../services/comment_models.dart';
 import '../../services/kugou_comment_service.dart';
@@ -41,8 +42,6 @@ import '../widgets/lyric_style_sheet.dart';
 import '../widgets/player_artwork_background.dart';
 import '../widgets/playback_speed_sheet.dart';
 import '../widgets/playback_queue_sheet.dart';
-import '../widgets/playback_queue_manager.dart';
-import '../widgets/liquid_glass_ui.dart';
 import '../widgets/sleep_timer_sheet.dart';
 import '../widgets/song_action_sheets.dart';
 import '../widgets/toast.dart';
@@ -82,14 +81,12 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   static const _screenChannel = MethodChannel('kgka_music_hl/screen');
   Song? _currentSong;
-  String? _lastPlaybackError;
   bool _isScreenOn = false;
 
   @override
   void initState() {
     super.initState();
     _currentSong = widget.player.currentSong;
-    _lastPlaybackError = widget.player.errorMessage;
     widget.player.addListener(_onPlayerStateChanged);
     if (widget.player.keepScreenOnEnabled) {
       unawaited(_setKeepScreenOn(true));
@@ -112,13 +109,6 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _onPlayerStateChanged() {
     final newSong = widget.player.currentSong;
-    final error = widget.player.errorMessage;
-    if (error != _lastPlaybackError) {
-      _lastPlaybackError = error;
-      if (error != null && error.isNotEmpty) {
-        Toast.error(error);
-      }
-    }
     final keepScreenOn = widget.player.keepScreenOnEnabled;
     if (_isScreenOn != keepScreenOn) {
       _isScreenOn = keepScreenOn;
@@ -174,145 +164,62 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Future<void> _showQueue(BuildContext context) async {
-    final size = MediaQuery.sizeOf(context);
-    final isWatch = AdaptiveLayout.isWatchSize(size) && size.longestSide < 600;
-    final isWideLayout =
-        AdaptiveLayout.isTablet(context) ||
-        (size.width > size.height && !isWatch);
-    if (isWideLayout) {
-      await showPlaybackQueuePanel(context: context, player: widget.player);
-      return;
-    }
-    final scrollController = ScrollController();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!scrollController.hasClients) return;
-      scrollController.jumpTo(
-        (widget.player.currentIndex * 72.0).clamp(
-          0.0,
-          scrollController.position.maxScrollExtent,
-        ),
-      );
-    });
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: false,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => LiquidGlassListSurface(
-        child: SafeArea(
-          child: Column(
-            children: [
-              SizedBox(
-                height: 32,
-                child: Center(
-                  child: Container(
-                    width: 34,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurfaceVariant.withValues(alpha: .36),
-                      borderRadius: BorderRadius.circular(2),
+  Future<void> _showQueue(BuildContext context) =>
+      showPlaybackQueuePanel(context: context, player: widget.player);
+}
+
+class _PlaybackErrorNotice extends StatelessWidget {
+  const _PlaybackErrorNotice({required this.player});
+
+  final PlayerController player;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: player,
+      builder: (context, _) {
+        final error = player.errorMessage;
+        if (error == null ||
+            error.isEmpty ||
+            (player.isPlaying &&
+                error != PlaybackFailure.audioFocusUnavailable)) {
+          return const SizedBox.shrink();
+        }
+        final colors = Theme.of(context).colorScheme;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Material(
+            color: colors.errorContainer,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 12, right: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        error,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: colors.onErrorContainer),
+                      ),
                     ),
                   ),
-                ),
+                  TextButton(
+                    onPressed: player.isPreparing ? null : player.play,
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.onErrorContainer,
+                    ),
+                    child: const Text('重试'),
+                  ),
+                ],
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () =>
-                      showPlaybackQueueManager(sheetContext, widget.player),
-                  icon: const Icon(Icons.edit_note_rounded),
-                  label: const Text('管理队列'),
-                ),
-              ),
-              Expanded(
-                child: AnimatedBuilder(
-                  animation: widget.player,
-                  builder: (context, _) {
-                    final queue = widget.player.queue;
-                    final activeIndex = widget.player.currentIndex;
-                    return ListView.builder(
-                      controller: scrollController,
-                      itemCount: queue.length,
-                      itemBuilder: (context, index) {
-                        final song = queue[index];
-                        final active = activeIndex == index;
-                        final colors = Theme.of(context).colorScheme;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          child: Material(
-                            color: active
-                                ? colors.primaryContainer.withValues(alpha: .98)
-                                : Colors.transparent,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              side: active
-                                  ? BorderSide(
-                                      color: colors.primary.withValues(
-                                        alpha: .72,
-                                      ),
-                                      width: 1.5,
-                                    )
-                                  : BorderSide.none,
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: ListTile(
-                              selected: active,
-                              leading: SongArtwork(song: song, size: 44),
-                              title: active
-                                  ? MarqueeText(
-                                      text: song.title,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    )
-                                  : Text(
-                                      song.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                              subtitle: Text(
-                                active ? '${song.artist} · 正在播放' : song.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: active
-                                    ? TextStyle(
-                                        color: colors.primary,
-                                        fontWeight: FontWeight.w600,
-                                      )
-                                    : null,
-                              ),
-                              onTap: () {
-                                AppHaptics.selectionClick();
-                                Navigator.of(context).pop();
-                                widget.player.playSong(
-                                  song,
-                                  queue: queue,
-                                  preservePersonalFmSession:
-                                      widget.player.isPersonalFmActive,
-                                );
-                              },
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
-    scrollController.dispose();
   }
 }
 
@@ -433,6 +340,7 @@ class _PlayerBodyState extends State<_PlayerBody> {
                             _lyricPageKey.currentState?._showLyricSettings(),
                         compact: isWatch,
                       ),
+                    _PlaybackErrorNotice(player: widget.player),
                     Expanded(
                       child: isWideLayout
                           ? _LandscapePlayerContent(
@@ -637,9 +545,9 @@ class _LandscapePlayerContent extends StatelessWidget {
           constraints.maxWidth - padding.horizontal - columnGap,
         );
         final defaultLeftWidth = columnSpace * 10 / 23;
-        // Leave room for all seven actions even on narrow portrait tablets.
+        // Leave room for all six actions even on narrow portrait tablets.
         final leftWidth = tabletActions
-            ? math.max(defaultLeftWidth, math.min(7 * 44.0, columnSpace * .65))
+            ? math.max(defaultLeftWidth, math.min(6 * 44.0, columnSpace * .65))
             : defaultLeftWidth;
         return Padding(
           padding: padding,
@@ -714,9 +622,7 @@ class _LandscapePlayerContent extends StatelessWidget {
                                             compact: compact,
                                           ),
                                         );
-                                        Widget buildActions(
-                                          MusicVideo? video,
-                                        ) => _PosterActions(
+                                        final actions = _PosterActions(
                                           player: player,
                                           auth: auth,
                                           song: song,
@@ -724,18 +630,12 @@ class _LandscapePlayerContent extends StatelessWidget {
                                               .currentState
                                               ?._showLyricSettings(),
                                           showComment: true,
+                                          showDownload: false,
                                           vertical: sideActions,
                                           singleRow: tabletActions,
-                                          video: video,
+                                          showMv:
+                                              song.source == SongSource.kugou,
                                         );
-                                        final actions = tabletActions
-                                            ? _TabletPosterActions(
-                                                key: ObjectKey(song),
-                                                player: player,
-                                                song: song,
-                                                builder: buildActions,
-                                              )
-                                            : buildActions(null);
                                         if (sideActions) {
                                           return Row(
                                             crossAxisAlignment:
@@ -747,7 +647,11 @@ class _LandscapePlayerContent extends StatelessWidget {
                                               const SizedBox(width: 12),
                                               SizedBox(
                                                 width:
-                                                    (5 /
+                                                    ((song.source ==
+                                                                    SongSource
+                                                                        .kugou
+                                                                ? 6
+                                                                : 4) /
                                                             math.max(
                                                               1,
                                                               ((height + 4) /
@@ -841,6 +745,7 @@ class _LandscapePlayerContent extends StatelessWidget {
                       onSearch: onSearch,
                       onLyricSettings: () =>
                           lyricKey.currentState?._showLyricSettings(),
+                      showDownloadInMore: true,
                     )._showMoreSheet(context),
                     compact: compact,
                   ),
@@ -1547,6 +1452,7 @@ class _TopBar extends StatelessWidget {
     required this.onSearch,
     this.onLyricSettings,
     this.compact = false,
+    this.showDownloadInMore = false,
   });
 
   final PlayerController player;
@@ -1556,6 +1462,7 @@ class _TopBar extends StatelessWidget {
   final ValueChanged<Song> onArtistTap;
   final VoidCallback onSearch;
   final VoidCallback? onLyricSettings;
+  final bool showDownloadInMore;
 
   /// 手表等极小屏：压缩内边距与按钮尺寸，避免横向溢出。
   final bool compact;
@@ -1670,6 +1577,17 @@ class _TopBar extends StatelessWidget {
       compactGrid: true,
       showSongHeader: false,
       actions: [
+        if (showDownloadInMore)
+          SongSheetAction(
+            icon: Icons.file_download_outlined,
+            title: '下载歌曲',
+            isGrid: true,
+            onTap: () => downloadSongWithFeedback(
+              downloads: player.downloadController,
+              song: song,
+              quality: player.audioQuality,
+            ),
+          ),
         if (onLyricSettings != null)
           SongSheetAction(
             icon: Icons.text_fields_rounded,
@@ -1849,8 +1767,7 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
         final bottomPadding = compact ? 12.0 : 24.0;
         final contentWidth = constraints.maxWidth - horizontalPadding * 2;
         final lyricCompact = constraints.maxHeight < 540;
-        final controlsWidth = constraints.maxWidth - 12;
-        final controlsLayout = _largePosterControlsLayout(controlsWidth);
+        final controlsLayout = _largePosterControlsLayout(contentWidth);
         final controlsGap = compact ? 10.0 : 16.0;
         // 先完整预算动作行、进度（含时间）和大按钮，再分配封面与歌词空间。
         final controlsHeight =
@@ -1944,7 +1861,7 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
               ),
               SizedBox(height: controlsGap),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
                 child: _Controls(
                   player: widget.player,
                   bright: true,
@@ -2806,97 +2723,104 @@ class _LyricPlayerPageState extends State<_LyricPlayerPage>
   }
 }
 
-class _TabletPosterActions extends StatefulWidget {
-  const _TabletPosterActions({
+class _ProgressMvButton extends StatefulWidget {
+  const _ProgressMvButton({
     super.key,
     required this.player,
     required this.song,
-    required this.builder,
-  });
-
-  final PlayerController player;
-  final Song song;
-  final Widget Function(MusicVideo?) builder;
-
-  @override
-  State<_TabletPosterActions> createState() => _TabletPosterActionsState();
-}
-
-class _TabletPosterActionsState extends State<_TabletPosterActions> {
-  late final Future<MusicVideo?> _video = widget.player.api.mv.forSong(
-    widget.song,
-  );
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<MusicVideo?>(
-    future: _video,
-    builder: (context, snapshot) => widget.builder(snapshot.data),
-  );
-}
-
-class _ProgressMvButton extends StatelessWidget {
-  const _ProgressMvButton({
-    required this.player,
-    required this.song,
-    required this.video,
+    this.video,
   });
 
   static const buttonWidth = 48.0;
   final PlayerController player;
   final Song song;
-  final MusicVideo video;
+  final MusicVideo? video;
+
+  @override
+  State<_ProgressMvButton> createState() => _ProgressMvButtonState();
+}
+
+class _ProgressMvButtonState extends State<_ProgressMvButton> {
+  bool _opening = false;
 
   bool get _isCurrentSong {
-    final current = player.currentSong;
+    final song = widget.song;
+    final current = widget.player.currentSong;
     return current?.source == song.source &&
         current?.id == song.id &&
         current?.hash == song.hash;
   }
 
+  Future<void> _open() async {
+    if (_opening || !_isCurrentSong) return;
+    setState(() => _opening = true);
+    final player = widget.player;
+    final song = widget.song;
+    bool isActive() =>
+        mounted && identical(widget.song, song) && _isCurrentSong;
+    try {
+      final video = widget.video ?? await player.api.mv.forSong(song);
+      if (!mounted || !isActive()) return;
+      if (video == null) {
+        Toast.show('当前歌曲暂无可用 MV');
+        return;
+      }
+      await playMusicVideo(
+        context: context,
+        service: player.api.mv,
+        video: video,
+        onBeforePlay: player.pause,
+        isActive: isActive,
+      );
+    } catch (_) {
+      if (isActive()) Toast.error('MV 查询暂时不可用，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: '播放 MV',
-    constraints: const BoxConstraints.tightFor(width: buttonWidth, height: 48),
+    constraints: const BoxConstraints.tightFor(
+      width: _ProgressMvButton.buttonWidth,
+      height: 48,
+    ),
     padding: EdgeInsets.zero,
     iconSize: 20,
     color: Colors.white.withValues(alpha: .60),
     // 用「MV」文字标签代替线条图标：歌词页/播放球上更小，纯图标几乎看不清。
     // 尺寸与右侧评论气泡（27 宽、气泡高 22.7）对齐，两个图标并排时
     // 主体量级一致，不会被其中一个压过去。
-    icon: Container(
-      width: 30,
-      height: 20,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(5.5),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: .58),
-          width: 1.15,
-        ),
-      ),
-      child: Text(
-        'MV',
-        style: TextStyle(
-          fontSize: 10.5,
-          height: 1,
-          fontWeight: FontWeight.w800,
-          letterSpacing: .5,
-          color: Colors.white.withValues(alpha: .90),
-        ),
-      ),
-    ),
-    onPressed: _playerHapticAction(
-      () => unawaited(
-        playMusicVideo(
-          context: context,
-          service: player.api.mv,
-          video: video,
-          onBeforePlay: player.pause,
-          isActive: () => context.mounted && _isCurrentSong,
-        ),
-      ),
-    ),
+    icon: _opening
+        ? const SizedBox.square(
+            dimension: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Container(
+            width: 30,
+            height: 20,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: .12),
+              borderRadius: BorderRadius.circular(5.5),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: .58),
+                width: 1.15,
+              ),
+            ),
+            child: Text(
+              'MV',
+              style: TextStyle(
+                fontSize: 10.5,
+                height: 1,
+                fontWeight: FontWeight.w800,
+                letterSpacing: .5,
+                color: Colors.white.withValues(alpha: .90),
+              ),
+            ),
+          ),
+    onPressed: _opening ? null : _playerHapticAction(() => unawaited(_open())),
   );
 }
 
@@ -2989,9 +2913,7 @@ class _ProgressCommentButtonState extends State<_ProgressCommentButton> {
           child: SizedBox(
             width: _ProgressCommentButton.buttonWidth,
             height: 48,
-            child: Center(
-              child: CommentBubbleIcon(count: count),
-            ),
+            child: Center(child: CommentBubbleIcon(count: count)),
           ),
         ),
       ),
@@ -4003,9 +3925,10 @@ class _PosterActions extends StatelessWidget {
     required this.song,
     this.onLyricSettings,
     this.showComment = false,
+    this.showDownload = true,
     this.vertical = false,
     this.singleRow = false,
-    this.video,
+    this.showMv = false,
   });
 
   final PlayerController player;
@@ -4013,9 +3936,10 @@ class _PosterActions extends StatelessWidget {
   final Song song;
   final VoidCallback? onLyricSettings;
   final bool showComment;
+  final bool showDownload;
   final bool vertical;
   final bool singleRow;
-  final MusicVideo? video;
+  final bool showMv;
 
   @override
   Widget build(BuildContext context) {
@@ -4081,7 +4005,9 @@ class _PosterActions extends StatelessWidget {
                                     Icon(
                                       Icons.mic_rounded,
                                       size: 14,
-                                      color: Colors.white.withValues(alpha: .92),
+                                      color: Colors.white.withValues(
+                                        alpha: .92,
+                                      ),
                                     ),
                                     const SizedBox(width: 3),
                                     Text(
@@ -4108,7 +4034,10 @@ class _PosterActions extends StatelessWidget {
                                 final enabled = await player
                                     .toggleAccompaniment();
                                 if (context.mounted &&
-                                    identical(player.currentSong, requestedSong)) {
+                                    identical(
+                                      player.currentSong,
+                                      requestedSong,
+                                    )) {
                                   if (enabled) {
                                     Toast.show(
                                       player.isAccompaniment
@@ -4179,49 +4108,50 @@ class _PosterActions extends StatelessWidget {
                     ),
                     onTap: () => _showAudioQualityPicker(context, player),
                   ),
-                  _PosterActionButton(
-                    tooltip: downloaded
-                        ? '已下载'
-                        : downloading
-                        ? '正在下载'
-                        : '下载歌曲',
-                    icon: downloading
-                        ? SizedBox.square(
-                            dimension: 22,
-                            child: CircularProgressIndicator(
-                              value: (entry?.progress ?? 0) > 0
-                                  ? entry!.progress
-                                  : null,
-                              strokeWidth: 2,
-                              color: Colors.white70,
+                  if (showDownload)
+                    _PosterActionButton(
+                      tooltip: downloaded
+                          ? '已下载'
+                          : downloading
+                          ? '正在下载'
+                          : '下载歌曲',
+                      icon: downloading
+                          ? SizedBox.square(
+                              dimension: 22,
+                              child: CircularProgressIndicator(
+                                value: (entry?.progress ?? 0) > 0
+                                    ? entry!.progress
+                                    : null,
+                                strokeWidth: 2,
+                                color: Colors.white70,
+                              ),
+                            )
+                          : Icon(
+                              downloaded
+                                  ? Icons.download_done_rounded
+                                  : Icons.file_download_outlined,
+                              size: 26,
                             ),
-                          )
-                        : Icon(
-                            downloaded
-                                ? Icons.download_done_rounded
-                                : Icons.file_download_outlined,
-                            size: 26,
-                          ),
-                    onTap: () => downloadSongWithFeedback(
-                      downloads: downloads,
-                      song: song,
-                      quality: player.audioQuality,
+                      onTap: () => downloadSongWithFeedback(
+                        downloads: downloads,
+                        song: song,
+                        quality: player.audioQuality,
+                      ),
                     ),
-                  ),
                   if (onLyricSettings != null)
                     _PosterActionButton(
                       tooltip: '歌词显示与字体设置',
                       icon: const Icon(Icons.text_fields_rounded, size: 26),
                       onTap: onLyricSettings!,
                     ),
-                  if (showComment)
-                    _PosterActionButton(
-                      tooltip: '查看评论',
-                      icon: const Icon(Icons.comment_outlined, size: 23),
-                      onTap: () => openCommentPage(context, song, auth: auth),
+                  if (showMv)
+                    _ProgressMvButton(
+                      key: ObjectKey(song),
+                      player: player,
+                      song: song,
                     ),
-                  if (video case final mv?)
-                    _ProgressMvButton(player: player, song: song, video: mv),
+                  if (showComment)
+                    _ProgressCommentButton(song: song, auth: auth),
                 ];
                 if (vertical) {
                   return Wrap(

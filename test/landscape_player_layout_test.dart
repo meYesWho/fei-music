@@ -13,6 +13,8 @@ import 'package:kgka_music_hl/services/music_api.dart';
 import 'package:kgka_music_hl/services/music_audio_handler.dart';
 import 'package:kgka_music_hl/ui/pages/player_page.dart';
 import 'package:kgka_music_hl/ui/pages/search_page.dart';
+import 'package:kgka_music_hl/ui/widgets/comment_bubble_icon.dart';
+import 'package:kgka_music_hl/ui/widgets/toast.dart';
 
 void main() {
   for (final scenario in [
@@ -38,7 +40,12 @@ void main() {
         final theme = ThemeController();
         await theme.load();
         final client = ApiClient(
-          client: MockClient((_) async => http.Response('{}', 200)),
+          client: MockClient((request) async {
+            if (request.url.path.endsWith('/search')) {
+              return http.Response('{"songs":[]}', 200);
+            }
+            return http.Response('{}', 200);
+          }),
         );
         final player = PlayerController(MusicApi(client), MusicAudioHandler());
         await player.settingsRestored;
@@ -54,6 +61,7 @@ void main() {
         ]);
         await tester.pumpWidget(
           MaterialApp(
+            navigatorKey: Toast.navigatorKey,
             home: PlayerPage(player: player, auth: auth),
           ),
         );
@@ -62,16 +70,31 @@ void main() {
         expect(find.text('HQ'), findsOneWidget);
         final mv = find.byTooltip('播放 MV');
         final tablet = scenario.size.shortestSide >= 600 && !scenario.car;
-        if (!tablet || !scenario.hasMv) expect(mv, findsNothing);
+        expect(mv.hitTestable(), findsOneWidget);
+        expect(find.byTooltip('下载歌曲'), findsNothing);
+        final comments = find.byTooltip('查看评论');
+        expect(
+          find.descendant(
+            of: comments,
+            matching: find.byType(CommentBubbleIcon),
+          ),
+          findsOneWidget,
+        );
+        final mvCenter = tester.getCenter(mv);
+        final commentCenter = tester.getCenter(comments);
+        if ((mvCenter.dy - commentCenter.dy).abs() < 1) {
+          expect(mvCenter.dx, lessThan(commentCenter.dx));
+        } else {
+          expect(mvCenter.dy, lessThan(commentCenter.dy));
+        }
         if (tablet) {
           final actionTooltips = [
             '播放伴奏',
             '添加到歌单',
             '当前音质：高品质，点击切换',
-            '下载歌曲',
             '歌词显示与字体设置',
+            '播放 MV',
             '查看评论',
-            if (scenario.hasMv) '播放 MV',
           ];
           Rect? previous;
           for (final tooltip in actionTooltips) {
@@ -85,6 +108,13 @@ void main() {
               expect(rect.left, greaterThanOrEqualTo(previous.right - .5));
             }
             previous = rect;
+          }
+          if (!scenario.hasMv) {
+            await tester.tap(mv);
+            await tester.pumpAndSettle();
+            expect(find.text('当前歌曲暂无可用 MV'), findsOneWidget);
+            await tester.pump(const Duration(seconds: 2));
+            await tester.pumpAndSettle();
           }
         }
         expect(find.byIcon(Icons.graphic_eq_rounded), findsNothing);
@@ -117,7 +147,7 @@ void main() {
         if (scenario.size.width > scenario.size.height) {
           expect(favoriteRect.left, greaterThan(scenario.size.width / 2));
         }
-        for (final tooltip in ['添加到歌单', '下载歌曲', '歌词显示与字体设置', '查看评论']) {
+        for (final tooltip in ['添加到歌单', '歌词显示与字体设置']) {
           final action = find.byTooltip(tooltip);
           expect(action, findsOneWidget);
           final icon = find
@@ -135,8 +165,8 @@ void main() {
             for (final tooltip in [
               '添加到歌单',
               '当前音质：高品质，点击切换',
-              '下载歌曲',
               '歌词显示与字体设置',
+              '播放 MV',
               '查看评论',
             ])
               tester.getRect(find.byTooltip(tooltip)),
@@ -159,6 +189,15 @@ void main() {
           await tester.binding.handlePopRoute();
           await tester.pumpAndSettle();
         }
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        final download = find.text('下载歌曲').hitTestable();
+        expect(download, findsOneWidget);
+        await tester.tap(download);
+        await tester.pumpAndSettle();
+        expect(find.text('下载服务正在准备，请稍后重试'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('歌词显示与字体设置'));
         await tester.pumpAndSettle();
         expect(find.text('歌词样式'), findsOneWidget);

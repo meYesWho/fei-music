@@ -40,13 +40,13 @@ class MusicApplication : Application() {
         if (Looper.myLooper() == Looper.getMainLooper() &&
             service.component?.className == "com.ryanheise.audioservice.AudioService" &&
             audioBindings.defer(connection) {
-                Log.i("MusicStartup", "audio binding after first frame: ${SystemClock.uptimeMillis() - startedAt}ms")
+                Log.i("MusicStartup", "deferred audio binding: ${SystemClock.uptimeMillis() - startedAt}ms")
                 super.bindService(service, connection, flags)
             }
         ) {
-            // A service-only launch has no Activity frame; it must still connect.
+            // A media client can launch the service with no visible Activity.
             handler.removeCallbacks(releaseBindings)
-            if (!waitingForActivityFrame) handler.postDelayed(releaseBindings, 1500)
+            handler.postDelayed(releaseBindings, 1500)
             return true
         }
         return super.bindService(service, connection, flags)
@@ -66,7 +66,6 @@ class MusicApplication : Application() {
 
     fun onUiLaunchStarted() {
         waitingForActivityFrame = true
-        handler.removeCallbacks(releaseBindings)
     }
 
     fun onUiLaunchEnded() {

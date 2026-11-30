@@ -84,6 +84,9 @@ private actor LiveActivityManager {
   private var activity: Activity<NowPlayingActivityAttributes>?
   private var artworkURL: URL?
   private var artworkFileName: String?
+  private var artworkTask: Task<Void, Never>?
+  private var artworkRevision = 0
+  private var latestState: NowPlayingActivityAttributes.ContentState?
   private var generation = 0
   private var endingActivityGenerations: [String: Int] = [:]
 
@@ -104,47 +107,56 @@ private actor LiveActivityManager {
       endingActivityGenerations[$0.id] == nil
     }
 
-    var coverFileName: String?
-    if let artworkURL {
-      if self.artworkURL == artworkURL,
-         let artworkFileName,
-         coverFileExists(fileName: artworkFileName) {
-        coverFileName = artworkFileName
-      } else {
-        let encoded = await downloadArtwork(from: artworkURL)
-        guard requestGeneration == generation else { return }
-        if let encoded,
-           let storedFileName = writeArtwork(
-             encoded,
-             generation: requestGeneration
-           ) {
-          self.artworkURL = artworkURL
-          artworkFileName = storedFileName
-          coverFileName = storedFileName
-        } else {
-          self.artworkURL = nil
-          artworkFileName = nil
-          removeCachedArtwork()
-        }
-      }
-    } else {
-      self.artworkURL = nil
-      artworkFileName = nil
-      removeCachedArtwork()
-    }
-
-    guard requestGeneration == generation else { return }
+    prepareArtwork(for: artworkURL)
 
     let state = NowPlayingActivityAttributes.ContentState(
       title: title,
       artist: artist,
       lyric: lyric,
-      coverFileName: coverFileName
+      coverFileName: artworkFileName
     )
+    latestState = state
+    await publish(state, generation: requestGeneration)
+  }
+
+  private func prepareArtwork(for url: URL?) {
+    let cachedFileMissing = artworkFileName.map { !coverFileExists(fileName: $0) } ?? false
+    guard artworkURL != url || cachedFileMissing else { return }
+    artworkTask?.cancel()
+    artworkTask = nil
+    artworkRevision += 1
+    let revision = artworkRevision
+    artworkURL = url
+    artworkFileName = nil
+
+    guard let url else { return }
+    artworkTask = Task {
+      let data = await downloadArtwork(from: url)
+      guard !Task.isCancelled, artworkRevision == revision else { return }
+      artworkTask = nil
+      guard let data, let latestState else { return }
+      guard let fileName = writeArtwork(data, generation: generation) else { return }
+      artworkFileName = fileName
+      let state = NowPlayingActivityAttributes.ContentState(
+        title: latestState.title,
+        artist: latestState.artist,
+        lyric: latestState.lyric,
+        coverFileName: fileName
+      )
+      self.latestState = state
+      generation += 1
+      await publish(state, generation: generation)
+    }
+  }
+
+  private func publish(
+    _ state: NowPlayingActivityAttributes.ContentState,
+    generation requestGeneration: Int
+  ) async {
     if let activity {
       await activity.update(using: state)
       guard requestGeneration == generation else { return }
-      removeCachedArtwork(except: coverFileName)
+      removeCachedArtwork(except: state.coverFileName)
       return
     }
     do {
@@ -153,7 +165,7 @@ private actor LiveActivityManager {
         contentState: state,
         pushType: nil
       )
-      removeCachedArtwork(except: coverFileName)
+      removeCachedArtwork(except: state.coverFileName)
     } catch {
       NSLog("Unable to start Live Activity: %@", error.localizedDescription)
     }
@@ -162,6 +174,8 @@ private actor LiveActivityManager {
   func end() async {
     generation += 1
     let endGeneration = generation
+    prepareArtwork(for: nil)
+    latestState = nil
     let activities = Activity<NowPlayingActivityAttributes>.activities
     for endingActivity in activities {
       endingActivityGenerations[endingActivity.id] = endGeneration
@@ -175,8 +189,6 @@ private actor LiveActivityManager {
     }
     guard endGeneration == generation else { return }
     activity = nil
-    artworkURL = nil
-    artworkFileName = nil
     removeCachedArtwork()
   }
 

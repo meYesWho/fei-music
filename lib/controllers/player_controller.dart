@@ -134,6 +134,19 @@ class PlayerController extends ChangeNotifier {
       onToggle: togglePlay,
       onSeek: seek,
     );
+    _audioHandler.onPlayMediaId = (mediaId) async {
+      final current = currentSong;
+      if (current != null &&
+          (current.hash.isEmpty ? current.id : current.hash) == mediaId) {
+        await play();
+        return;
+      }
+      final song = queue
+          .where((song) => (song.hash.isEmpty ? song.id : song.hash) == mediaId)
+          .firstOrNull;
+      if (song == null) return;
+      await playSong(song);
+    };
     _desktopLyrics.setVisibilityChangedHandler(_handleDesktopLyricsVisibility);
     _positionSub = audioPlayer.positionStream.listen((value) {
       if (!_isSeeking && !_isChangingSource) {
@@ -247,6 +260,7 @@ class PlayerController extends ChangeNotifier {
   int? _interruptedIntentRevision;
   bool _resumeInterruptedPlayback = false;
   bool _iosAudioInterrupted = false;
+  int _iosInterruptionRevision = 0;
   final Stopwatch _positionClock = Stopwatch();
   // 平滑位置的上一次取值：用于过滤位置流的小幅倒退（音频缓冲/时钟抖动），
   // 避免歌词高亮和卡拉OK进度出现回跳。seek/换歌的大跨度回退会重建基线。
@@ -429,7 +443,8 @@ class PlayerController extends ChangeNotifier {
   bool bassBoostEnabled = false;
   double bassBoostStrength = 0.45;
   bool audioInterruptionEnabled = true;
-  bool autoResumeAfterInterruption = false;
+  bool autoResumeAfterInterruption =
+      defaultTargetPlatform == TargetPlatform.iOS;
   bool autoPlayOnDeviceConnected = false;
   bool volumeNormalizationEnabled = false;
   bool _isVolumeNormalizationSupported = false;
@@ -741,7 +756,7 @@ class PlayerController extends ChangeNotifier {
         final playUrl = await _resolvePlayUrl(song);
         if (loadSerial != _songLoadSerial) return;
         if (playUrl.url.isEmpty) {
-          throw Exception(
+          throw PlaybackFailure(
             song.isCloudDrive
                 ? '云盘歌曲暂时没有可播放地址'
                 : song.source == SongSource.netease
@@ -760,6 +775,7 @@ class PlayerController extends ChangeNotifier {
       );
       if (loadSerial != _songLoadSerial) return;
       _originalPlaybackUrl = url;
+      _pushBluetoothLyricForCurrentLine(force: true);
       errorMessage = null; // 当前音源加载成功，清除被切换掉的旧音源错误。
       if (startPosition > Duration.zero) {
         await _audioHandler.seekFromController(_clampPosition(startPosition));
@@ -783,7 +799,7 @@ class PlayerController extends ChangeNotifier {
       errorMessage = PlaybackFailure.messageFor(error);
       isPreparing = false;
       notifyListeners();
-      _scheduleFailureSkip(loadSerial);
+      if (automaticRecovery) _scheduleFailureSkip(loadSerial);
     } finally {
       if (loadSerial == _songLoadSerial) {
         _isChangingSource = false;
@@ -1205,6 +1221,7 @@ class PlayerController extends ChangeNotifier {
         lyrics = lines;
         notifyListeners();
         _syncDesktopLyrics();
+        if (lines.isNotEmpty) _pushBluetoothLyricForCurrentLine(force: true);
       }
       return;
     }
@@ -1226,6 +1243,7 @@ class PlayerController extends ChangeNotifier {
           lyrics = cached.data;
           notifyListeners();
           _syncDesktopLyrics();
+          if (lyrics.isNotEmpty) _pushBluetoothLyricForCurrentLine(force: true);
         }
       } catch (_) {}
     }
@@ -1240,6 +1258,7 @@ class PlayerController extends ChangeNotifier {
       if (!listEquals(lyrics, fresh)) {
         lyrics = fresh;
         notifyListeners();
+        if (fresh.isNotEmpty) _pushBluetoothLyricForCurrentLine(force: true);
       }
       // 只缓存有效歌词，临时空响应下次切回时仍可重试。
       if (cache != null && fresh.isNotEmpty) {
@@ -1261,6 +1280,10 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> togglePlay() async {
+    if (_iosAudioInterrupted && !isPreparing) {
+      await play();
+      return;
+    }
     _playbackIntentRevision++;
     try {
       if (isPreparing) {
@@ -1270,38 +1293,46 @@ class PlayerController extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      if (audioPlayer.playing) {
+      if (audioPlayer.playing &&
+          errorMessage != PlaybackFailure.audioFocusUnavailable) {
         _playWhenReady = false;
         await _audioHandler.pauseFromController();
         unawaited(_persistQueueState());
       } else {
-        final song = currentSong;
-        if (song != null &&
-            (errorMessage != null ||
-                audioPlayer.processingState == ProcessingState.idle)) {
-          await playSong(
-            song,
-            preservePersonalFmSession: _isPersonalFmActive,
-            startPosition: smoothPosition,
-          );
-          return;
-        }
-        errorMessage = null;
-        _playWhenReady = true;
-        _rememberPlaybackRequestDuringInterruption();
-        if (audioPlayer.processingState == ProcessingState.completed) {
-          await _audioHandler.seekFromController(Duration.zero);
-          // A cancelled continuation may have consumed this chapter's earlier
-          // completion. Replaying it must allow a fresh completion event.
-          _completedSongHash = null;
-        }
-        await _startAudioIfAllowed();
+        await _playCurrentSource();
       }
     } catch (error) {
       errorMessage = PlaybackFailure.messageFor(error);
       notifyListeners();
       _scheduleFailureSkip(_songLoadSerial);
     }
+  }
+
+  Future<void> _playCurrentSource({bool audioSessionActive = false}) async {
+    final song = currentSong;
+    final focusDenied = errorMessage == PlaybackFailure.audioFocusUnavailable;
+    if (song != null &&
+        ((!focusDenied && errorMessage != null) ||
+            audioPlayer.processingState == ProcessingState.idle)) {
+      await playSong(
+        song,
+        preservePersonalFmSession: _isPersonalFmActive,
+        startPosition: _pendingResumePosition ?? smoothPosition,
+      );
+      return;
+    }
+    if (!focusDenied) errorMessage = null;
+    _playWhenReady = true;
+    if (audioPlayer.processingState == ProcessingState.completed) {
+      await _audioHandler.seekFromController(Duration.zero);
+      // A cancelled continuation may have consumed this chapter's earlier
+      // completion. Replaying it must allow a fresh completion event.
+      _completedSongHash = null;
+    }
+    await _startAudioIfAllowed(
+      audioSessionActive: audioSessionActive,
+      restartOutput: focusDenied && audioPlayer.playing,
+    );
   }
 
   /// 当前歌曲是否支持高潮片段。
@@ -1371,10 +1402,14 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> play() async {
     _playbackIntentRevision++;
+    _failureSkipTimer?.cancel();
     if (_iosAudioInterrupted) {
       _playWhenReady = true;
       _rememberPlaybackRequestDuringInterruption();
       notifyListeners();
+      if (!isPreparing) {
+        await _resumeIosInterruptedPlayback(allowInBackground: true);
+      }
       return;
     }
     if (isPreparing) {
@@ -1382,7 +1417,8 @@ class PlayerController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (!audioPlayer.playing) {
+    if (!audioPlayer.playing ||
+        errorMessage == PlaybackFailure.audioFocusUnavailable) {
       await togglePlay();
     }
   }
@@ -1519,6 +1555,7 @@ class PlayerController extends ChangeNotifier {
         nextSong,
         queue: queue,
         preservePersonalFmSession: _isPersonalFmActive,
+        automaticRecovery: true,
       );
     } finally {
       _isHandlingCompletion = false;
@@ -1737,8 +1774,10 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _handleIosInterruption(AudioInterruptionEvent event) {
-    _autoResumeTimer?.cancel();
     if (event.begin) {
+      _autoResumeTimer?.cancel();
+      _iosInterruptionRevision++;
+      if (_iosAudioInterrupted) return;
       _iosAudioInterrupted = true;
       _interruptedSong = currentSong;
       _interruptedIntentRevision = _playbackIntentRevision;
@@ -1751,23 +1790,20 @@ class PlayerController extends ChangeNotifier {
       unawaited(_audioHandler.pauseFromController());
       return;
     }
-    _iosAudioInterrupted = false;
-    final song = _interruptedSong;
-    final revision = _interruptedIntentRevision;
-    final shouldResume =
-        _resumeInterruptedPlayback && event.type == AudioInterruptionType.pause;
-    _resumeInterruptedPlayback = false;
-    _interruptedSong = null;
-    _interruptedIntentRevision = null;
-    if (!shouldResume) return;
+    if (!_iosAudioInterrupted || event.type != AudioInterruptionType.pause) {
+      return;
+    }
+    if (!_resumeInterruptedPlayback ||
+        _interruptedIntentRevision != _playbackIntentRevision) {
+      _clearIosInterruption();
+      return;
+    }
+    // The system permits an automatic attempt even while backgrounded.
+    _autoResumeTimer?.cancel();
     _autoResumeTimer = Timer(const Duration(milliseconds: 500), () {
-      if (!_isDisposed &&
-          identical(currentSong, song) &&
-          revision == _playbackIntentRevision &&
-          !isPlaying) {
-        _playWhenReady = true;
-        if (!isPreparing) unawaited(_startAudioIfAllowed());
-      }
+      unawaited(
+        _resumeIosInterruptedPlayback(allowInBackground: true, retry: true),
+      );
     });
   }
 
@@ -1778,9 +1814,108 @@ class PlayerController extends ChangeNotifier {
     _resumeInterruptedPlayback = true;
   }
 
-  Future<void> _startAudioIfAllowed() async {
-    if (_iosAudioInterrupted) return;
+  Future<void> _startAudioIfAllowed({
+    bool audioSessionActive = false,
+    bool restartOutput = false,
+  }) async {
+    if (_iosAudioInterrupted) {
+      await _resumeIosInterruptedPlayback();
+      return;
+    }
+    final intent = _playbackIntentRevision;
+    final load = _songLoadSerial;
+    final interruption = _iosInterruptionRevision;
+    bool isCurrent() =>
+        !_isDisposed &&
+        intent == _playbackIntentRevision &&
+        load == _songLoadSerial &&
+        interruption == _iosInterruptionRevision;
+    final mobile =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.android;
+    if (!audioSessionActive && mobile) {
+      final activated = await _activatePlaybackSession();
+      if (!isCurrent()) return;
+      if (!activated) {
+        _playWhenReady = false;
+        _reportAudioFocusFailure();
+        return;
+      }
+    }
+    if (restartOutput) {
+      await _audioHandler.pauseFromController();
+      if (!isCurrent()) return;
+    }
+    final hadFocusFailure =
+        errorMessage == PlaybackFailure.audioFocusUnavailable;
+    if (hadFocusFailure) errorMessage = null;
     await _audioHandler.playFromController();
+    if (hadFocusFailure && isCurrent()) notifyListeners();
+  }
+
+  Future<bool> _activatePlaybackSession() async {
+    try {
+      final session = _audioSession ?? await AudioSession.instance;
+      return await session.setActive(true);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _reportAudioFocusFailure() {
+    errorMessage = PlaybackFailure.audioFocusUnavailable;
+    notifyListeners();
+  }
+
+  void _clearIosInterruption() {
+    _autoResumeTimer?.cancel();
+    _iosAudioInterrupted = false;
+    _resumeInterruptedPlayback = false;
+    _interruptedSong = null;
+    _interruptedIntentRevision = null;
+  }
+
+  Future<void> _resumeIosInterruptedPlayback({
+    bool allowInBackground = false,
+    bool retry = false,
+  }) async {
+    final song = _interruptedSong;
+    final intentRevision = _interruptedIntentRevision;
+    final interruptionRevision = _iosInterruptionRevision;
+    bool canResume() =>
+        !_isDisposed &&
+        (_isAppForeground || allowInBackground) &&
+        _iosAudioInterrupted &&
+        _resumeInterruptedPlayback &&
+        song != null &&
+        identical(currentSong, song) &&
+        intentRevision == _playbackIntentRevision &&
+        interruptionRevision == _iosInterruptionRevision;
+
+    if (!canResume()) return;
+    final activated = await _activatePlaybackSession();
+    if (!canResume()) return;
+    if (!activated) {
+      if (retry) {
+        _autoResumeTimer?.cancel();
+        _autoResumeTimer = Timer(const Duration(milliseconds: 500), () {
+          if (canResume()) {
+            unawaited(
+              _resumeIosInterruptedPlayback(
+                allowInBackground: allowInBackground,
+              ),
+            );
+          }
+        });
+      } else {
+        _reportAudioFocusFailure();
+      }
+      return;
+    }
+
+    _clearIosInterruption();
+    _playWhenReady = true;
+    if (!isPreparing) await _playCurrentSource(audioSessionActive: true);
   }
 
   /// 根据打断设置生成 AudioSessionConfiguration。
@@ -1991,6 +2126,7 @@ class PlayerController extends ChangeNotifier {
   }) {
     if (!bluetoothLyricsEnabled || currentSong == null) return;
     final song = currentSong!;
+    if (!_audioHandler.hasMediaItemFor(song)) return;
     final resolvedIndex = index ?? (lyrics.isEmpty ? -1 : activeLyricIndex);
     // 行变化判定基准快照（下方 if/else 会更新 _lastBluetoothLyricIndex）
     final prevIndex = _lastBluetoothLyricIndex;
@@ -2161,7 +2297,10 @@ class PlayerController extends ChangeNotifier {
           !lyricsLoading) {
         unawaited(loadLyrics(current));
       }
-      if (wasBackgrounded &&
+      if (_iosAudioInterrupted) {
+        // An ambiguous or missing end event can be reconciled on return.
+        unawaited(_resumeIosInterruptedPlayback(retry: true));
+      } else if (wasBackgrounded &&
           defaultTargetPlatform == TargetPlatform.android &&
           song != null &&
           identical(currentSong, song) &&
@@ -2185,10 +2324,10 @@ class PlayerController extends ChangeNotifier {
         loadSerial == _songLoadSerial &&
         playbackIntentRevision == _playbackIntentRevision;
     try {
-      if (!await _reacquireAudioFocus() ||
-          !_isAppForeground ||
-          !isStillCurrent() ||
-          !isPlaying) {
+      final activated = await _reacquireAudioFocus();
+      if (!_isAppForeground || !isStillCurrent() || !isPlaying) return;
+      if (!activated) {
+        _reportAudioFocusFailure();
         return;
       }
       // just_audio.play() is a no-op while it still reports playing.
@@ -2197,7 +2336,7 @@ class PlayerController extends ChangeNotifier {
       // Once we pause for recovery, finish even if the screen turns off.
       // Track and intent revisions still cancel a user pause or track change.
       if (!isStillCurrent()) return;
-      await _startAudioIfAllowed();
+      await _startAudioIfAllowed(audioSessionActive: true);
     } catch (error) {
       if (isStillCurrent()) {
         errorMessage = PlaybackFailure.messageFor(error);
@@ -2778,7 +2917,7 @@ class PlayerController extends ChangeNotifier {
             serial != _songLoadSerial ||
             revision != _playbackIntentRevision)
           return;
-        errorMessage = '队列中的歌曲均播放失败，已停止尝试，请检查网络或稍后重试。';
+        errorMessage ??= '队列中的歌曲均播放失败，已停止尝试，请检查网络或稍后重试。';
         notifyListeners();
         return;
       }
@@ -2808,24 +2947,6 @@ class PlayerController extends ChangeNotifier {
       queueIndex: currentIndex,
       currentSong: currentSong,
     );
-  }
-
-  Future<int> deduplicateQueue() async {
-    final seen = <String>{};
-    final current = currentSong;
-    final next = <Song>[];
-    for (final song in queue) {
-      if (seen.add(_songIdentity(song))) {
-        next.add(
-          current != null && _songIdentity(song) == _songIdentity(current)
-              ? current
-              : song,
-        );
-      }
-    }
-    final removed = queue.length - next.length;
-    await updateQueue(next);
-    return removed;
   }
 
   bool _isSameQueue(List<Song> a, List<Song> b) {
@@ -3008,6 +3129,7 @@ class PlayerController extends ChangeNotifier {
     currentSong = songs.first;
     position = Duration.zero;
     positionNotifier.value = Duration.zero;
+    unawaited(_publishRestoredQueue());
     notifyListeners();
   }
 
@@ -3067,6 +3189,7 @@ class PlayerController extends ChangeNotifier {
         position = Duration(milliseconds: ms is int && ms > 0 ? ms : 0);
         positionNotifier.value = position;
         _restoringQueue = false;
+        unawaited(_publishRestoredQueue());
         notifyListeners();
         return;
       }
@@ -3122,8 +3245,15 @@ class PlayerController extends ChangeNotifier {
     }
 
     _restoringQueue = false;
+    unawaited(_publishRestoredQueue());
     notifyListeners();
   }
+
+  Future<void> _publishRestoredQueue() => _audioHandler.setSongQueue(
+    queueSongs: queue,
+    queueIndex: currentIndex,
+    currentSong: currentSong,
+  );
 
   /// 在恢复队列后加载并准备播放当前歌曲（默认不自动播放，仅预加载）。
   ///
@@ -3157,7 +3287,9 @@ class PlayerController extends ChangeNotifier {
       } else {
         final playUrl = await _resolvePlayUrl(song);
         if (loadSerial != _songLoadSerial) return;
-        if (playUrl.url.isEmpty) throw Exception('这首歌暂时没有可播放地址');
+        if (playUrl.url.isEmpty) {
+          throw const PlaybackFailure(PlaybackFailure.unavailable);
+        }
         url = playUrl.url;
       }
 
@@ -3170,6 +3302,7 @@ class PlayerController extends ChangeNotifier {
       if (loadSerial != _songLoadSerial) return;
       _originalPlaybackUrl = url;
       isAccompaniment = false;
+      _pushBluetoothLyricForCurrentLine(force: true);
       errorMessage = null;
 
       // 跳转到保存的进度

@@ -571,11 +571,7 @@ class CarLeftPlayerPanel extends StatelessWidget {
   }
 
   void _showQueue(BuildContext context) {
-    showPlaybackQueuePanel(
-      context: context,
-      player: player,
-      showClearAction: true,
-    );
+    showPlaybackQueuePanel(context: context, player: player);
   }
 
   String _formatDuration(Duration d) {

@@ -59,6 +59,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final loopButton = find.byTooltip('歌单循环，点击切换').hitTestable();
+    final queueButton = find.byTooltip('播放列表').hitTestable();
+    final loop = tester.getRect(loopButton);
+    final queue = tester.getRect(queueButton);
+    expect(loop.left, greaterThanOrEqualTo(20));
+    expect(390 - queue.right, closeTo(loop.left, .5));
+    expect(loop.width, greaterThanOrEqualTo(44));
+    expect(queue.width, greaterThanOrEqualTo(44));
     await tester.tap(find.byTooltip('播放伴奏'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));

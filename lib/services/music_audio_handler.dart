@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:rxdart/rxdart.dart';
 
 import '../models/music_models.dart';
 
@@ -24,11 +25,16 @@ class MusicAudioHandler extends BaseAudioHandler
 
   late final StreamSubscription<PlaybackEvent> _playbackSubscription;
   late final StreamSubscription<Duration?> _durationSubscription;
+  final _browserChanges = BehaviorSubject<Map<String, dynamic>>();
 
   // iOS interruption recovery is owned by PlayerController so it respects
   // the user's auto-resume setting and the system's shouldResume flag.
   final AudioPlayer audioPlayer = AudioPlayer(
     handleInterruptions: defaultTargetPlatform != TargetPlatform.iOS,
+    // The controller requests focus explicitly so it can report a denial.
+    handleAudioSessionActivation:
+        defaultTargetPlatform != TargetPlatform.iOS &&
+        defaultTargetPlatform != TargetPlatform.android,
   );
 
   Future<void> Function()? _onNext;
@@ -37,6 +43,7 @@ class MusicAudioHandler extends BaseAudioHandler
   Future<void> Function()? _onPause;
   Future<void> Function()? _onToggle;
   Future<void> Function(Duration)? _onSeek;
+  Future<void> Function(String)? onPlayMediaId;
   static const _mediaKeys = MethodChannel('kgka_music_hl/car_media_keys');
   bool _controllerCommand = false;
 
@@ -88,6 +95,7 @@ class MusicAudioHandler extends BaseAudioHandler
 
   int _queueIndex = 0;
   Song? _currentSong;
+  bool hasMediaItemFor(Song song) => identical(_currentSong, song);
 
   void attachTransportControls({
     required Future<void> Function() onNext,
@@ -114,6 +122,7 @@ class MusicAudioHandler extends BaseAudioHandler
     _onPause = null;
     _onToggle = null;
     _onSeek = null;
+    onPlayMediaId = null;
   }
 
   // Scope only the synchronous dispatch. Awaiting a native operation must not
@@ -147,6 +156,7 @@ class MusicAudioHandler extends BaseAudioHandler
       queue.add(items);
     }
     mediaItem.add(currentItem);
+    _refreshMediaBrowser();
     if (url.startsWith('http://') || url.startsWith('https://')) {
       await audioPlayer.setUrl(url);
     } else {
@@ -155,8 +165,58 @@ class MusicAudioHandler extends BaseAudioHandler
   }
 
   @override
-  Future<void> updateQueue(List<MediaItem> newQueue) async {
-    queue.add(newQueue);
+  Future<void> updateQueue(List<MediaItem> queue) async {
+    this.queue.add(queue);
+    _refreshMediaBrowser();
+  }
+
+  @override
+  ValueStream<Map<String, dynamic>> subscribeToChildren(String parentMediaId) {
+    if (parentMediaId == AudioService.browsableRootId ||
+        parentMediaId == AudioService.recentRootId) {
+      return _browserChanges.stream;
+    }
+    return super.subscribeToChildren(parentMediaId);
+  }
+
+  @override
+  Future<List<MediaItem>> getChildren(
+    String parentMediaId, [
+    Map<String, dynamic>? options,
+  ]) async {
+    final current = mediaItem.value;
+    return switch (parentMediaId) {
+      AudioService.browsableRootId => queue.value,
+      AudioService.recentRootId => [?current],
+      _ => const [],
+    };
+  }
+
+  @override
+  Future<MediaItem?> getMediaItem(String mediaId) async {
+    final current = mediaItem.value;
+    if (current?.id == mediaId) return current;
+    return queue.value.where((item) => item.id == mediaId).firstOrNull;
+  }
+
+  @override
+  Future<void> playFromMediaId(
+    String mediaId, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    await onPlayMediaId?.call(mediaId);
+  }
+
+  @override
+  Future<void> skipToQueueItem(int index) async {
+    final items = queue.value;
+    if (index >= 0 && index < items.length) {
+      await playFromMediaId(items[index].id);
+    }
+  }
+
+  void _refreshMediaBrowser() {
+    _browserChanges.add(const {});
   }
 
   Future<void> setSongQueue({
@@ -164,12 +224,27 @@ class MusicAudioHandler extends BaseAudioHandler
     required int queueIndex,
     Song? currentSong,
   }) async {
+    final previousSong = _currentSong;
     if (currentSong != null) _currentSong = currentSong;
     _queueIndex = queueIndex < 0 ? 0 : queueIndex;
     queue.add(queueSongs.map(_mediaItemFor).toList(growable: false));
-    if (currentSong != null) {
-      mediaItem.add(_mediaItemFor(currentSong));
+    if (currentSong != null && !identical(previousSong, currentSong)) {
+      final item = _mediaItemFor(currentSong);
+      final previousItem = mediaItem.value;
+      final sameTrack =
+          previousSong?.source == currentSong.source &&
+          previousItem?.id == item.id &&
+          previousSong?.albumAudioId == currentSong.albumAudioId;
+      mediaItem.add(
+        sameTrack && previousItem != null
+            ? item.copyWith(
+                duration: previousItem.duration ?? item.duration,
+                extras: previousItem.extras,
+              )
+            : item,
+      );
     }
+    _refreshMediaBrowser();
   }
 
   /// 更新当前播放歌曲的 MediaSession Metadata，写入歌词字段。
@@ -244,6 +319,7 @@ class MusicAudioHandler extends BaseAudioHandler
   Future<void> close() async {
     await _playbackSubscription.cancel();
     await _durationSubscription.cancel();
+    await _browserChanges.close();
     await audioPlayer.dispose();
   }
 
@@ -270,6 +346,8 @@ class MusicAudioHandler extends BaseAudioHandler
         MediaAction.seek,
         MediaAction.seekBackward,
         MediaAction.seekForward,
+        MediaAction.playFromMediaId,
+        MediaAction.skipToQueueItem,
       },
       androidCompactActionIndices: const [0, 1, 2],
       processingState: const {
