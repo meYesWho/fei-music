@@ -200,8 +200,9 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    final handles = find.byTooltip('拖动调整顺序');
+    final handles = find.byType(ReorderableDelayedDragStartListener);
     final drag = await tester.startGesture(tester.getCenter(handles.first));
+    await tester.pump(const Duration(milliseconds: 600));
     await drag.moveBy(const Offset(0, 130));
     await tester.pumpAndSettle();
     await drag.up();

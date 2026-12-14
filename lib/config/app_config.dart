@@ -1,4 +1,5 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart' show appFlavor;
 
 /// 下载文件的保存位置。
 ///
@@ -39,8 +40,12 @@ class AppConfig {
   static const updatesEnabled = true;
 
   static const releasesRepository = 'meYesWho/fei-music-releases';
-  static const updateManifestUrl =
-      'https://github.com/$releasesRepository/releases/latest/download/update.json';
+  static String get updateManifestName =>
+      appFlavor == 'kuwoCompat' ? 'update-kuwo.json' : 'update.json';
+  static String get updateApkName =>
+      appFlavor == 'kuwoCompat' ? 'app-kuwo.apk' : 'app-release.apk';
+  static String get updateManifestUrl =>
+      'https://github.com/$releasesRepository/releases/latest/download/$updateManifestName';
   static const updateReleaseApiUrl =
       'https://api.github.com/repos/$releasesRepository/releases/latest';
 

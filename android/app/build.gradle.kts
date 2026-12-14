@@ -1,4 +1,5 @@
 import java.io.FileInputStream
+import java.io.File
 import java.util.Properties
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -10,38 +11,59 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// 发布签名信息从 android/key.properties 读取（该文件已被 .gitignore 忽略，不入库）。
-val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+data class ReleaseProfile(
+    val propertiesFile: File,
+    val certificateFile: File,
+    val properties: Properties,
+) {
+    fun isConfigured() = propertiesFile.exists() && listOf(
+        "storeFile", "storePassword", "keyAlias", "keyPassword"
+    ).all { !properties.getProperty(it).isNullOrBlank() }
 }
 
-/** key.properties 是否已填好完整签名信息。 */
-fun hasReleaseSigning(): Boolean = keystorePropertiesFile.exists() &&
-    !keystoreProperties.getProperty("storeFile").isNullOrBlank() &&
-    !keystoreProperties.getProperty("storePassword").isNullOrBlank() &&
-    !keystoreProperties.getProperty("keyAlias").isNullOrBlank() &&
-    !keystoreProperties.getProperty("keyPassword").isNullOrBlank()
+fun releaseProfile(name: String): ReleaseProfile {
+    val profileFile = rootProject.file("key.$name.properties")
+    val propertiesFile = if (name == "kugou" && !profileFile.exists()) {
+        rootProject.file("key.properties")
+    } else if (name == "kuwo" && !profileFile.exists()) {
+        rootProject.file("key.properties")
+    } else profileFile
+    val properties = Properties()
+    if (propertiesFile.exists()) properties.load(FileInputStream(propertiesFile))
+    return ReleaseProfile(
+        propertiesFile,
+        rootProject.file("release-certificate-$name.sha256").let {
+            if (!it.exists()) rootProject.file("release-certificate.sha256") else it
+        },
+        properties,
+    )
+}
 
-// 正式包必须始终使用已固定的长期发布证书。不能靠缓存 debug.keystore 维持签名。
-// 在任务执行前检查，让 IDE 同步和普通 debug 构建仍可正常使用。
+val kugouProfile = releaseProfile("kugou")
+val kuwoProfile = releaseProfile("kuwo")
+
 gradle.taskGraph.whenReady {
-    if (allTasks.any { it.project == project && it.name.contains("Release") }) {
-        check(hasReleaseSigning()) {
-            "Release 签名未配置完整：请在 android/key.properties 配置长期发布私钥，禁止回退 debug 签名。"
+    val releaseTasks = allTasks.filter { it.project == project && it.name.contains("Release") }
+    for (task in releaseTasks) {
+        val profile = when {
+            task.name.contains("KuwoCompat", ignoreCase = true) -> "kuwo" to kuwoProfile
+            task.name.contains("KugouCompat", ignoreCase = true) -> "kugou" to kugouProfile
+            else -> continue
         }
-        val signingStore = rootProject.file(keystoreProperties.getProperty("storeFile"))
-        check(signingStore.isFile) { "Release keystore 不存在：${signingStore.path}" }
-        val store = KeyStore.getInstance(signingStore, keystoreProperties.getProperty("storePassword").toCharArray())
-        val alias = keystoreProperties.getProperty("keyAlias")
-        check(store.isKeyEntry(alias)) { "Release keystore 中不存在指定的私钥别名。" }
-        val certificate = store.getCertificate(alias)
+        val (name, signing) = profile
+        check(signing.isConfigured()) {
+            "${name} release 签名未配置完整，请检查 android/key.$name.properties。"
+        }
+        val signingStore = rootProject.file(signing.properties.getProperty("storeFile"))
+        check(signingStore.isFile) { "${name} release keystore 不存在：${signingStore.path}" }
+        check(signing.certificateFile.isFile) { "缺少固定证书指纹：${signing.certificateFile.path}" }
+        val store = KeyStore.getInstance(signingStore, signing.properties.getProperty("storePassword").toCharArray())
+        val alias = signing.properties.getProperty("keyAlias")
+        check(store.isKeyEntry(alias)) { "${name} release keystore 中不存在指定的私钥别名。" }
         val fingerprint = MessageDigest.getInstance("SHA-256")
-            .digest(certificate.encoded).joinToString("") { "%02x".format(it) }
-        val expected = rootProject.file("release-certificate.sha256").readText().trim()
-        check(fingerprint.equals(expected, ignoreCase = true)) {
-            "Release 证书与固定的长期发布证书不一致；请使用配置的发布私钥，禁止发布不兼容更新。"
+            .digest(store.getCertificate(alias).encoded).joinToString("") { "%02x".format(it) }
+        check(fingerprint.equals(signing.certificateFile.readText().trim(), ignoreCase = true)) {
+            "${name} release 证书与固定证书不一致，拒绝构建。"
         }
     }
 }
@@ -58,12 +80,20 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            if (hasReleaseSigning()) {
-                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
+        create("kugouRelease") {
+            if (kugouProfile.isConfigured()) {
+                storeFile = rootProject.file(kugouProfile.properties.getProperty("storeFile"))
+                storePassword = kugouProfile.properties.getProperty("storePassword")
+                keyAlias = kugouProfile.properties.getProperty("keyAlias")
+                keyPassword = kugouProfile.properties.getProperty("keyPassword")
+            }
+        }
+        create("kuwoRelease") {
+            if (kuwoProfile.isConfigured()) {
+                storeFile = rootProject.file(kuwoProfile.properties.getProperty("storeFile"))
+                storePassword = kuwoProfile.properties.getProperty("storePassword")
+                keyAlias = kuwoProfile.properties.getProperty("keyAlias")
+                keyPassword = kuwoProfile.properties.getProperty("keyPassword")
             }
         }
     }
@@ -94,12 +124,17 @@ android {
         create("kugouCompat") {
             dimension = "mediaIdentity"
             applicationId = "com.kugou.android"
+            signingConfig = signingConfigs.getByName("kugouRelease")
+        }
+        create("kuwoCompat") {
+            dimension = "mediaIdentity"
+            applicationId = "cn.kuwo.player"
+            signingConfig = signingConfigs.getByName("kuwoRelease")
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
             ndk {
                 abiFilters.clear()
                 abiFilters.add("arm64-v8a")

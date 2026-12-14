@@ -154,7 +154,7 @@ class AppUpdateService {
     }
     for (final asset in release['assets'] as List) {
       if (asset is! Map<String, dynamic> ||
-          asset['name'] != 'update.json' ||
+          asset['name'] != AppConfig.updateManifestName ||
           asset['state'] != 'uploaded' ||
           asset['url'] is! String) {
         continue;
@@ -222,7 +222,7 @@ class AppUpdateService {
         uri.userInfo.isNotEmpty ||
         uri.port != 443 ||
         !uri.path.startsWith(prefix) ||
-        !uri.path.endsWith('/app-release.apk')) {
+        !uri.path.endsWith('/${AppConfig.updateApkName}')) {
       throw const FormatException('更新包地址不属于当前应用的发布仓库');
     }
     return uri;

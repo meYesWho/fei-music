@@ -48,6 +48,8 @@ app.*.map.json
 *.keystore
 *.jks
 key.properties
+key.*.properties
+release-certificate-*.sha256
 
 .ace-tool/
 

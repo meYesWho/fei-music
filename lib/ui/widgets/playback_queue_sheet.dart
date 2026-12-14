@@ -325,11 +325,11 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
         selected: active || selected,
         child: Material(
           color: active
-              ? colors.primary.withValues(alpha: .10)
+              ? colors.primary.withValues(alpha: .08)
               : selected
               ? colors.secondary.withValues(alpha: .08)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           clipBehavior: Clip.antiAlias,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -362,6 +362,22 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
                     padding: EdgeInsets.only(left: selecting ? 2 : 8, right: 2),
                     child: Row(
                       children: [
+                        if (!selecting) ...[
+                          AnimatedContainer(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 180),
+                            width: 3,
+                            height: active ? 28 : 0,
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? colors.primary
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                         if (!compact || !selecting) ...[
                           SongArtwork(
                             song: song,
@@ -415,17 +431,19 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
                 ),
               ),
               if (!selecting && queue.length > 1) ...[
-                ReorderableDragStartListener(
+                ReorderableDelayedDragStartListener(
                   index: index,
                   enabled: !_busy,
-                  child: Tooltip(
-                    message: '拖动调整顺序',
+                  child: Semantics(
+                    label: '长按拖动调整顺序',
                     child: SizedBox(
                       width: 44,
-                      child: Icon(
-                        Icons.drag_indicator_rounded,
-                        color: colors.onSurfaceVariant,
-                        size: 17,
+                      child: Center(
+                        child: Icon(
+                          Icons.drag_indicator_rounded,
+                          color: colors.onSurfaceVariant,
+                          size: 19,
+                        ),
                       ),
                     ),
                   ),

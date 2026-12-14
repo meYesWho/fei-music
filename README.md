@@ -321,7 +321,7 @@ lib/
 
 发布前同步修改 `pubspec.yaml`、`lib/config/app_config.dart` 的 `appVersion` 和 `appVersionCode`。版本号统一使用 `major.minor.patch` 格式，Android 系统版本名称与应用内显示保持一致。
 
-Android release 构建必须使用固定的长期发布私钥。在仓库 **Settings → Secrets and variables → Actions** 配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 四个 Secrets；本地构建则通过已忽略的 `android/key.properties` 配置 `storeFile`（相对于 `android/`）、`storePassword`、`keyAlias`、`keyPassword`。缺少配置或证书与 `android/release-certificate.sha256` 不一致时，release 构建直接失败，CI 在上传前再次验证 APK 的真实签名；普通 debug 构建不受影响。密钥需单独备份，本机与 CI 必须使用同一文件，不依赖 Actions 缓存保存私钥。签名文件与密码不提交源码。
+Android 使用同一份 Flutter 源码构建 `kugouCompat` 与 `kuwoCompat` flavor，分别生成酷狗包 `com.kugou.android` 和酷我包 `cn.kuwo.player`。两者默认沿用当前可用的长期发布签名。需要独立签名时，可为酷我配置 `ANDROID_KUWO_KEYSTORE_BASE64`、`ANDROID_KUWO_KEYSTORE_PASSWORD`、`ANDROID_KUWO_KEY_ALIAS`、`ANDROID_KUWO_KEY_PASSWORD`、`ANDROID_KUWO_CERTIFICATE_SHA256`，本地对应 `android/key.kuwo.properties` 和 `android/release-certificate-kuwo.sha256`。酷狗沿用现有 `ANDROID_KEYSTORE_*` secrets、本地 `android/key.properties` 与固定指纹。两个 flavor 都会校验实际证书，签名文件与密码不提交源码。
 
 签名迁移前，原 9.05 和原 9.06 的公开包误用了不同的 debug 证书，后者无法覆盖前者；原私钥未能找回，现已选择迁移到新的长期签名。新签名包同样不能覆盖这两个旧包，需要先备份本地数据，再完成一次重新安装；此后同包名、同长期证书且版本码递增的新版本才能正常覆盖更新。更改固定指纹不会让旧包变得兼容。iOS 产物沿用未签名方式，安装前需自行签名。
 

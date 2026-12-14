@@ -116,26 +116,42 @@ jobs:
       - run: flutter config --no-analytics
       - run: flutter pub get --enforce-lockfile
 
-      # Signing material is mandatory; never generate a new certificate on a runner.
       - name: Configure release signing
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KUGOU_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KUGOU_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KUGOU_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KUGOU_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KUWO_KEYSTORE_B64: ${{ secrets.ANDROID_KUWO_KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          KUWO_STORE_PASSWORD: ${{ secrets.ANDROID_KUWO_KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KUWO_KEY_ALIAS: ${{ secrets.ANDROID_KUWO_KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          KUWO_KEY_PASSWORD: ${{ secrets.ANDROID_KUWO_KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
+          KUWO_CERTIFICATE: ${{ secrets.ANDROID_KUWO_CERTIFICATE_SHA256 }}
         run: |
-          if [[ -n "$KEYSTORE_B64" && -n "$STORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
-            printf '%s' "$KEYSTORE_B64" | base64 --decode > android/release.keystore
-            # build.gradle.kts resolves this relative to rootProject (android/).
-            cat > android/key.properties <<EOF
-          storeFile=release.keystore
-          storePassword=$STORE_PASSWORD
-          keyAlias=$KEY_ALIAS
-          keyPassword=$KEY_PASSWORD
+          configure_profile() {
+            local brand="$1" keystore="$2" store_password="$3" alias="$4" key_password="$5"
+            if [[ -z "$keystore" || -z "$store_password" || -z "$alias" || -z "$key_password" ]]; then
+              echo "::error::缺少 ${brand} Android 签名 Secrets。"
+              exit 1
+            fi
+            printf '%s' "$keystore" | base64 --decode > "android/release-${brand}.keystore"
+            cat > "android/key.${brand}.properties" <<EOF
+          storeFile=release-${brand}.keystore
+          storePassword=$store_password
+          keyAlias=$alias
+          keyPassword=$key_password
           EOF
+          }
+          configure_profile kugou "$KUGOU_KEYSTORE_B64" "$KUGOU_STORE_PASSWORD" "$KUGOU_KEY_ALIAS" "$KUGOU_KEY_PASSWORD"
+          configure_profile kuwo "$KUWO_KEYSTORE_B64" "$KUWO_STORE_PASSWORD" "$KUWO_KEY_ALIAS" "$KUWO_KEY_PASSWORD"
+          if [[ -n "$KUWO_CERTIFICATE" ]]; then
+            if [[ ! "$KUWO_CERTIFICATE" =~ ^[0-9a-fA-F]{64}$ ]]; then
+              echo '::error::ANDROID_KUWO_CERTIFICATE_SHA256 必须是 64 位 SHA-256 指纹。'
+              exit 1
+            fi
+            printf '%s\n' "$KUWO_CERTIFICATE" > android/release-certificate-kuwo.sha256
           else
-            echo "::error::缺少完整 Android 签名 secrets。必须配置固定的长期发布私钥，禁止使用随机 debug 证书发布。"
-            exit 1
+            cp android/release-certificate.sha256 android/release-certificate-kuwo.sha256
           fi
       - name: Build release APK
         run: |
@@ -143,6 +159,9 @@ jobs:
           # Keep the filename expected by signing, artifacts and release updates.
           cp build/app/outputs/flutter-apk/app-kugoucompat-release.apk \
             build/app/outputs/flutter-apk/app-release.apk
+          flutter build apk --release --flavor kuwoCompat --no-pub
+          cp build/app/outputs/flutter-apk/app-kuwocompat-release.apk \
+            build/app/outputs/flutter-apk/app-kuwo.apk
       - name: Load signing verifier from this workflow revision
         uses: actions/checkout@v4
         with:
@@ -156,10 +175,17 @@ jobs:
           python3 signing-tools/.github/scripts/verify_apk_signing.py \
             --apksigner "$APKSIGNER" \
             --apk build/app/outputs/flutter-apk/app-release.apk
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-kuwo.apk
+          python3 signing-tools/.github/scripts/verify_apk_signing.py \
+            --apksigner "$APKSIGNER" \
+            --certificate android/release-certificate-kuwo.sha256 \
+            --apk build/app/outputs/flutter-apk/app-kuwo.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: fei-music-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: fei-music-release-apks
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/app-kuwo.apk
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
@@ -196,18 +222,19 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: fei-music-release-apk
+          name: fei-music-release-apks
           path: packages/android
       - name: Require completed Android APK
         env:
           ANDROID_DOWNLOAD: ${{ steps.download-android.outcome }}
         run: |
-          if [[ "$ANDROID_DOWNLOAD" != success || ! -s packages/android/app-release.apk ]]; then
+          if [[ "$ANDROID_DOWNLOAD" != success || ! -s packages/android/app-release.apk || ! -s packages/android/app-kuwo.apk ]]; then
             echo '::error::Android 安装包不可用，请查看构建和下载日志。Release 未作修改。'
             exit 1
           fi
           mkdir -p dist
           cp packages/android/app-release.apk dist/app-release.apk
+          cp packages/android/app-kuwo.apk dist/app-kuwo.apk
       - name: Find or create the corresponding Release
         uses: actions/github-script@v7
         with:
@@ -247,8 +274,8 @@ jobs:
       - name: Upload available packages and replace same-name assets
         id: upload
         run: |
-          gh release upload --clobber -- "$RELEASE_TAG" dist/app-release.apk
-          printf '已上传 Android APK 到 Release `%s`\n' "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          gh release upload --clobber -- "$RELEASE_TAG" dist/app-release.apk dist/app-kuwo.apk
+          printf '已上传酷狗与酷我 Android APK 到 Release `%s`\n' "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish binaries and update manifest to the public releases repository
         id: public-upload
         env:

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import '../../services/app_haptics.dart';
@@ -1297,7 +1298,15 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                     ? null
                     : FlexibleSpaceBar(
                         stretchModes: const [StretchMode.zoomBackground],
-                        background: _HeroHeader(info: _info ?? widget.playlist),
+                        background: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            _PlaylistArtworkBackdrop(
+                              url: (_info ?? widget.playlist).coverUrl,
+                            ),
+                            _HeroHeader(info: _info ?? widget.playlist),
+                          ],
+                        ),
                       ),
               ),
               if (_isInitialLoading)
@@ -1566,6 +1575,58 @@ class _ActionOptionTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _PlaylistArtworkBackdrop extends StatelessWidget {
+  const _PlaylistArtworkBackdrop({required this.url});
+
+  final String? url;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final coverUrl = url?.trim();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 260),
+          child: coverUrl == null || coverUrl.isEmpty
+              ? ColoredBox(
+                  key: const ValueKey('empty-playlist-artwork'),
+                  color: colors.surface,
+                )
+              : ImageFiltered(
+                  key: ValueKey(coverUrl),
+                  imageFilter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                  child: Opacity(
+                    opacity: .42,
+                    child: Artwork(
+                      url: coverUrl,
+                      size: double.infinity,
+                      borderRadius: 0,
+                    ),
+                  ),
+                ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                colors.surface.withValues(alpha: .48),
+                colors.surface.withValues(alpha: .80),
+                colors.surface,
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

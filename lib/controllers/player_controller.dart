@@ -76,6 +76,9 @@ class PlayerController extends ChangeNotifier {
   static const _playbackModeKey = 'playback.mode';
   static const _queueSaveDebounceMs = 500;
   static const _positionSaveInterval = Duration(seconds: 5);
+  static const _networkRecoveryProbeInterval = Duration(seconds: 5);
+  static const _networkRecoveryDeadline = Duration(minutes: 10);
+  static const _maxNetworkRecoveryAttempts = 4;
   static const _listenTimeReportInterval = Duration(minutes: 30);
   static const _listenTimeCheckInterval = Duration(minutes: 1);
   static const _defaultEqualizerLevels = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -192,7 +195,11 @@ class PlayerController extends ChangeNotifier {
       errorMessage = PlaybackFailure.messageFor(error);
       isBuffering = false;
       notifyListeners();
-      _scheduleFailureSkip(_songLoadSerial);
+      if (_canRecoverNetworkPlayback) {
+        _startNetworkPlaybackRecovery();
+      } else {
+        _scheduleFailureSkip(_songLoadSerial);
+      }
     });
     _processingStateSub = audioPlayer.processingStateStream.distinct().listen((
       state,
@@ -268,6 +275,10 @@ class PlayerController extends ChangeNotifier {
   final _shuffleCycle = ShuffleCycle<String>();
   final Set<String> _failedSongs = {};
   Timer? _failureSkipTimer;
+  Timer? _networkRecoveryTimer;
+  DateTime? _networkRecoveryDeadlineAt;
+  Duration _networkRecoveryPosition = Duration.zero;
+  int _networkRecoveryAttempts = 0;
   Future<void> _persistence = Future<void>.value();
   bool _restoringQueue = false;
   Duration? _pendingResumePosition;
@@ -674,6 +685,7 @@ class PlayerController extends ChangeNotifier {
     }
     _restoringQueue = false;
     _failureSkipTimer?.cancel();
+    if (!automaticRecovery) _cancelNetworkPlaybackRecovery();
     if (!automaticRecovery) _failedSongs.clear();
     _playbackIntentRevision++;
     _pendingResumePosition = startPosition;
@@ -799,7 +811,9 @@ class PlayerController extends ChangeNotifier {
       errorMessage = PlaybackFailure.messageFor(error);
       isPreparing = false;
       notifyListeners();
-      if (automaticRecovery) _scheduleFailureSkip(loadSerial);
+      if (automaticRecovery && !_canRecoverNetworkPlayback) {
+        _scheduleFailureSkip(loadSerial);
+      }
     } finally {
       if (loadSerial == _songLoadSerial) {
         _isChangingSource = false;
@@ -1280,6 +1294,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> togglePlay() async {
+    _cancelNetworkPlaybackRecovery();
     if (_iosAudioInterrupted && !isPreparing) {
       await play();
       return;
@@ -1403,6 +1418,7 @@ class PlayerController extends ChangeNotifier {
   Future<void> play() async {
     _playbackIntentRevision++;
     _failureSkipTimer?.cancel();
+    _cancelNetworkPlaybackRecovery();
     if (_iosAudioInterrupted) {
       _playWhenReady = true;
       _rememberPlaybackRequestDuringInterruption();
@@ -1427,6 +1443,7 @@ class PlayerController extends ChangeNotifier {
     _playbackIntentRevision++;
     _playWhenReady = false;
     _failureSkipTimer?.cancel();
+    _cancelNetworkPlaybackRecovery();
     unawaited(_persistQueueState());
     if (isPreparing) {
       await _audioHandler.pauseFromController();
@@ -2930,6 +2947,112 @@ class PlayerController extends ChangeNotifier {
     });
   }
 
+  bool get _canRecoverNetworkPlayback =>
+      !_isDisposed &&
+      _playWhenReady &&
+      currentSong != null &&
+      currentSong!.source != SongSource.local;
+
+  void _startNetworkPlaybackRecovery() {
+    if (!_canRecoverNetworkPlayback || _networkRecoveryTimer?.isActive == true) {
+      return;
+    }
+    _networkRecoveryDeadlineAt =
+        DateTime.now().add(_networkRecoveryDeadline);
+    _networkRecoveryPosition = smoothPosition;
+    _networkRecoveryAttempts = 0;
+    _scheduleNetworkPlaybackRecoveryProbe();
+  }
+
+  void _scheduleNetworkPlaybackRecoveryProbe() {
+    _networkRecoveryTimer?.cancel();
+    _networkRecoveryTimer = Timer(_networkRecoveryProbeInterval, () {
+      unawaited(_runNetworkPlaybackRecoveryProbe());
+    });
+  }
+
+  Future<void> _runNetworkPlaybackRecoveryProbe() async {
+    final song = currentSong;
+    final deadline = _networkRecoveryDeadlineAt;
+    final loadSerial = _songLoadSerial;
+    final intentRevision = _playbackIntentRevision;
+    bool isCurrent() =>
+        _canRecoverNetworkPlayback &&
+        identical(currentSong, song) &&
+        loadSerial == _songLoadSerial &&
+        intentRevision == _playbackIntentRevision;
+
+    if (!isCurrent() || song == null || deadline == null) {
+      _cancelNetworkPlaybackRecovery();
+      return;
+    }
+    if (DateTime.now().isAfter(deadline) ||
+        _networkRecoveryAttempts >= _maxNetworkRecoveryAttempts) {
+      _cancelNetworkPlaybackRecovery();
+      return;
+    }
+
+    if (!await _hasExternalConnectivity() || !isCurrent()) {
+      if (isCurrent() && DateTime.now().isBefore(deadline)) {
+        _scheduleNetworkPlaybackRecoveryProbe();
+      }
+      return;
+    }
+
+    _networkRecoveryAttempts++;
+    final recoveryAttempt = playSong(
+      song,
+      queue: queue,
+      preservePersonalFmSession: _isPersonalFmActive,
+      startPosition: _networkRecoveryPosition,
+      automaticRecovery: true,
+    );
+    final recoveryLoadSerial = _songLoadSerial;
+    final recoveryIntentRevision = _playbackIntentRevision;
+    await recoveryAttempt;
+    final attemptIsCurrent =
+        _canRecoverNetworkPlayback &&
+        identical(currentSong, song) &&
+        recoveryLoadSerial == _songLoadSerial &&
+        recoveryIntentRevision == _playbackIntentRevision;
+    if (!attemptIsCurrent) return;
+    if (errorMessage == null) {
+      _cancelNetworkPlaybackRecovery();
+      return;
+    }
+    if (_networkRecoveryAttempts < _maxNetworkRecoveryAttempts &&
+        DateTime.now().isBefore(deadline)) {
+      _scheduleNetworkPlaybackRecoveryProbe();
+    } else {
+      _cancelNetworkPlaybackRecovery();
+    }
+  }
+
+  Future<bool> _hasExternalConnectivity() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+    try {
+      final request = await client
+          .getUrl(Uri.https('www.gstatic.com', '/generate_204'))
+          .timeout(const Duration(seconds: 3));
+      final response = await request.close().timeout(
+        const Duration(seconds: 3),
+      );
+      await response.drain();
+      return response.statusCode >= 200 && response.statusCode < 500;
+    } catch (_) {
+      return false;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  void _cancelNetworkPlaybackRecovery() {
+    _networkRecoveryTimer?.cancel();
+    _networkRecoveryTimer = null;
+    _networkRecoveryDeadlineAt = null;
+    _networkRecoveryAttempts = 0;
+  }
+
   /// Edits never reload or interrupt the currently playing song.
   Future<void> updateQueue(List<Song> songs) async {
     final next = List<Song>.of(songs);
@@ -2973,6 +3096,7 @@ class PlayerController extends ChangeNotifier {
   void dispose() {
     unawaited(_persistQueueState());
     _failureSkipTimer?.cancel();
+    _cancelNetworkPlaybackRecovery();
     _isDisposed = true;
     _volumeNormalizationRevision++;
     _songLoadSerial++;

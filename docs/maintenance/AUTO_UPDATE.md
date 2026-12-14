@@ -6,7 +6,9 @@
 
 - 私有源码：`meYesWho/fei-music`。
 - 公开安装包：<https://github.com/meYesWho/fei-music-releases>。
-- 更新清单：<https://github.com/meYesWho/fei-music-releases/releases/latest/download/update.json>。
+- 酷狗更新清单：`update.json`，APK 为 `app-release.apk`。
+- 酷我更新清单：`update-kuwo.json`，APK 为 `app-kuwo.apk`。
+- 两个 Android flavor 分别选择自己的清单与包名，共用公开 Release 仓库。
 - `lib/config/app_config.dart` 开启检查并固定公开仓库；应用里不保存 GitHub Token，不读取原作者的版本 API。
 - Android 首页启动后后台检查，发现更高版本码时展示更新提示；「设置 → 关于 → 检查更新」支持手动检查。网络失败不等于已经最新，手动检查会显示失败。
 - 点击更新打开浏览器下载公开 APK，安装由用户在系统界面确认。本次没有实现静默安装或 iOS/Windows 自动更新。
@@ -39,7 +41,7 @@
 3. Actions 固定源码提交构建；成功包上传私有 Release，再用 `RELEASES_TOKEN` 上传公开仓库。
 4. 公开上传只包含白名单安装包；过滤私有仓库的自动生成说明及私有仓库链接，不上传源码。需要特别保密的内容也不要写进用户更新说明或版本标题。
 5. 只有 Android APK 成功时生成 `update.json`，且清单最后上传；新公开 Release 使用草稿暂存，完成后发布。失败平台跳过。无 Android 成功包的 Release 不设为最新更新。
-6. 检查公开 Release 下是否有 `app-release.apk` 与 `update.json`，再用上一版本的 App 手动检查。旧版本补发不会把更新源降级；预发布不进入稳定更新清单。
+6. 检查公开 Release 下是否有 `app-release.apk`、`update.json`、`app-kuwo.apk` 与 `update-kuwo.json`，再用两种上一版本的 App 手动检查。旧版本补发不会把对应品牌更新源降级；预发布不进入稳定更新清单。
 
 公开安装包仓库的标签指向它自己的占位提交，不能据此取源码；安装包对应的源码 SHA 以私有仓库同名标签及 Actions 记录为准。
 
@@ -75,7 +77,9 @@
 | `ANDROID_KEY_ALIAS` | 密钥别名 |
 | `ANDROID_KEY_PASSWORD` | 密钥密码 |
 
-本机使用被 Git 忽略的 `android/key.properties` 指向同一 keystore；不要提交文件或密码，也无需将密码发到聊天中。四项值配置在源码仓库的 Actions Secrets，保持源码仓库私有即可。
+酷我 flavor 默认沿用上面的现有签名配置。需要独立签名时，可额外配置 `ANDROID_KUWO_KEYSTORE_BASE64`、`ANDROID_KUWO_KEYSTORE_PASSWORD`、`ANDROID_KUWO_KEY_ALIAS`、`ANDROID_KUWO_KEY_PASSWORD` 和 `ANDROID_KUWO_CERTIFICATE_SHA256`。证书指纹取酷我长期发布 keystore 的 SHA-256，必须与实际上传 APK 的签名证书一致。
+
+本机酷狗使用被 Git 忽略的 `android/key.properties`，酷我使用 `android/key.kuwo.properties`，都通过 `storeFile` 指向各自 keystore。固定指纹文件分别为 `android/release-certificate.sha256` 与 `android/release-certificate-kuwo.sha256`。不要提交密钥配置文件或密码，也无需将密码发到聊天中。
 
 修复后的本地构建及 CI 已禁止 release 回退 debug 签名。缺少配置或证书与 `android/release-certificate.sha256` 不符时直接失败，上传前通过 `.github/scripts/verify_apk_signing.py` 再校验真实 APK。固定指纹对应迁移后的长期发布证书，与私钥一起确定后不再随构建或版本变化。校验通过只代表使用了该长期证书，不表示能覆盖迁移前使用其他证书的旧包。不要通过修改固定指纹绕过校验。
 

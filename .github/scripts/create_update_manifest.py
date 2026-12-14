@@ -23,7 +23,8 @@ def public_release_notes(body):
 
 
 def create_manifest(
-    *, version, app_version_code, release, repository, apk_bytes, force_update=False
+    *, version, app_version_code, release, repository, apk_bytes, force_update=False,
+    apk_name="app-release.apk",
 ):
     if release.get("draft", False) or release.get("prerelease", False):
         raise ValueError("drafts and prereleases cannot create a stable update manifest")
@@ -49,7 +50,7 @@ def create_manifest(
         "updateContent": public_release_notes(release.get("body")),
         "downloadUrl": (
             f"https://github.com/{repository}/releases/download/"
-            f"{quote(tag, safe='')}/app-release.apk"
+            f"{quote(tag, safe='')}/{quote(apk_name, safe='')}"
         ),
         "forceUpdate": force_update,
         "releaseDate": release.get("published_at"),
@@ -65,6 +66,7 @@ def main():
     parser.add_argument("--release", required=True)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--apk", required=True)
+    parser.add_argument("--apk-name", default="app-release.apk")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     version = re.search(
@@ -81,6 +83,7 @@ def main():
         release=json.loads(Path(args.release).read_text()),
         repository=args.repository,
         apk_bytes=Path(args.apk).read_bytes(),
+        apk_name=args.apk_name,
     )
     Path(args.output).write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
