@@ -103,11 +103,25 @@ class MainActivity : AudioServiceActivity() {
     override fun onResume() {
         super.onResume()
         foregroundResumed = true
+        requestHighestSupportedRefreshRate()
     }
 
     override fun onPause() {
         foregroundResumed = false
         super.onPause()
+    }
+
+    private fun requestHighestSupportedRefreshRate() {
+        val supportedRefreshRate = window.decorView.display?.supportedModes
+            ?.maxOfOrNull { mode -> mode.refreshRate }
+            ?: return
+
+        // This is a preference. Android may keep a lower rate for power, thermal,
+        // user settings, or display limitations. On older Android versions the
+        // requested rate must match one of the display's supported modes.
+        window.attributes = window.attributes.apply {
+            preferredRefreshRate = supportedRefreshRate
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

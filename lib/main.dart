@@ -26,7 +26,6 @@ import 'services/ios_live_activity_service.dart';
 import 'ui/adaptive_layout.dart';
 import 'ui/app_theme.dart';
 import 'ui/pages/app_shell.dart';
-import 'ui/pages/login_page.dart';
 import 'ui/widgets/toast.dart';
 import 'ui/widgets/interface_scale.dart';
 import 'ui/widgets/app_update_widgets.dart';
@@ -427,9 +426,6 @@ class _KaMusicAppState extends State<KaMusicApp> with WidgetsBindingObserver {
               return AnimatedBuilder(
                 animation: _auth,
                 builder: (context, _) {
-                  if (!_auth.isRestoring && !_auth.isLoggedIn) {
-                    return LoginPage(auth: _auth, api: _api);
-                  }
                   return AppShell(
                     api: _api,
                     auth: _auth,

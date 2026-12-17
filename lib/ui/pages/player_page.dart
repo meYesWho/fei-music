@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../adaptive_layout.dart';
 import '../design_tokens.dart';
-import '../widgets/song_artwork.dart';
 import '../widgets/comment_bubble_icon.dart';
 import '../widgets/lyric_line_gap_control.dart';
 import '../widgets/lyric_layout_control.dart';
@@ -25,6 +24,7 @@ import '../../controllers/theme_controller.dart';
 import '../../core/lyric_visual_effects.dart';
 import '../../core/lyric_timing.dart';
 import '../../models/music_models.dart';
+import '../../models/player_visual_style.dart';
 import '../../services/lyric_converter.dart';
 import '../../services/mv_service.dart';
 import '../../services/playback_failure.dart';
@@ -40,6 +40,7 @@ import '../widgets/freeform_lyric_stage.dart';
 import '../widgets/lumiere_stage_scene.dart';
 import '../widgets/lyric_style_sheet.dart';
 import '../widgets/player_artwork_background.dart';
+import '../widgets/player_cover_styles.dart';
 import '../widgets/playback_speed_sheet.dart';
 import '../widgets/playback_queue_sheet.dart';
 import '../widgets/sleep_timer_sheet.dart';
@@ -82,11 +83,15 @@ class _PlayerPageState extends State<PlayerPage> {
   static const _screenChannel = MethodChannel('kgka_music_hl/screen');
   Song? _currentSong;
   bool _isScreenOn = false;
+  late PlayerCoverStyle _lastCoverStyle;
+  late PlayerBackgroundStyle _lastBackgroundStyle;
 
   @override
   void initState() {
     super.initState();
     _currentSong = widget.player.currentSong;
+    _lastCoverStyle = widget.player.playerCoverStyle;
+    _lastBackgroundStyle = widget.player.playerBackgroundStyle;
     widget.player.addListener(_onPlayerStateChanged);
     if (widget.player.keepScreenOnEnabled) {
       unawaited(_setKeepScreenOn(true));
@@ -110,15 +115,21 @@ class _PlayerPageState extends State<PlayerPage> {
   void _onPlayerStateChanged() {
     final newSong = widget.player.currentSong;
     final keepScreenOn = widget.player.keepScreenOnEnabled;
+    final coverStyle = widget.player.playerCoverStyle;
+    final backgroundStyle = widget.player.playerBackgroundStyle;
     if (_isScreenOn != keepScreenOn) {
       _isScreenOn = keepScreenOn;
       unawaited(_setKeepScreenOn(keepScreenOn));
     }
     if (_currentSong?.hash != newSong?.hash ||
         _currentSong?.id != newSong?.id ||
-        (_currentSong == null) != (newSong == null)) {
+        (_currentSong == null) != (newSong == null) ||
+        _lastCoverStyle != coverStyle ||
+        _lastBackgroundStyle != backgroundStyle) {
       setState(() {
         _currentSong = newSong;
+        _lastCoverStyle = coverStyle;
+        _lastBackgroundStyle = backgroundStyle;
       });
     }
   }
@@ -320,7 +331,16 @@ class _PlayerBodyState extends State<_PlayerBody> {
                               widget.player.isPlaying &&
                               !widget.player.isScrubbing,
                         )
-                      : PlayerArtworkBackground(song: widget.song),
+                      : PlayerArtworkBackground(
+                          song: widget.song,
+                          style: widget.player.playerBackgroundStyle,
+                          immersiveCover:
+                              widget.player.playerCoverStyle ==
+                              PlayerCoverStyle.immersive,
+                          isPlaying:
+                              widget.player.isPlaying &&
+                              !widget.player.isScrubbing,
+                        ),
                 ),
               ),
               SafeArea(
@@ -880,21 +900,7 @@ class _LandscapeHeaderButton extends StatelessWidget {
   }
 }
 
-class _PlayerCoverArtwork extends StatelessWidget {
-  const _PlayerCoverArtwork({required this.song, required this.borderRadius});
-
-  final Song song;
-  final double borderRadius;
-
-  @override
-  Widget build(BuildContext context) => SongArtwork(
-    song: song,
-    size: double.infinity,
-    borderRadius: borderRadius,
-  );
-}
-
-class _LandscapeArtworkShowcase extends StatelessWidget {
+class _LandscapeArtworkShowcase extends StatefulWidget {
   const _LandscapeArtworkShowcase({
     required this.player,
     required this.song,
@@ -906,41 +912,100 @@ class _LandscapeArtworkShowcase extends StatelessWidget {
   final bool compact;
 
   @override
+  State<_LandscapeArtworkShowcase> createState() =>
+      _LandscapeArtworkShowcaseState();
+}
+
+class _LandscapeArtworkShowcaseState extends State<_LandscapeArtworkShowcase> {
+  var _armLifted = false;
+  late bool _lastIsPlaying;
+  late PlayerCoverStyle _lastCoverStyle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastIsPlaying = widget.player.isPlaying;
+    _lastCoverStyle = widget.player.playerCoverStyle;
+    widget.player.addListener(_handlePlayerChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _LandscapeArtworkShowcase oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.player != widget.player) {
+      oldWidget.player.removeListener(_handlePlayerChanged);
+      _lastIsPlaying = widget.player.isPlaying;
+      _lastCoverStyle = widget.player.playerCoverStyle;
+      widget.player.addListener(_handlePlayerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.player.removeListener(_handlePlayerChanged);
+    super.dispose();
+  }
+
+  void _handlePlayerChanged() {
+    if (!mounted) return;
+    final isPlaying = widget.player.isPlaying;
+    final coverStyle = widget.player.playerCoverStyle;
+    if (_lastIsPlaying == isPlaying && _lastCoverStyle == coverStyle) return;
+    setState(() {
+      _lastIsPlaying = isPlaying;
+      _lastCoverStyle = coverStyle;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final style = widget.player.playerCoverStyle;
+    final borderRadius = widget.compact ? 14.0 : 20.0;
+    final cover = PlayerCoverStage(
+      song: widget.song,
+      style: style,
+      isPlaying: widget.player.isPlaying,
+      borderRadius: borderRadius,
+      armLifted: _armLifted,
+    );
     return TrackSwipeRegion(
-      onNext: player.next,
-      onPrevious: player.previous,
+      onNext: widget.player.next,
+      onPrevious: widget.player.previous,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: style == PlayerCoverStyle.vinyl
+            ? (_) => setState(() => _armLifted = true)
+            : null,
         onHorizontalDragEnd: (details) {
+          if (_armLifted) setState(() => _armLifted = false);
           final velocity = details.primaryVelocity ?? 0.0;
           if (velocity < -200) {
-            player.next();
+            widget.player.next();
           } else if (velocity > 200) {
-            player.previous();
+            widget.player.previous();
           }
         },
         child: LayoutBuilder(
           builder: (context, constraints) {
             // 专辑图片属于装饰；操作按钮保留完整语义与点击能力。
+            if (style == PlayerCoverStyle.immersive) {
+              return ExcludeSemantics(child: cover);
+            }
             return RepaintBoundary(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(compact ? 14 : 20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: .14),
-                      blurRadius: compact ? 18 : 24,
-                      offset: Offset(0, compact ? 4 : 6),
-                    ),
-                  ],
+                  borderRadius: BorderRadius.circular(borderRadius),
+                  boxShadow: style == PlayerCoverStyle.vinyl
+                      ? const []
+                      : [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: .14),
+                            blurRadius: widget.compact ? 18 : 24,
+                            offset: Offset(0, widget.compact ? 4 : 6),
+                          ),
+                        ],
                 ),
-                child: ExcludeSemantics(
-                  child: _PlayerCoverArtwork(
-                    song: song,
-                    borderRadius: compact ? 14 : 20,
-                  ),
-                ),
+                child: ExcludeSemantics(child: cover),
               ),
             );
           },
@@ -1879,16 +1944,17 @@ class _PosterPlayerPageState extends State<_PosterPlayerPage>
   }
 
   Widget _buildArtwork({required double borderRadius}) {
+    final style = widget.player.playerCoverStyle;
+    final artwork = PlayerCoverStage(
+      song: widget.song,
+      style: style,
+      isPlaying: widget.player.isPlaying,
+      borderRadius: borderRadius,
+    );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onOpenLyrics,
-      child: Hero(
-        tag: 'player_cover',
-        child: _PlayerCoverArtwork(
-          song: widget.song,
-          borderRadius: borderRadius,
-        ),
-      ),
+      child: Hero(tag: 'player_cover', child: artwork),
     );
   }
 

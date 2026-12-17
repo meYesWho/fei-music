@@ -74,10 +74,22 @@ class _AppShellState extends State<AppShell>
   double _playerDragStartValue = 1.0; // 手势开始时动画值
   double _playerDragDistance = 0; // 跟随手指的累计拖动距离
   double _playerScreenWidth = 1;
+  double? _carPanelWidthDraft;
+  double _carPanelDragStartX = 0;
+  double _carPanelDragStartWidth = 0;
+  bool _carPanelSideAtDragStart = false;
+  double _carPanelDragEndX = 0;
+  bool _showCarPanelActions = false;
+  late final _CarPanelRouteObserver _carPanelRouteObserver;
 
   @override
   void initState() {
     super.initState();
+    _carPanelRouteObserver = _CarPanelRouteObserver((showActions) {
+      if (mounted && _showCarPanelActions != showActions) {
+        setState(() => _showCarPanelActions = showActions);
+      }
+    });
     _playerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 300),
@@ -252,6 +264,11 @@ class _AppShellState extends State<AppShell>
     // 关闭时回到普通布局（宽屏用 NavigationRail），与原项目行为一致；
     // 平板横屏适配留给上游后续开发。
     if (isLandscape && widget.theme.carModeEnabled) {
+      final panelOnRight = _carPanelWidthDraft == null
+          ? widget.theme.carPanelOnRight
+          : _carPanelSideAtDragStart;
+      final panelWidth =
+          _carPanelWidthDraft ?? widget.theme.carPanelWidthFor(size.width);
       // 车机模式下文字相对放大（保留系统无障碍设置）。
       final baseTextScaler = MediaQuery.textScalerOf(context);
       final scaledTextScaler = _RelativeTextScaler(
@@ -283,7 +300,7 @@ class _AppShellState extends State<AppShell>
             child: Scaffold(
               body: Row(
                 // Change paint order without recreating the browsing Navigator.
-                textDirection: widget.theme.carPanelOnRight
+                textDirection: panelOnRight
                     ? TextDirection.rtl
                     : TextDirection.ltr,
                 children: [
@@ -291,16 +308,79 @@ class _AppShellState extends State<AppShell>
                   // 导致的 Windows AXTree 竞态崩溃（Flutter Windows 引擎 bug）
                   ExcludeSemantics(
                     child: CarLeftPlayerPanel(
-                      width: widget.theme.carPanelWidthFor(size.width),
+                      width: panelWidth,
                       player: widget.player,
                       auth: widget.auth,
+                      showActions: _showCarPanelActions,
                       onOpenPlayer: _openPlayer,
                     ),
                   ),
-                  const VerticalDivider(width: 1, thickness: 1),
+                  SizedBox(
+                    width: 12,
+                    child: GestureDetector(
+                      key: const ValueKey('car-panel-resize-handle'),
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragStart: (details) {
+                        _carPanelDragStartX = details.globalPosition.dx;
+                        _carPanelDragEndX = details.globalPosition.dx;
+                        _carPanelDragStartWidth = panelWidth;
+                        _carPanelSideAtDragStart = panelOnRight;
+                        setState(() => _carPanelWidthDraft = panelWidth);
+                      },
+                      onHorizontalDragUpdate: (details) {
+                        _carPanelDragEndX = details.globalPosition.dx;
+                        final delta = details.globalPosition.dx -
+                            _carPanelDragStartX;
+                        final signedDelta = _carPanelSideAtDragStart
+                            ? -delta
+                            : delta;
+                        final minimumWidth =
+                            size.width >= 600 ? 300.0 : size.width / 2;
+                        setState(() {
+                          _carPanelWidthDraft = (_carPanelDragStartWidth +
+                                  signedDelta)
+                              .clamp(minimumWidth, size.width * .66)
+                              .toDouble();
+                        });
+                      },
+                      onHorizontalDragEnd: (_) async {
+                        final crossedCenter = _carPanelSideAtDragStart
+                            ? _carPanelDragEndX < size.width * .4
+                            : _carPanelDragEndX > size.width * .6;
+                        final widthFraction =
+                            (_carPanelWidthDraft ?? panelWidth) / size.width;
+                        setState(() => _carPanelWidthDraft = null);
+                        if (crossedCenter) {
+                          AppHaptics.selectionClick();
+                          await widget.theme.setCarPanelOnRight(
+                            !_carPanelSideAtDragStart,
+                          );
+                        }
+                        await widget.theme.setCarPanelWidthFraction(
+                          widthFraction,
+                        );
+                      },
+                      child: Tooltip(
+                        message: '拖动调整面板宽度，拖过中线切换左右位置',
+                        child: Center(
+                          child: Container(
+                            width: 2,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              color: colorScheme.outlineVariant.withValues(
+                                alpha: .32,
+                              ),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                   Expanded(
                     child: Navigator(
                       key: _navigatorKey,
+                      observers: [_carPanelRouteObserver],
                       onGenerateRoute: (settings) {
                         return MaterialPageRoute(
                           builder: (navContext) {
@@ -536,7 +616,8 @@ class _AppShellState extends State<AppShell>
                 ),
               ),
               SizedBox(width: compactSearch ? 12 : 24),
-              // Choice Chip Tabs
+              // Compact text tabs keep the home navigation from competing
+              // with the player and browsing content.
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -544,51 +625,19 @@ class _AppShellState extends State<AppShell>
                     children: [
                       for (final entry in tabs)
                         Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                          ), // Increased from 6
-                          child: ChoiceChip(
-                            showCheckmark: false,
-                            label: Text(
-                              entry.$2,
-                              style: TextStyle(
-                                fontSize: 17, // Increased from default
-                                fontWeight: _index == entry.$1
-                                    ? FontWeight.w900
-                                    : FontWeight.w600,
-                              ),
-                            ),
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: _CarNavigationTab(
+                            label: entry.$2,
                             selected: _index == entry.$1,
-                            onSelected: (selected) {
-                              if (selected) {
-                                AppHaptics.selectionClick();
-                                setState(() {
-                                  _index = entry.$1;
-                                  if (entry.$1 >= 1 && entry.$1 <= 4) {
-                                    _lastHomeTab = entry.$1;
-                                  }
-                                });
-                              }
+                            onTap: () {
+                              AppHaptics.selectionClick();
+                              setState(() {
+                                _index = entry.$1;
+                                if (entry.$1 >= 1 && entry.$1 <= 4) {
+                                  _lastHomeTab = entry.$1;
+                                }
+                              });
                             },
-                            selectedColor: colorScheme.primary.withValues(
-                              alpha: 0.18,
-                            ),
-                            labelStyle: TextStyle(
-                              color: _index == entry.$1
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                            backgroundColor: Colors.transparent,
-                            side: BorderSide.none,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
-                            ), // Added explicit padding
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.md,
-                              ), // Added explicit shape for larger tap area
-                            ),
                           ),
                         ),
                     ],
@@ -618,6 +667,97 @@ class _AppShellState extends State<AppShell>
         },
       ),
     );
+  }
+}
+
+class _CarNavigationTab extends StatelessWidget {
+  const _CarNavigationTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: selected ? colors.primaryContainer : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 48,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Center(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected
+                        ? colors.onPrimaryContainer
+                        : colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CarPanelRouteObserver extends NavigatorObserver {
+  _CarPanelRouteObserver(this.onActionsVisibilityChanged);
+
+  final ValueChanged<bool> onActionsVisibilityChanged;
+  final List<Route<dynamic>> _routes = [];
+
+  void _notifyVisibility() {
+    onActionsVisibilityChanged(_routes.length > 1);
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.add(route);
+    _notifyVisibility();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+    _notifyVisibility();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+    _notifyVisibility();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final index = oldRoute == null ? -1 : _routes.indexOf(oldRoute);
+    if (index >= 0 && newRoute != null) {
+      _routes[index] = newRoute;
+    } else if (newRoute != null) {
+      _routes.add(newRoute);
+    }
+    _notifyVisibility();
   }
 }
 

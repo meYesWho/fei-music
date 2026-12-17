@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/player_controller.dart';
+import '../../models/player_visual_style.dart';
 
 import '../adaptive_layout.dart';
 import '../widgets/liquid_glass_ui.dart';
@@ -73,6 +74,131 @@ class PlaybackSettingsPage extends StatelessWidget {
                         subtitle: '连接蓝牙或耳机时自动恢复播放',
                         value: player.autoPlayOnDeviceConnected,
                         onChanged: player.setAutoPlayOnDeviceConnected,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  const SettingsSectionHeader(title: '播放页视觉'),
+                  const SizedBox(height: 8),
+                  SettingsCard(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '封面样式',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '默认使用慧声飞扬当前样式，可随时切换。',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: PlayerCoverStyle.values.map((style) {
+                                final selected =
+                                    player.playerCoverStyle == style;
+                                return ChoiceChip(
+                                  avatar: Icon(switch (style) {
+                                    PlayerCoverStyle.classic =>
+                                      Icons.album_outlined,
+                                    PlayerCoverStyle.vinyl =>
+                                      Icons.album_rounded,
+                                    PlayerCoverStyle.prism =>
+                                      Icons.crop_square_rounded,
+                                    PlayerCoverStyle.immersive =>
+                                      Icons.gradient_rounded,
+                                  }, size: 18),
+                                  label: Text(style.label),
+                                  selected: selected,
+                                  onSelected: (_) =>
+                                      player.setPlayerCoverStyle(style),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              PlayerCoverStyle.values
+                                  .firstWhere(
+                                    (style) => style == player.playerCoverStyle,
+                                  )
+                                  .description,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SettingsDivider(),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '播放页背景动效',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: PlayerBackgroundStyle.values.map((
+                                style,
+                              ) {
+                                return ChoiceChip(
+                                  avatar: Icon(switch (style) {
+                                    PlayerBackgroundStyle.coverBlur =>
+                                      Icons.blur_on_rounded,
+                                    PlayerBackgroundStyle.fluidAurora =>
+                                      Icons.waves_rounded,
+                                    PlayerBackgroundStyle.rhythmHalo =>
+                                      Icons.motion_photos_on_rounded,
+                                    PlayerBackgroundStyle.starlightNebula =>
+                                      Icons.auto_awesome_rounded,
+                                  }, size: 18),
+                                  label: Text(style.label),
+                                  selected:
+                                      player.playerBackgroundStyle == style,
+                                  onSelected:
+                                      player.playerCoverStyle ==
+                                          PlayerCoverStyle.immersive
+                                      ? null
+                                      : (_) => player.setPlayerBackgroundStyle(
+                                          style,
+                                        ),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              player.playerCoverStyle ==
+                                      PlayerCoverStyle.immersive
+                                  ? '沉浸渐变封面使用自身的融色背景。'
+                                  : PlayerBackgroundStyle.values
+                                        .firstWhere(
+                                          (style) =>
+                                              style ==
+                                              player.playerBackgroundStyle,
+                                        )
+                                        .description,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),

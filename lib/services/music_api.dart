@@ -19,6 +19,7 @@ class MusicApi {
   static const _registerHint = '若没有账号请先在酷狗音乐概念版App注册';
 
   final ApiClient _client;
+  Future<void>? _anonymousDeviceFuture;
 
   late final MvService mv = MvService(_client);
   AudiobookService get audiobooks => AudiobookService(_client);
@@ -31,6 +32,7 @@ class MusicApi {
       _client.token = null;
       _client.t1 = null;
       _client.sessionId = null;
+      _anonymousDeviceFuture = null;
       return;
     }
     _client.token = session.token;
@@ -44,6 +46,25 @@ class MusicApi {
     if (sid != null && sid.isNotEmpty) {
       _client.sessionId = sid;
     }
+  }
+
+  /// Initialize the anonymous device session used by the playback proxy.
+  ///
+  /// The proxy rejects the first anonymous playback request until this
+  /// registration has completed and returned its session header.
+  Future<void> _ensureAnonymousDevice() {
+    if ((_client.token ?? '').isNotEmpty) return Future<void>.value();
+    final inFlight = _anonymousDeviceFuture;
+    if (inFlight != null) return inFlight;
+
+    final future = _client.get('/register/dev').then<void>((_) {}).catchError((
+      error,
+    ) {
+      _anonymousDeviceFuture = null;
+      throw error;
+    });
+    _anonymousDeviceFuture = future;
+    return future;
   }
 
   Future<void> sendLoginCode(String mobile) async {
@@ -821,6 +842,7 @@ class MusicApi {
         );
       }
     }
+    await _ensureAnonymousDevice();
     final Map<String, dynamic> json;
     try {
       json = asMap(

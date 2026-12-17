@@ -1,5 +1,49 @@
 import 'package:flutter/material.dart';
 
+/// Raised surface for a homepage content section.
+class HomeSectionSurface extends StatelessWidget {
+  const HomeSectionSurface({
+    super.key,
+    required this.child,
+    this.margin = const EdgeInsets.symmetric(horizontal: 12),
+    this.padding = EdgeInsets.zero,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry margin;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      margin: margin,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: isDark ? .48 : .72),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? .30 : .09),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+          if (!isDark)
+            BoxShadow(
+              color: Colors.white.withValues(alpha: .78),
+              blurRadius: 1,
+              offset: const Offset(0, 1),
+            ),
+        ],
+      ),
+      child: Padding(padding: padding, child: child),
+    );
+  }
+}
+
 /// 统一的分区标题（标题 + 可选尾部操作）。
 class AppSectionHeader extends StatelessWidget {
   const AppSectionHeader({
@@ -51,6 +95,7 @@ class AppHorizontalRail<T> extends StatelessWidget {
     this.topPadding = 20,
     this.headerPadding,
     this.headerSpacing = 12,
+    this.elevatedSurface = false,
   });
 
   final String title;
@@ -65,47 +110,54 @@ class AppHorizontalRail<T> extends StatelessWidget {
   final double topPadding;
   final double headerSpacing;
   final EdgeInsetsGeometry? headerPadding;
+  final bool elevatedSurface;
 
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: headerPadding ?? padding,
+          child: AppSectionHeader(
+            title: title,
+            action: action,
+            titleStyle: titleStyle,
+          ),
+        ),
+        SizedBox(height: headerSpacing),
+        SizedBox(
+          height: height,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: padding,
+            itemCount: items.length,
+            separatorBuilder: (_, _) => SizedBox(width: separatorWidth),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              final child = itemBuilder(context, item);
+              final sized = itemWidth == null
+                  ? child
+                  : SizedBox(width: itemWidth, child: child);
+              // 桌面端显示手型光标，增强可点击感知。
+              return MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: sized,
+              );
+            },
+          ),
+        ),
+      ],
+    );
     return Padding(
       padding: EdgeInsets.only(top: topPadding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: headerPadding ?? padding,
-            child: AppSectionHeader(
-              title: title,
-              action: action,
-              titleStyle: titleStyle,
-            ),
-          ),
-          SizedBox(height: headerSpacing),
-          SizedBox(
-            height: height,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: padding,
-              itemCount: items.length,
-              separatorBuilder: (_, _) => SizedBox(width: separatorWidth),
-              itemBuilder: (context, index) {
-                final item = items[index];
-                final child = itemBuilder(context, item);
-                final sized = itemWidth == null
-                    ? child
-                    : SizedBox(width: itemWidth, child: child);
-                // 桌面端显示手型光标，增强可点击感知。
-                return MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: sized,
-                );
-              },
-            ),
-          ),
-        ],
-      ),
+      child: elevatedSurface
+          ? HomeSectionSurface(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: content,
+            )
+          : content,
     );
   }
 }

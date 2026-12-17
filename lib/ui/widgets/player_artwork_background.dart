@@ -4,9 +4,11 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../../models/music_models.dart';
+import '../../models/player_visual_style.dart';
 import '../../services/cover_service.dart';
 import 'retryable_network_image.dart';
 import 'draw_light_stage_background.dart';
+import 'player_visual_background.dart';
 
 /// Shared song-cover backdrop for the full player and the car lyric panel.
 class PlayerArtworkBackground extends StatefulWidget {
@@ -15,11 +17,15 @@ class PlayerArtworkBackground extends StatefulWidget {
     required this.song,
     this.drawLightEnabled = false,
     this.isPlaying = true,
+    this.style = PlayerBackgroundStyle.coverBlur,
+    this.immersiveCover = false,
   });
 
   final Song? song;
   final bool drawLightEnabled;
   final bool isPlaying;
+  final PlayerBackgroundStyle style;
+  final bool immersiveCover;
 
   @override
   State<PlayerArtworkBackground> createState() =>
@@ -62,6 +68,15 @@ class _PlayerArtworkBackgroundState extends State<PlayerArtworkBackground> {
   Widget build(BuildContext context) {
     if (widget.drawLightEnabled) {
       return DrawLightStageBackground(isPlaying: widget.isPlaying);
+    }
+    if (widget.immersiveCover ||
+        widget.style != PlayerBackgroundStyle.coverBlur) {
+      return PlayerVisualBackground(
+        song: widget.song,
+        style: widget.style,
+        isPlaying: widget.isPlaying,
+        immersive: widget.immersiveCover,
+      );
     }
     final coverUrl = _coverUrl;
     return RepaintBoundary(

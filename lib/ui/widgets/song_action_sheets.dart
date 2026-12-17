@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import '../design_tokens.dart';
@@ -132,8 +133,8 @@ Future<void> showSongActionSheet({
         final isDark = colorScheme.brightness == Brightness.dark;
         return Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-          child: LiquidGlassListSurface(
-            borderRadius: 28,
+          child: _SongActionSheetSurface(
+            song: song,
             child: SafeArea(
               child: SingleChildScrollView(
                 padding: compactGrid
@@ -275,6 +276,65 @@ Future<void> showSongActionSheet({
       },
     ),
   );
+}
+
+class _SongActionSheetSurface extends StatelessWidget {
+  const _SongActionSheetSurface({required this.song, required this.child});
+
+  final Song song;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(
+              alpha: colors.brightness == Brightness.dark ? .28 : .12,
+            ),
+            blurRadius: 28,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            Positioned.fill(
+              child: ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                child: Opacity(
+                  opacity: .56,
+                  child: SongArtwork(
+                    song: song,
+                    size: double.infinity,
+                    borderRadius: 0,
+                  ),
+                ),
+              ),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surface.withValues(alpha: .56),
+                border: Border.all(
+                  color: Colors.white.withValues(
+                    alpha: colors.brightness == Brightness.dark ? .16 : .72,
+                  ),
+                  width: 1,
+                ),
+              ),
+              child: child,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _GridItem extends StatelessWidget {

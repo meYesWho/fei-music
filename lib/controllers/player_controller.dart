@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/shuffle_cycle.dart';
 import '../core/lyric_timing.dart';
 import '../models/music_models.dart';
+import '../models/player_visual_style.dart';
 import '../services/audio_effects_service.dart';
 import '../services/audiobook_service.dart';
 import '../services/cache_service.dart';
@@ -64,6 +65,9 @@ class PlayerController extends ChangeNotifier {
   static const _bluetoothLyricsEnabledSettingKey =
       'settings.bluetooth_lyrics_enabled';
   static const _keepScreenOnSettingKey = 'settings.keep_screen_on';
+  static const _playerCoverStyleSettingKey = 'settings.player_cover_style';
+  static const _playerBackgroundStyleSettingKey =
+      'settings.player_background_style';
   static const _lyricBlurSettingKey = 'settings.lyric_blur_enabled';
   static const _drawLightLyricsSettingKey =
       'settings.draw_light_lyrics_enabled';
@@ -343,6 +347,8 @@ class PlayerController extends ChangeNotifier {
   bool lyricBlurEnabled = false;
   bool drawLightLyricsEnabled = false;
   bool lyricPlaybackControlsEnabled = true;
+  PlayerCoverStyle playerCoverStyle = PlayerCoverStyle.classic;
+  PlayerBackgroundStyle playerBackgroundStyle = PlayerBackgroundStyle.coverBlur;
   AudioQuality audioQuality = AudioQuality.high;
 
   /// Looks up and activates the server-provided accompaniment for the current song.
@@ -591,6 +597,22 @@ class PlayerController extends ChangeNotifier {
     keepScreenOnEnabled = enabled;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keepScreenOnSettingKey, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setPlayerCoverStyle(PlayerCoverStyle style) async {
+    if (playerCoverStyle == style) return;
+    playerCoverStyle = style;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_playerCoverStyleSettingKey, style.name);
+    notifyListeners();
+  }
+
+  Future<void> setPlayerBackgroundStyle(PlayerBackgroundStyle style) async {
+    if (playerBackgroundStyle == style) return;
+    playerBackgroundStyle = style;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_playerBackgroundStyleSettingKey, style.name);
     notifyListeners();
   }
 
@@ -2472,6 +2494,12 @@ class PlayerController extends ChangeNotifier {
         prefs.getBool(_listenTimeSettingKey) ?? addListeningTimeEnabled;
     keepScreenOnEnabled =
         prefs.getBool(_keepScreenOnSettingKey) ?? keepScreenOnEnabled;
+    playerCoverStyle = PlayerCoverStyle.fromStorage(
+      prefs.getString(_playerCoverStyleSettingKey),
+    );
+    playerBackgroundStyle = PlayerBackgroundStyle.fromStorage(
+      prefs.getString(_playerBackgroundStyleSettingKey),
+    );
     lyricBlurEnabled = prefs.getBool(_lyricBlurSettingKey) ?? lyricBlurEnabled;
     drawLightLyricsEnabled =
         prefs.getBool(_drawLightLyricsSettingKey) ?? drawLightLyricsEnabled;

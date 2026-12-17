@@ -141,8 +141,7 @@ android {
             }
             // Optimize native startup code and remove unused plugin classes.
             isMinifyEnabled = true
-            // Keep resource packaging unchanged while measuring code optimization.
-            isShrinkResources = false
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

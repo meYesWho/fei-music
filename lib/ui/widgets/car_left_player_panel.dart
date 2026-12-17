@@ -22,12 +22,14 @@ class CarLeftPlayerPanel extends StatelessWidget {
     required this.player,
     required this.auth,
     required this.onOpenPlayer,
+    this.showActions = true,
     this.width,
   });
 
   final PlayerController player;
   final AuthController auth;
   final VoidCallback onOpenPlayer;
+  final bool showActions;
   final double? width;
 
   @override
@@ -170,10 +172,8 @@ class CarLeftPlayerPanel extends StatelessWidget {
                                             ],
                                           ),
                                         ),
-                                        GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: () {},
-                                          child: IconButton(
+                                        if (showActions) ...[
+                                          IconButton(
                                             key: const ValueKey(
                                               'car-player-favorite',
                                             ),
@@ -198,27 +198,15 @@ class CarLeftPlayerPanel extends StatelessWidget {
                                               size: 26,
                                             ),
                                           ),
-                                        ),
-                                        GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: () {},
-                                          child: _CarMvButton(
+                                          _CarMvButton(
                                             player: player,
                                             enabled: isKugou,
                                           ),
-                                        ),
-                                        GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: () {},
-                                          child: _CarKaraokeButton(
+                                          _CarKaraokeButton(
                                             player: player,
                                             enabled: isKugou,
                                           ),
-                                        ),
-                                        GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: () {},
-                                          child: IconButton(
+                                          IconButton(
                                             key: const ValueKey(
                                               'car-player-search',
                                             ),
@@ -232,7 +220,7 @@ class CarLeftPlayerPanel extends StatelessWidget {
                                               size: 26,
                                             ),
                                           ),
-                                        ),
+                                        ],
                                       ],
                                     ),
                                   ),

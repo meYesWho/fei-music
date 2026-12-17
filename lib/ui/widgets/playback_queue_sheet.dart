@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -28,7 +29,7 @@ Future<void> showPlaybackQueuePanel({
       backgroundColor: Colors.transparent,
       builder: (context) => FractionallySizedBox(
         heightFactor: compact ? .98 : .79,
-        child: LiquidGlassListSurface(
+        child: _PlaybackQueueSurface(
           child: SafeArea(
             top: false,
             child: _PlaybackQueue(player: player, bottomSheet: true),
@@ -51,7 +52,7 @@ Future<void> showPlaybackQueuePanel({
     barrierColor: theme.colorScheme.scrim.withValues(alpha: .48),
     transitionDuration: reduceMotion
         ? Duration.zero
-        : const Duration(milliseconds: 240),
+        : const Duration(milliseconds: 190),
     pageBuilder: (context, animation, secondaryAnimation) => themes.wrap(
       SafeArea(
         minimum: const EdgeInsets.all(AppSpacing.md),
@@ -64,7 +65,7 @@ Future<void> showPlaybackQueuePanel({
                 (constraints.maxWidth * .43).clamp(380.0, 540.0),
               ),
               height: constraints.maxHeight,
-              child: LiquidGlassListSurface(
+              child: _PlaybackQueueSurface(
                 child: _PlaybackQueue(player: player),
               ),
             ),
@@ -90,6 +91,45 @@ Future<void> showPlaybackQueuePanel({
       );
     },
   );
+}
+
+class _PlaybackQueueSurface extends StatelessWidget {
+  const _PlaybackQueueSurface({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final isDark = colors.brightness == Brightness.dark;
+    final enabled = !MediaQuery.highContrastOf(context);
+    final borderRadius = AppRadius.xxl;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: BackdropFilter(
+        enabled: enabled,
+        filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: LiquidGlassCard(
+          borderRadius: borderRadius,
+          padding: EdgeInsets.zero,
+          enableTouchFlex: false,
+          backgroundColor: enabled
+              ? colors.surface.withValues(alpha: isDark ? .90 : .94)
+              : colors.surface,
+          borderColor: enabled
+              ? Colors.white.withValues(alpha: isDark ? .16 : .48)
+              : colors.outlineVariant.withValues(alpha: .45),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(borderRadius),
+            clipBehavior: Clip.antiAlias,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 enum _ListAction { select, selectOthers, deleteSelected, clear }
@@ -366,7 +406,7 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
                           AnimatedContainer(
                             duration: MediaQuery.disableAnimationsOf(context)
                                 ? Duration.zero
-                                : const Duration(milliseconds: 180),
+                                : const Duration(milliseconds: 140),
                             width: 3,
                             height: active ? 28 : 0,
                             decoration: BoxDecoration(
@@ -399,7 +439,7 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
                                   fontWeight: active
                                       ? FontWeight.w700
                                       : FontWeight.w500,
-                                  color: active ? colors.primary : null,
+                                  color: active ? colors.onSurface : null,
                                 ),
                               ),
                               Text(
@@ -438,26 +478,39 @@ class _PlaybackQueueState extends State<_PlaybackQueue> {
                     label: '长按拖动调整顺序',
                     child: SizedBox(
                       width: 44,
-                      child: Center(
+                      child: Align(
+                        alignment: Alignment.centerRight,
                         child: Icon(
-                          Icons.drag_indicator_rounded,
+                          Icons.drag_handle_rounded,
                           color: colors.onSurfaceVariant,
-                          size: 19,
+                          size: 20,
                         ),
                       ),
                     ),
                   ),
                 ),
                 if (active)
-                  const SizedBox(width: 48)
+                  const SizedBox(width: 44)
                 else
                   SizedBox(
-                    width: 48,
-                    child: IconButton(
-                      tooltip: '移出列表：${song.title}',
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                      color: colors.onSurfaceVariant,
-                      onPressed: _busy ? null : () => _remove(queue, {index}),
+                    width: 44,
+                    height: 44,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                        padding: EdgeInsets.zero,
+                        tooltip: '移出列表：${song.title}',
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 19,
+                        ),
+                        color: colors.error,
+                        onPressed: _busy ? null : () => _remove(queue, {index}),
+                      ),
                     ),
                   ),
               ],

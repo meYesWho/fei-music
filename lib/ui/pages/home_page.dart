@@ -1122,8 +1122,8 @@ class _FeatureShelf extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 16),
+    return HomeSectionSurface(
+      padding: const EdgeInsets.all(12),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final cardSize = ((constraints.maxWidth - 12) / 3).clamp(0.0, 132.0);
@@ -1256,137 +1256,145 @@ class _SongSectionState extends State<_SongSection> {
     return AnimatedBuilder(
       animation: widget.auth,
       builder: (context, _) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Column(
-            children: [
-              _SectionHeader(
-                title: widget.title,
-                action: IconButton.filledTonal(
-                  tooltip: '播放',
-                  onPressed: () =>
-                      widget.onPlay(widget.songs.first, widget.songs),
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  style: IconButton.styleFrom(
-                    fixedSize: const Size.square(38),
-                    shape: const CircleBorder(),
+        return HomeSectionSurface(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Column(
+              children: [
+                _SectionHeader(
+                  title: widget.title,
+                  action: IconButton.filledTonal(
+                    tooltip: '播放',
+                    onPressed: () =>
+                        widget.onPlay(widget.songs.first, widget.songs),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size.square(38),
+                      shape: const CircleBorder(),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final maxWidth = constraints.maxWidth;
-                  final int crossAxisCount;
-                  final int itemsPerPage;
-                  if (maxWidth >= 1050) {
-                    crossAxisCount = 3;
-                    itemsPerPage = 6;
-                  } else if (maxWidth >= 650) {
-                    crossAxisCount = 2;
-                    itemsPerPage = 6;
-                  } else {
-                    crossAxisCount = 1;
-                    itemsPerPage = 3;
-                  }
+                const SizedBox(height: 6),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final maxWidth = constraints.maxWidth;
+                    final int crossAxisCount;
+                    final int itemsPerPage;
+                    if (maxWidth >= 1050) {
+                      crossAxisCount = 3;
+                      itemsPerPage = 6;
+                    } else if (maxWidth >= 650) {
+                      crossAxisCount = 2;
+                      itemsPerPage = 6;
+                    } else {
+                      crossAxisCount = 1;
+                      itemsPerPage = 3;
+                    }
 
-                  final rowCount = (itemsPerPage / crossAxisCount).ceil();
-                  final pageCount = (widget.songs.length / itemsPerPage)
-                      .ceil()
-                      .clamp(1, 5);
+                    final rowCount = (itemsPerPage / crossAxisCount).ceil();
+                    final pageCount = (widget.songs.length / itemsPerPage)
+                        .ceil()
+                        .clamp(1, 5);
 
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        height:
-                            rowCount *
-                            (60.0 +
-                                (MediaQuery.textScalerOf(context).scale(14) -
-                                            14)
-                                        .clamp(0, double.infinity) *
-                                    2.5),
-                        child: PageView.builder(
-                          controller: _pageController,
-                          itemCount: pageCount,
-                          onPageChanged: (i) => setState(() => _page = i),
-                          itemBuilder: (context, pageIndex) {
-                            final start = pageIndex * itemsPerPage;
-                            final end = (start + itemsPerPage).clamp(
-                              0,
-                              widget.songs.length,
-                            );
-                            final pageSongs = widget.songs.sublist(start, end);
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          height:
+                              rowCount *
+                              (60.0 +
+                                  (MediaQuery.textScalerOf(context).scale(14) -
+                                              14)
+                                          .clamp(0, double.infinity) *
+                                      2.5),
+                          child: PageView.builder(
+                            controller: _pageController,
+                            itemCount: pageCount,
+                            onPageChanged: (i) => setState(() => _page = i),
+                            itemBuilder: (context, pageIndex) {
+                              final start = pageIndex * itemsPerPage;
+                              final end = (start + itemsPerPage).clamp(
+                                0,
+                                widget.songs.length,
+                              );
+                              final pageSongs = widget.songs.sublist(
+                                start,
+                                end,
+                              );
 
-                            return Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                for (
-                                  int col = 0;
-                                  col < crossAxisCount;
-                                  col++
-                                ) ...[
-                                  if (col > 0) const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Column(
-                                      children: [
-                                        for (
-                                          int i = col;
-                                          i < pageSongs.length;
-                                          i += crossAxisCount
-                                        )
-                                          _HomeSongRow(
-                                            song: pageSongs[i],
-                                            queue: widget.songs,
-                                            onPlay: widget.onPlay,
-                                            isLiked: widget.isLiked(
-                                              pageSongs[i],
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (
+                                    int col = 0;
+                                    col < crossAxisCount;
+                                    col++
+                                  ) ...[
+                                    if (col > 0) const SizedBox(width: 16),
+                                    Expanded(
+                                      child: Column(
+                                        children: [
+                                          for (
+                                            int i = col;
+                                            i < pageSongs.length;
+                                            i += crossAxisCount
+                                          )
+                                            _HomeSongRow(
+                                              song: pageSongs[i],
+                                              queue: widget.songs,
+                                              onPlay: widget.onPlay,
+                                              isLiked: widget.isLiked(
+                                                pageSongs[i],
+                                              ),
+                                              onLikeTap: () => widget.onLikeTap(
+                                                pageSongs[i],
+                                              ),
+                                              auth: widget.auth,
+                                              player: widget.player,
+                                              onViewArtist: () => widget
+                                                  .onViewArtist(pageSongs[i]),
                                             ),
-                                            onLikeTap: () =>
-                                                widget.onLikeTap(pageSongs[i]),
-                                            auth: widget.auth,
-                                            player: widget.player,
-                                            onViewArtist: () => widget
-                                                .onViewArtist(pageSongs[i]),
-                                          ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ],
-                              ],
-                            );
-                          },
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                      if (pageCount > 1) ...[
-                        const SizedBox(height: 6),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: List.generate(pageCount, (i) {
-                            final active = i == _page;
-                            return AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              width: active ? 16 : 5,
-                              height: 5,
-                              margin: const EdgeInsets.symmetric(horizontal: 4),
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant
-                                          .withValues(alpha: .7),
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                            );
-                          }),
-                        ),
+                        if (pageCount > 1) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: List.generate(pageCount, (i) {
+                              final active = i == _page;
+                              return AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                width: active ? 16 : 5,
+                                height: 5,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: active
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant
+                                            .withValues(alpha: .7),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                              );
+                            }),
+                          ),
+                        ],
                       ],
-                    ],
-                  );
-                },
-              ),
-            ],
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -1596,6 +1604,7 @@ class _TopSongRail extends StatelessWidget {
       height: 100 + MediaQuery.textScalerOf(context).scale(12) * 2.8,
       itemWidth: 88,
       topPadding: 16,
+      elevatedSurface: true,
       itemBuilder: (context, song) =>
           _TopSongCard(song: song, onTap: () => onPlay(song)),
     );
@@ -1664,31 +1673,34 @@ class _TopAlbumRail extends StatelessWidget {
     if (albums.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _SectionHeader(
-              title: '新碟上架',
-              action: const SizedBox.shrink(),
-            ),
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 100 + MediaQuery.textScalerOf(context).scale(12) * 2.8,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
+      child: HomeSectionSurface(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: albums.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (context, index) {
-                final album = albums[index];
-                return _TopAlbumCard(album: album, onTap: () => onTap(album));
-              },
+              child: _SectionHeader(
+                title: '新碟上架',
+                action: const SizedBox.shrink(),
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 100 + MediaQuery.textScalerOf(context).scale(12) * 2.8,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: albums.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (context, index) {
+                  final album = albums[index];
+                  return _TopAlbumCard(album: album, onTap: () => onTap(album));
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1765,6 +1777,7 @@ class _RecommendedSongCardRail extends StatelessWidget {
       itemWidth: 88,
       itemBuilder: (context, card) =>
           _RecommendedSongCardTile(card: card, onTap: () => onTap(card)),
+      elevatedSurface: true,
     );
   }
 }
@@ -1824,6 +1837,7 @@ class _PlaylistRail extends StatelessWidget {
     separatorWidth: 12,
     headerSpacing: 10,
     padding: const EdgeInsets.symmetric(horizontal: 16),
+    elevatedSurface: true,
     itemBuilder: (context, playlist) =>
         _PlaylistCard(playlist: playlist, onTap: () => onTap(playlist)),
   );
@@ -2259,7 +2273,10 @@ class _RadioFeaturedStation extends StatelessWidget {
                         Flexible(
                           child: Text(
                             loading ? '加载中…' : '立即收听',
-                            style: TextStyle(fontSize: 12, color: scheme.primary),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.primary,
+                            ),
                           ),
                         ),
                       ],
