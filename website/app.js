@@ -23,31 +23,42 @@ if ('IntersectionObserver' in window) {
 function httpsUrl(value) {
   try { const url = new URL(value); return url.protocol === 'https:' ? url.href : null; } catch { return null; }
 }
-const feedback = document.getElementById('download-feedback');
-const downloadButton = document.querySelector('[data-download]');
+const downloadButtons = document.querySelectorAll('[data-app-download]');
 let siteConfig;
-let configError = false;
 const configReady = fetch('./site.config.json', { cache: 'no-cache' }).then(response => {
   if (!response.ok) throw new Error('配置加载失败');
   return response.json();
 }).then(config => {
   siteConfig = config;
-  if (typeof config.version === 'string') document.querySelectorAll('[data-version]').forEach(node => { node.textContent = `v${config.version}`; });
-  if (typeof config.android?.size === 'string') document.querySelector('[data-size]').textContent = config.android.size;
-  if (typeof config.android?.minimum === 'string') document.querySelector('[data-minimum]').textContent = config.android.minimum;
-
-}).catch(() => { configError = true; });
-downloadButton.addEventListener('click', async () => {
-  downloadButton.disabled = true;
+  if (typeof config.version === 'string') document.querySelector('[data-music-version]').textContent = `v${config.version}`;
+  if (typeof config.android?.size === 'string') document.querySelector('[data-music-size]').textContent = config.android.size;
+  if (typeof config.android?.minimum === 'string') document.querySelector('[data-music-minimum]').textContent = config.android.minimum;
+  if (typeof config.weather?.minimum === 'string') document.querySelector('[data-weather-minimum]').textContent = `${config.weather.minimum} · APK`;
+  downloadButtons.forEach(button => {
+    const app = button.dataset.appDownload;
+    const url = httpsUrl(app === 'music' ? config.android?.url : config.weather?.url) || httpsUrl(button.dataset.fallbackUrl);
+    button.disabled = !url;
+    if (!url) document.querySelector(`[data-download-feedback="${app}"]`).textContent = '安装包暂未提供，请稍后再来。';
+  });
+}).catch(() => {
+  // Local file previews cannot fetch adjacent JSON files in many browsers.
+  // Keep the embedded HTTPS download URL usable when config.json is unavailable.
+  downloadButtons.forEach(button => {
+    button.disabled = !httpsUrl(button.dataset.fallbackUrl);
+  });
+});
+downloadButtons.forEach(button => button.addEventListener('click', async () => {
+  button.disabled = true;
+  const app = button.dataset.appDownload;
+  const feedback = document.querySelector(`[data-download-feedback="${app}"]`);
   feedback.textContent = '正在获取安装包信息…';
   await configReady;
-  downloadButton.disabled = false;
-  if (configError) { feedback.textContent = '暂时无法读取下载信息，请刷新页面后重试。'; return; }
-  const url = httpsUrl(siteConfig?.android?.url);
-  if (!url) { feedback.textContent = 'Android 安装包下载入口正在准备中，请稍后再来。'; return; }
+  const url = httpsUrl(app === 'music' ? siteConfig?.android?.url : siteConfig?.weather?.url) || httpsUrl(button.dataset.fallbackUrl);
+  button.disabled = !url;
+  if (!url) { feedback.textContent = '安装包暂未提供，请稍后再来。'; return; }
   feedback.textContent = '正在前往安装包下载地址…';
   window.location.assign(url);
-});
+}));
 
 // Move the specular highlight on interactive glass surfaces, without moving text.
 if (matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) {

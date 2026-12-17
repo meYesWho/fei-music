@@ -1,7 +1,7 @@
 import { cp, mkdir, readFile, rm } from 'node:fs/promises';
 const root = new URL('./', import.meta.url);
 const config = JSON.parse(await readFile(new URL('site.config.json', root), 'utf8'));
-for (const url of [config.android.url, config.ios.url]) {
+for (const url of [config.android.url, config.weather?.url, config.ios.url]) {
   if (url && !/^https:\/\//i.test(url)) throw new Error('下载地址必须为 HTTPS 链接');
 }
 const dist = new URL('dist/', root);

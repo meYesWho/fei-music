@@ -1,10 +1,16 @@
 {
   "version": "9.3.2",
   "android": {
-    "url": "https://env-00jy726lv6ad.normal.cloudstatic.cn/慧声飞扬_v9.3.2_arm64_release.apk?expire_at=1794558776&er_sign=cbbc125425eea071bd82acf55fcc07d6",
+    "url": "https://env-00jy726lv6ad.normal.cloudstatic.cn/慧声飞扬_v9.3.2_932_a45e32a-dirty_1130-1410_kugouCompat_arm64_release.apk?expire_at=1796022814&er_sign=63bcd19a4d6edbf0252f653f7092a0e5",
     "size": "25.7 MB",
     "minimum": "Android 8.0 及以上 · ARM64"
   },
-  "ios": { "url": "" },
-  "updatedAt": "2026-11-13"
+  "ios": {
+    "url": ""
+  },
+  "updatedAt": "2026-11-13",
+  "weather": {
+    "url": "https://env-00jy726lv6ad.normal.cloudstatic.cn/weather-release.apk?expire_at=1796984314&er_sign=3aff2b861574d235ce2857d970a0b51a",
+    "minimum": "Android 版"
+  }
 }

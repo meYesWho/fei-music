@@ -17,13 +17,15 @@ npm run preview
 
 将 APK 上传到 uniCloud 云存储或其他稳定的 HTTPS 文件托管，获得公开下载地址。编辑 `site.config.json`：
 
-- `android.url`：安卓 APK 的 HTTPS 下载地址。当前留空，页面会明确提示尚未开放。
+- `android.url`：音乐应用 APK 的 HTTPS 下载地址。页面使用此地址提供慧声飞扬下载。
 - `android.size`：实际安装包大小；默认 25.7 MB 对应当前兼容版构建。
-- `android.minimum`：适配系统和架构说明。
+- `android.minimum`：音乐应用支持的系统和架构说明。
+- `weather.url`：天气应用 APK 的 HTTPS 下载地址。
+- `weather.minimum`：天气应用平台说明；未配置时页面使用“Android 版”。
 - `version`：实际发布版本号。
 - `ios.url`：可选的 IPA 下载地址。提供后在 iPhone 安装说明中显示链接，仍需 SideStore 等签名安装。
 
-不要填写本地文件路径或会失效的临时签名链接。请先验证下载地址可直接获取 APK，更新安装包大小和版本号后重新构建。此官网不自动查询 GitHub，也不在页面加载时下载 APK。
+不要填写本地文件路径或会失效的临时签名链接。请先验证下载地址可直接获取 APK，更新音乐应用安装包大小和版本号后重新构建；天气应用目前不单独显示未经确认的版本号或包体大小。此官网不自动查询 GitHub，也不在页面加载时下载 APK。
 
 ## uniCloud 前端网页托管
 

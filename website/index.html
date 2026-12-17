@@ -7,8 +7,8 @@
   <meta name="description" content="慧声飞扬音乐播放器，支持歌单同步、QQ 音乐与网易云歌单导入、本地音乐和同步歌词。">
   <title>慧声飞扬 · 让喜欢的声音，一路飞扬</title>
   <link rel="icon" type="image/webp" href="./assets/logo.webp">
-  <link rel="stylesheet" href="./styles.css?v=features-19">
-  <script src="./app.js?v=features-19" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=download-20261211-2">
+  <script src="./app.js?v=download-20261211-2" defer></script>
 </head>
 <body>
   <svg class="glass-filter-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs><filter id="glass-refraction" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.009 0.015" numOctaves="2" seed="8" result="noise"/><feGaussianBlur in="noise" stdDeviation="2" result="softNoise"/><feDisplacementMap in="SourceGraphic" in2="softNoise" scale="12" xChannelSelector="R" yChannelSelector="G"/></filter></defs></svg>
@@ -17,7 +17,7 @@
     <a class="brand" href="#" aria-label="慧声飞扬 首页"><img src="./assets/logo.webp" width="40" height="40" alt=""><span>慧声飞扬</span></a>
     <button class="menu-toggle" aria-expanded="false" aria-controls="navigation" aria-label="打开导航"><span></span><span></span></button>
     <nav id="navigation" aria-label="主导航"><a href="#experience">音乐体验</a><a href="#features">功能</a><a href="#cinema">慧影飞汐</a><a href="#workbench">慧枢飞澄</a><a href="#weather">慧云飞霁</a><a href="#questions">常见问题</a></nav>
-    <a class="nav-download" href="#download">获取 App <span aria-hidden="true">↗</span></a>
+    <a class="nav-download" href="#download">下载应用 <span aria-hidden="true">↗</span></a>
   </header>
   <main id="main">
     <section id="experience" class="hero wrap" aria-labelledby="hero-title">
@@ -59,15 +59,18 @@
       <div class="cinema-footnote"><p>界面为概念示意，应用正在开发中，暂未开放下载。</p></div>
     </div></section>
     <section id="weather" class="cinema-section weather-section section" aria-labelledby="weather-title"><div class="wrap">
-      <div class="section-heading reveal"><div><h2 id="weather-title">慧云飞霁</h2></div><span class="development-badge"><span class="status-dot"></span> 正在开发中</span></div>
-      <div class="cinema-intro reveal"><p>晴雨早知道，从容安排每一天。</p></div>
+      <div class="section-heading reveal"><div><h2 id="weather-title">慧云飞霁</h2></div><span class="availability-badge"><span class="status-dot"></span> Android 版可下载</span></div>
+      <div class="cinema-intro reveal"><p>晴雨早知道，从容安排每一天。</p><a class="weather-download-link" href="#download">下载慧云飞霁 <span aria-hidden="true">↓</span></a></div>
       <div class="movie-showcase reveal"><img src="./assets/weather-home.svg?v=beijing" width="1440" height="900" alt="慧云飞霁北京天气概念界面：天气概览、逐小时预报与生活天气" loading="lazy"><div class="movie-detail"><img src="./assets/weather-detail.svg?v=beijing" width="420" height="910" alt="慧云飞霁手机北京天气概念界面：当前天气、逐小时与未来天气预报" loading="lazy"></div><div class="concept-label">界面预览</div></div>
-      <div class="cinema-footnote"><p>天气数据为示意，应用正在开发中。</p></div>
+      <div class="cinema-footnote"><p>界面为功能预览，实际天气信息以应用内为准。</p></div>
     </div></section>
-    <section id="download" class="download-section section" aria-labelledby="download-title"><div class="download-orbit" aria-hidden="true"></div><div class="wrap download-layout"><div class="reveal"><h2 id="download-title">下载慧声飞扬</h2><div class="download-version"><span class="status-dot"></span><span data-version>v9.3.2</span><span data-size>25.7 MB</span></div></div><div class="download-card reveal"><div class="download-card-top"><img src="./assets/logo.webp" width="58" height="58" alt="慧声飞扬应用图标"><div><h3>慧声飞扬</h3><span>Android 版</span></div><span class="platform-icon" aria-hidden="true">↙</span></div><button class="button button-primary full-width" data-download>下载 Android 安装包 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 15v5h14v-5"/></svg></button><p class="compatibility" data-minimum>Android 8.0 及以上 · ARM64</p><div class="download-separator"></div><button class="ios-info" id="ios-info">iPhone 用户 <span>联系开发者安装 ↗</span></button><p class="desktop-platform-status">Windows 与 macOS 版本 <span>测试中</span></p><p class="download-feedback" id="download-feedback" role="status" aria-live="polite"></p></div></div></section>
+    <section id="download" class="download-section section" aria-labelledby="download-title"><div class="download-orbit" aria-hidden="true"></div><div class="wrap download-layout"><div class="download-heading reveal"><p class="eyebrow">DOWNLOAD</p><h2 id="download-title">选择你需要的应用</h2></div><div class="download-app-grid">
+      <article class="download-card reveal" aria-labelledby="music-download-title"><div class="download-card-top"><img src="./assets/logo.webp" width="58" height="58" alt=""><div><h3 id="music-download-title">慧声飞扬</h3><span>音乐播放器 · Android</span></div><span class="available-tag"><span class="status-dot"></span>可下载</span></div><p class="download-description">歌单同步、跨平台导入与同步歌词。</p><button class="button button-primary full-width" data-app-download="music" data-fallback-url="https://env-00jy726lv6ad.normal.cloudstatic.cn/慧声飞扬_v9.3.2_932_a45e32a-dirty_1130-1410_kugouCompat_arm64_release.apk?expire_at=1796022814&amp;er_sign=63bcd19a4d6edbf0252f653f7092a0e5">获取音乐版 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 15v5h14v-5"/></svg></button><p class="compatibility"><span data-music-version>v9.3.2</span><span data-music-size>25.7 MB</span><span data-music-minimum>Android 8.0 及以上 · ARM64</span></p><p class="download-feedback" data-download-feedback="music" role="status" aria-live="polite"></p></article>
+      <article class="download-card weather-download-card reveal" aria-labelledby="weather-download-title"><div class="download-card-top"><span class="weather-app-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="31" cy="16" r="8"/><path d="M31 3v4M31 25v4M18 16h-4m34 0h-4M21.8 6.8l2.8 2.8m12.8 12.8 2.8 2.8m0-19.6-2.8 2.8M18 36h22a7 7 0 0 0 .4-14 11 11 0 0 0-21-1.2A7.7 7.7 0 0 0 18 36Z"/></svg></span><div><h3 id="weather-download-title">慧云飞霁</h3><span>天气应用 · Android</span></div><span class="available-tag"><span class="status-dot"></span>可下载</span></div><p class="download-description">查看天气变化与每日生活天气信息。</p><button class="button button-primary full-width" data-app-download="weather" data-fallback-url="https://env-00jy726lv6ad.normal.cloudstatic.cn/weather-release.apk?expire_at=1796984314&amp;er_sign=3aff2b861574d235ce2857d970a0b51a">获取天气版 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 15v5h14v-5"/></svg></button><p class="compatibility" data-weather-minimum>Android 版 · APK</p><p class="download-feedback" data-download-feedback="weather" role="status" aria-live="polite"></p></article>
+      </div><div class="download-platform-note"><button class="ios-info" id="ios-info">iPhone 用户 <span>联系开发者安装 ↗</span></button><p class="desktop-platform-status">桌面版 <span>测试中</span></p></div></div></section>
     <section id="questions" class="faq wrap section" aria-labelledby="faq-title"><div class="faq-heading reveal"><h2 id="faq-title">常见问题</h2></div><div class="faq-list reveal"><details><summary>下载后，怎样安装到 Android 手机？<span aria-hidden="true">+</span></summary><p>下载后打开安装包，按手机提示允许安装即可。更新时请使用相同渠道的安装包；若提示签名冲突，请先联系开发者，不要直接卸载。</p></details><details><summary>支持 iPhone 吗？<span aria-hidden="true">+</span></summary><p>iPhone 版请联系开发者协助安装。</p></details><details><summary>可以播放本地歌曲吗？<span aria-hidden="true">+</span></summary><p>可以。在“我的 → 本地音乐”中授权并扫描歌曲，即可播放手机里的音乐。歌词会优先读取本地文件，缺失时尝试联网匹配。</p></details><details><summary>怎么获取后续更新？<span aria-hidden="true">+</span></summary><p>在应用内检查更新，或回到本页面下载新版。使用相同渠道的安装包覆盖安装，可保留设置与数据。</p></details></div></section>
   </main>
-  <footer class="footer wrap"><a class="brand" href="#"><img src="./assets/logo.webp" width="36" height="36" alt=""><span>慧声飞扬</span></a><a href="#">回到顶部 ↑</a><div class="footer-bottom"><span>© <span id="year">2026</span> 慧声飞扬</span><span>第三方音乐客户端 · 音乐内容与服务以实际音源为准</span></div></footer>
+  <footer class="footer wrap"><a class="brand" href="#"><img src="./assets/logo.webp" width="36" height="36" alt=""><span>慧声飞扬</span></a><a href="#">回到顶部 ↑</a><div class="footer-bottom"><span>© <span id="year">2026</span> 慧声飞扬</span><span>音乐与天气应用 · 音乐内容与服务以实际音源为准</span></div></footer>
   <dialog id="ios-dialog" aria-labelledby="ios-dialog-title"><button class="dialog-close" aria-label="关闭安装说明">×</button><h2 id="ios-dialog-title">iPhone 安装</h2><p>iPhone 版请联系开发者协助安装。</p></dialog>
 </body>
 </html>
